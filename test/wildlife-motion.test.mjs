@@ -260,3 +260,24 @@ test('maturing changes the rig without teleporting the animal or losing the grou
     layer.dispose()
   }
 })
+
+test('cached paw positions move with a reused pose',()=>{
+  const world=createWildlife({site:{biome:'hedgerow'},animals:[{key:'brown-hare',id:'subject'}]})
+  const layer=makeWildlifeLayer({parent:new Group(),world,models})
+  const view={eye:new Vector3(30,0,0),nearSpans:14,closeSpans:4,visible:()=>true}
+  let local,reused=0,error=0
+  for(let i=0;i<240;i++){
+    world.step(1/60)
+    const {sampled}=layer.update(view)
+    const pose=layer.poses.get('subject')
+    if(!pose)continue
+    const offset=pose.paws[0].position.clone().sub(pose.position)
+    if(sampled)local=offset
+    else{
+      reused++
+      error=Math.max(error,offset.distanceTo(local))
+    }
+  }
+  layer.dispose()
+  assert.ok(reused>0&&error<1e-8,JSON.stringify({reused,error}))
+})
