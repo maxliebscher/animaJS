@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {ease,mix,sat,rgb,tau} from './sculpt.mjs'
+import {farmFaceTone,waterFarmBirds,youngFarmBirds} from './farm-birds.mjs'
 
 const {sin,cos,abs,min,max,sqrt,PI}=Math
 const sq=x=>x*x
@@ -58,6 +59,8 @@ function lappet(x,y) {
 }
 
 function faceTone(key,x,y,z,out) {
+  const farm=farmFaceTone(key,x,y,z,out)
+  if(farm)return farm
   const m=sin(42*x+11*y+3*sin(y*5))*cos(31*y+8*x)+.47*sin(63*x-88*y)
   const streak=y-.126*x+.026*sin(8*x)+.021*m
   if(key==='pheasant'){
@@ -109,7 +112,9 @@ function faceTone(key,x,y,z,out) {
 function eyes(q,side) {
   const {h,k,far,oval,sheet,head,palette:p}=q
   const ex=.154,ey=.279,ring=k==='pheasant',pt=k==='rock-ptarmigan'
-  const r=ring?.191:k==='domestic-goose'||k==='domestic-duck'?.147:k==='capercaillie'?.169:k==='common-quail'||k==='chick'?.222:.184
+  const young=youngFarmBirds.has(k)
+  const r=young?(waterFarmBirds.has(k)?.158:.172):ring?.191:k==='domestic-goose'||k==='domestic-duck'||waterFarmBirds.has(k)?.147:
+    k==='capercaillie'?.169:k==='common-quail'||k==='chick'?.222:k==='domestic-pigeon'?.18:.184
   const shade=k==='pheasant-hen'||k==='turkey'?0xa34320:ring?0xf0b646:pt?0x66402b:p.iris
   const z=(x,y)=>side*h*(cheek(x,y)+(ring?.046*lappet(x,y):0))
   if(far){
@@ -119,7 +124,7 @@ function eyes(q,side) {
   const rings=[
     [.001,0x0c0b10,.584],[ring?.449:.628,0x09080f,.526],[ring?.542:.741,0x26130c,.464],
     [ring?.606:.783,shade,.434],[.911,shade,.282],[.977,0x4a2d21,.17],
-    [1.046,0x170e0c,.128],[1.157,ring?0xd89a81:0x796457,.19],[1.293,0x2d1f1b,-.021],
+    [1.046,young?0x4b3b27:0x170e0c,.128],[1.157,young?p.head:ring?0xd89a81:0x796457,.19],[1.293,young?p.head:0x2d1f1b,-.021],
   ]
   sheet(head,rings.length-1,26,(u,v,put)=>{
     const [rad,c,d]=rings[Math.round(u*(rings.length-1))]
@@ -142,11 +147,11 @@ function eyes(q,side) {
 }
 
 function waterBill(q){
-  const {h,k,far,oval,sheet,head}=q
-  const goose=k==='domestic-goose'
-  const end=goose?2.459:2.86,drop=goose?.714:.568
+  const {h,k,far,oval,sheet,head,palette:p,bill}=q
+  const goose=k==='domestic-goose'||k==='gosling'
+  const end=waterFarmBirds.has(k)?1.114+bill/h:goose?2.459:2.86,drop=goose?.714:.568
   const ridge=goose?.634:.475,brim=goose?.406:.473
-  const primrose=rgb(goose?0xef9961:0xefad21),sepia=rgb(0x9b4422)
+  const primrose=rgb(waterFarmBirds.has(k)?p.bill:goose?0xef9961:0xefad21),sepia=rgb(0x725132)
   const tone=new T.Color()
   for(const lower of [false,true]){
     sheet(head,far?6:23,far?6:16,(u,v,put)=>{
@@ -165,7 +170,8 @@ function waterBill(q){
   }
   for(const side of [-1,1]){
     const x=goose?1.46:1.55,y=goose?-.097:-.263,z=goose?.334:.369
-    const hole=oval(head,[x*h,y*h,z*h*side],[h*.119,h*.038,h*.044],0x77391e,goose?-.326:-.124)
+    const hole=oval(head,[x*h,y*h,z*h*side],[h*(youngFarmBirds.has(k)?.075:.095),h*.022,h*.023],
+      waterFarmBirds.has(k)?0x454239:0x77391e,goose?-.326:-.124)
     hole.rotation.y=side*.09
   }
   q.beak=[q.headCentre.x+end*h,q.headCentre.y-(.509+drop*.23)*h,0]
@@ -173,7 +179,7 @@ function waterBill(q){
 
 function bill(q){
   const {k,h,head,far,sheet,oval,bill,palette:p}=q
-  if(k==='domestic-duck'||k==='domestic-goose')return waterBill(q)
+  if(k==='domestic-duck'||k==='domestic-goose'||waterFarmBirds.has(k))return waterBill(q)
   const cock=k==='pheasant',grouse=k==='capercaillie'
   const heavy=grouse||k==='black-grouse'||k==='rooster'||k==='hen'
   const tip=1.114+bill/h,drop=cock?.711:grouse?.665:heavy?.442:.493
@@ -211,7 +217,7 @@ export function gameHead(q){
   const {k,h,head,far,sheet,loft}=q
   const cock=k==='pheasant',beard=k==='capercaillie'
   const tint=new T.Color()
-  const smoothBill=k==='domestic-duck'||k==='domestic-goose'
+  const smoothBill=k==='domestic-duck'||k==='domestic-goose'||waterFarmBirds.has(k)
   const rows=k==='rooster'?42:smoothBill||k==='chick'?36:53
   sheet(head,far?11:rows,far?9:35,(u,v,put)=>{
     const x=mix(-1.47,1.199,u),[lo,hi,r]=at(x)
@@ -219,8 +225,9 @@ export function gameHead(q){
     const knurl=sin(97*x+25*y)*sin(77*y-66*x)
     const mask=cock?lappet(x,y):0
     const width=z+(z<0?-1:1)*(.046+.011*knurl)*mask
-    const xx=smoothBill?x-.175*ease(.16,-.924,y)*(1-.315*x):x
-    put(xx*h,y*h,width*h,faceTone(k,x,y,z,tint))
+    const xx=smoothBill?x-.175*ease(.16,-.924,y)*(1-.315*x):k==='domestic-pigeon'?.91*x:x
+    const round=youngFarmBirds.has(k)?(waterFarmBirds.has(k)?.92:k==='guinea-keet'?.91:.98):k==='domestic-pigeon'?1.09:1
+    put(xx*h,y*h*round,width*h,faceTone(k,x,y,z,tint))
   },true)
   for(const side of [-1,1]){
     eyes(q,side)

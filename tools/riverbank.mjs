@@ -141,6 +141,47 @@ const designs = {
   },
 }
 
+// Small stock uses millimetres throughout. Keep attachment and ground
+// stations in model space, even with a tail as long as the body.
+function barnRodent({body:[hip,rib,h,w],head,skull,nose,eye,ear,foot,tail,coat,skin,paw,
+  toe,limb,whiskers,cavy=false}) {
+  const feet=(front,s)=>{
+    const x=front?rib*.89:hip, z=s*w*(front?.55:.61)
+    const wrist=front?.19:-.34
+    return [[x,-1,z],[x+(front?-.18:.32)*foot,-.417*foot,z*1.14],
+      [x+wrist*foot,-.772*foot,z*1.21],
+      [x+(front?.28:-.09)*foot,-foot+toe[1]*1.09,z*1.23],
+      [x+(front?.28:-.09)*foot+toe[0]*(front?.93:1.291),-foot+toe[1]*.865,z*1.23]]
+  }
+  const spanX=[cavy?hip-h*1.13:tail[0]-tail[2],nose[0]+.17*skull[0]]
+  return {type:'barn',barn:true,cavy,scale:1,spanX,fit:(spanX[1]-spanX[0])*.00096,
+    foot:-foot*.001,hips:[hip,0,0],chest:[rib,0,0],neck:[lerp(rib,head[0],.54),head[1]*.55,0],
+    head:[...head,0],nose:[...nose,0],jaw:[nose[0]-.55*skull[0],nose[1]-.183*skull[1],0],eye,ear,
+    tail:[tail[0],tail[1],0],tailLength:tail[2],tailStyle:cavy?'none':'naked',
+    radii:{body:[rib-hip,h,w],rump:[h*1.148,h,w],chest:[h*.924,h*.82,w*.827],
+      skull,leg:limb,foot:toe,tailZ:Array.from({length:8},(_,i)=>tail[3]*(1-i*.104))},
+    coat,bellyY:-h*.37,whiskers,noseColour:skin,pawColour:paw,small:true,
+    legs:[feet(true,-1),feet(true,1),feet(false,-1),feet(false,1)]}
+}
+
+Object.assign(designs,{
+  'house-mouse':barnRodent({body:[-24,12,14.4,13.4],head:[31,4.4],skull:[12.7,11,9.7],
+    nose:[48,.6],eye:[37,7,8,2],ear:[27,11.3,7,7.3,6.1],foot:20,tail:[-35,-5,84,1.43],
+    coat:[0x584940,0x897566,0xc3b3a1,0x443832,0xa18b72],skin:0xb67366,paw:0xc39181,
+    toe:[5.5,1.31,3.8],limb:2.55,whiskers:18}),
+  'brown-rat':barnRodent({body:[-59,35,38,38],head:[78,6],skull:[31,26,24],
+    nose:[122,-2],eye:[91,12,20,3.92],ear:[68,22,17,13,10.8],foot:49,tail:[-91,-13,195,4.47],
+    coat:[0x513a2b,0x87664a,0xd4bea6,0x392c25,0xaa845a],skin:0xb87c6c,paw:0xbe8f80,
+    toe:[14.1,3.08,9.4],limb:7.13,whiskers:44}),
+  'black-rat':barnRodent({body:[-49,31,28.5,26.8],head:[68,7],skull:[24,21,19],
+    nose:[106,1],eye:[79,12,16,3.91],ear:[57.3,20,14,14.6,11.5],foot:40,tail:[-73,-7,222,3.46],
+    coat:[0x26242a,0x46434a,0x8e8881,0x1b171b,0x605755],skin:0x80514a,paw:0x9f7265,
+    toe:[12.2,2.77,8.2],limb:5.15,whiskers:43}),
+  'guinea-pig':barnRodent({body:[-72,27,51,55],head:[81,11],skull:[44,39,39],
+    nose:[128,4],eye:[97,21,34,6.54],ear:[66,30,31,14,17],foot:61,tail:[-94,-7,0,0],
+    coat:[0x9c461d,0xc46b2d,0xf6e9d8,0x241d1c,0xdf8841],skin:0xb4756d,paw:0xd9a896,
+    toe:[14.4,4.38,11.4],limb:8.83,whiskers:38,cavy:true}),
+})
 const keys = Object.keys(designs)
 
 function paintCoat(geometry, key, spec, far) {
@@ -214,6 +255,27 @@ function paintCoat(geometry, key, spec, far) {
     const crownLine=ease(ex-6*er,ex+3*er,x)*ease(ey,ey+er*3.993,y)
     out.lerp(back,crownLine*.458)
     if(spec.marmot)out.lerp(dark,ease(ex-3*er,nx,x)*ease(ny-3*er,ny+er*2,y)*.431)
+    if(spec.barn){
+      const h=spec.radii.body[1],t=y/h
+      // The flank edge follows the pelt. On the cavy the saddle breaks
+      // on one side and a white nose blaze runs into the breast.
+      const fleck=sin(14*t+17*x/h)+.46*cos(23*x/h-17*z/h)
+      if(spec.cavy){
+        const l=pos.getZ(i)/h
+        out.copy(side).lerp(back,ease(-.45,1,t)*.7)
+        out.lerp(dark,ease(.56,.21,Math.hypot((x/h+.87+.37*l+.17*t+.035*fleck),.52*(t-.35))))
+        out.lerp(dark,ease(.02,.22,l)*ease(1.11,1.37,x/h))
+        const blaze=ease(.31,.093,abs(l-.035-.067*t+.025*fleck))*ease(56,76,x)
+        const band=ease(.51,.32,abs(x/h-.42+.29*l+.26*t+.1*cos(t*5+l)+.047*fleck))
+        out.lerp(belly,max(blaze,band,ease(-.51,-.85,t+.025*fleck)))
+      }else{
+        out.copy(side).lerp(back,ease(-.31,.82,t+.09*fleck))
+        out.lerp(belly,ease(-.22,-.63,t+.057*fleck))
+        out.lerp(warm,Math.max(0,fleck)*.08)
+        out.lerp(belly,cheek*.61)
+      }
+      out.lerp(dark,.89*ease(.923,.337,socket))
+    }
     const pad=ease(spec.foot*1000*.576,spec.foot*1000*.894,y)
     const mask=ease(spec.tail[0]-.041*spec.tailLength,spec.tail[0]-.281*spec.tailLength,x)
     if(spec.tailStyle==='rat'||spec.tailStyle==='rudder'||spec.tailStyle==='vole')
@@ -230,6 +292,7 @@ function paintCoat(geometry, key, spec, far) {
 // skeleton, but have different shoulders, cheeks, foot pads and tails.
 function shapeFor(key){
   const source=designs[key]
+  if(source.barn)return source
   const {type:t,radii:r}=source
   const beaver=t==='beaver',coypu=t==='coypu',marmot=t==='marmot',hamster=t==='hamster'
   const small=hamster||t==='ground-squirrel'||t==='water-vole'
@@ -316,7 +379,7 @@ function addFieldGeometry(key, spec, far) {
       beaver?-.29*h*u:-h*.427*u
     tailPoints.push([tail[0]-tailLength*u,tail[1]+lift,0])
   }
-  if(!beaver)for(let i=0;i<8;i++){
+  if(!beaver&&!spec.barn)for(let i=0;i<8;i++){
     const a=tailPoints[i],b=tailPoints[i+1],rad=r.tailZ[i]
     link(10+i,a,b,rad*(long?1:.689),i===7?rad*.263:r.tailZ[i+1]*(long?1:.689),min(5,rad*.427))
   }
@@ -338,34 +401,51 @@ function addFace(root, key, spec, far, geo) {
   const head=boneGroup(root,4),jaw=boneGroup(root,9)
   const [r,h,w]=spec.radii.skull
   const surface=faceSurface(geo,ux-2*ew)
-  const leather=hamster?0xac6961:beaver?0x201e20:0x242022
+  const leather=spec.barn?spec.noseColour:hamster?0xac6961:beaver?0x201e20:0x242022
   const snout=beaver?.297:coypu?.288:hamster?.246:.227
+  const leatherScale=spec.barn?.746:1
   const nose=grid(head,far?4:11,far?7:16,(u,v,put)=>{
     const [x,width]=profile([[-.146,.21],[-.021,.916],[.048,1],[.118,.858],[.16,.486],[.166,.01]],u)
     const a=cos(tau*v),b=sin(tau*v)
     const z=snout*width*b*(1+.317*a)
-    put(nx+r*(x+.032*width*a),ny+h*(.013+.17*width*a),z*w,leather,.842+.182*a+.198*u)
+    put(nx+r*(x+.032*width*a)*leatherScale,ny+h*(.013+.17*width*a*leatherScale),z*w*leatherScale,leather,.842+.182*a+.198*u)
   },true).mesh
   nose.userData.bone=4
   for(const s of [-1,1]){
     const i=s>0?1:0
     socket(root,{x:ex,y:ey,r:er,sign:s,id:7+i,far,surface,fur:spec.coat[0],
-      iris:beaver||hamster?0x633e25:0x774a29,round:beaver?.724:.839})
+      iris:spec.barn?0x2a1812:beaver||hamster?0x633e25:0x774a29,round:beaver?.724:.839,blendRim:!!spec.barn})
     const ear=boneGroup(root,5+i)
-    const pink=hamster?0xbd8072:beaver?0x705349:0xa36b51
+    const pink=spec.barn?spec.pawColour:hamster?0xbd8072:beaver?0x705349:0xa36b51
     const base=surface(ux,uy-.214*eh)||uz*.85
     grid(ear,far?4:11,far?6:15,(u,v,put)=>{
       const a=cos(tau*v),b=sin(tau*v)
-      const width=ew*(.226*(1-u)+.919*sin(Math.PI*u)**.589)
+      const width=spec.barn?ew*(.17*(1-u)+1.02*sin(Math.PI*u)**.426):
+        ew*(.226*(1-u)+.919*sin(Math.PI*u)**.589)
       const top=(u-.469)*eh*(beaver?1.52:1.75)
       const cup=.341*b-.332*max(0,b)**2
       const c=rgb(spec.coat[0]).lerp(rgb(spec.coat[3]),ease(.11,.37,b)*.872)
       c.lerp(rgb(pink),ease(.383,.911,b)*ease(.909,.72,u)*.683)
+      if(spec.barn&&!spec.cavy){
+        const fold=sin(u*PI),hollow=.32*b-.28*max(0,b)**2
+        const rim=ease(.53,.04,b)
+        c.lerp(rgb(spec.pawColour),.31*fold*(1-rim))
+        put(ux+width*(a+.28*hollow)-u*ew*.38,uy+top,
+          s*(base+width*(hollow-.54*a)+eh*.51*(u-.062)),c,.94+.061*u+.018*cos(23*v+u))
+        return
+      }
+      if(spec.cavy){
+        // A folded rose ear, carried outwards and down over the cheek.
+        put(ux+width*a-u*ew*.48,uy+eh*(.36*sin(PI*u)-1.12*u+.29*cup),
+          s*(base+eh*(1.17*u+.69*sin(PI*u))+width*(cup-.17*a)),c,.85+.14*u)
+        return
+      }
       put(ux+width*(a+.294*cup)-u*ew*.618,uy+top,
         s*(base+width*(cup-.314*a)+eh*.51*(u-.062)),c,.868+.147*u+.076*sin(v*37+u))
     },s>0)
     if(far)continue
-    oval(head,[nx+.124*r,ny+.028*h,s*w*snout*.602],[r*.047,h*.052,w*.072],0x100e0e,8,
+    oval(head,[nx+.124*r*leatherScale,ny+.028*h,s*w*snout*.602*leatherScale],
+      [r*.047*leatherScale,h*.052*leatherScale,w*.072*leatherScale],0x100e0e,8,
       [0,-s*.426,s*.186])
     const lip=[]
     for(let i=0;i<8;i++){
@@ -399,18 +479,18 @@ function addPaws(root, key, spec, legs, far) {
     const [x, y, z] = row[4], [length, height, width] = spec.radii.foot
     const colour = spec.pawColour
     oval(paw, [x-length*.427, y, z], [length*.768, height*.868, width*.678], colour, far ? 5 : 9)
-    const toes = key === 'water-vole' || key === 'european-hamster' ? 4 : 5
+    const toes = spec.cavy ? (front?4:3) : spec.barn&&front||key === 'water-vole' || key === 'european-hamster' ? 4 : 5
     if (!far) {
       for (let toe = 0; toe < toes; toe++) {
         const across = (toe - (toes - 1) * 0.5) * width * 0.22
         const toeX = x + length * (0.314 + 0.126 * (1 - abs(toe - (toes - 1) * 0.5)))
         oval(paw, [toeX, y-height*.283, z + across], [length * 0.391, height * 0.548, width * 0.129], colour, 6)
-        const claw = key === 'eurasian-beaver' || key === 'alpine-marmot' ? 7 : 4.5
+        const claw = clawLength(key,spec), unit=spec.barn?height*.16:1
         sweep(paw, [
-          [toeX + length * 0.308, y + 1.2, z + across, 1.7],
-          [toeX + length * .388 + claw * 0.52, y - 0.4, z + across, 1.1],
-          [toeX + length * .426 + claw, y - 1.2, z + across + side * 0.2, 0.08],
-        ], 4, 4, key === 'eurasian-beaver' ? 0x806950 : 0x34241f)
+          [toeX + length * 0.308, y + 1.2*unit, z + across, 1.7*unit],
+          [toeX + length * .388 + claw * 0.52, y - 0.4*unit, z + across, 1.1*unit],
+          [toeX + length * .426 + claw, y - 1.2*unit, z + across + side * 0.2*unit, 0.08*unit],
+        ], 4, 4, spec.barn ? 0xb79980 : key === 'eurasian-beaver' ? 0x806950 : 0x34241f)
       }
       if (spec.web && !front) {
         grid(paw, 3, 16, (u, v, put) => {
@@ -427,7 +507,30 @@ function addPaws(root, key, spec, legs, far) {
   }
 }
 
+function clawLength(key,spec){
+  return spec.barn?spec.radii.foot[1]*.78:key==='eurasian-beaver'||key==='alpine-marmot'?7:4.5
+}
+
 function addTailTexture(root, key, spec, points, far) {
+  if(spec.tailStyle==='naked'){
+    // A continuous tapered skin, independent of voxel resolution. Blend
+    // across each joint with the same rest station in both LODs.
+    const rows=far?16:96,cols=far?5:10
+    const top=C(key==='black-rat'?0x3e3739:0x705048),under=C(spec.pawColour)
+    const skin=grid(root,rows,cols,(u,v,put)=>{
+      const i=min(7,Math.floor(u*8)),a=points[i],b=points[i+1],q=u*8-i
+      const ring=far?0:cos(PI*rows*u),radius=spec.radii.tailZ[0]*(1-.838*u)*ease(1.001,.989,u)
+      const rad=radius*(1+.024*ring),y=cos(tau*v)
+      const hue=top.clone().lerp(under,ease(.34,-.67,y)*(key==='black-rat'?.27:.84))
+      put(lerp(a[0],b[0],q),lerp(a[1],b[1],q)+rad*y,rad*sin(tau*v),hue,.977+.067*ring)
+    },true).mesh
+    skin.userData.bind=(p,i,ids,mass)=>{
+      const q=min(7,max(0,8*Math.floor(i/cols)/rows-.5))
+      const j=min(6,Math.floor(q)),w=Math.round(255*(q-j))
+      ids.push(10+j,11+j,0,0);mass.push(255-w,w,0,0)
+    }
+    return
+  }
   if(!spec.beaver)return
   // A single flattened paddle. Skin and scale colour follow its eight
   // articulated spans. No loose scale meshes hovering over the surface.
@@ -474,11 +577,11 @@ export function buildBankMammal(key, far = false) {
     tail: m(spec.tail), tailLength: spec.tailLength * scale,
     tailPoints: tailPoints.map(point => m(point)), tailWidth: spec.radii.tailZ[2] * 2 * scale,
     legs: rows, feet: rows.map(row => row[3]),
-    toe: (spec.radii.foot[0]*.858+(key==='eurasian-beaver'||key==='alpine-marmot'?7:4.5))*scale,
+    toe: (spec.radii.foot[0]*.858+clawLength(key,spec))*scale,
   }
   const geometry = weightedGeometry(root, scale)
   const span = anchors.scale
-  const focus = m([spec.head[0] * 0.12, key === 'eurasian-beaver' ? 4 : 0, 0])
+  const focus = m([spec.barn?(spec.spanX[0]+spec.spanX[1])*.45:spec.head[0]*.12, key === 'eurasian-beaver' ? 4 : 0, 0])
   return {
     geometry, anchors, span, fit: spec.fit, foot: spec.foot,
     focus, key, lod: far ? 1 : 0,

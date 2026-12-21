@@ -2,7 +2,12 @@ import { Matrix4, Vector2, Vector3 } from 'three'
 import { animalSpecies } from './animals.js'
 import { makeFrame, orient, offset, smooth, TAU } from './frame.js'
 import { makeBirdSupport } from './bird-support.js'
-import { gamebirdKeys, yardSwimmers, makeGamebird } from './gamebirds.js'
+import { birdLegs,birdSteps,foldDigits } from './bird-legs.js'
+import { makePaddles } from './bird-paddles.js'
+import { yardBirdWaterTrack, goslingScan } from './yard-bird-tracks.js'
+import { birdFlightTrack, flightGuide, buzzardGlide } from './bird-flight-tracks.js'
+import { birdGroundTrack,birdWaterTrack,sampleBirdGroundTrack,perchedGaze,pigeonGaze,wagtailPitch } from './bird-behavior-tracks.js'
+import { gamebirdKeys, yardSwimmers, youngBirdKeys, makeGamebird } from './gamebirds.js'
 
 export function makeBird(options={}) {
   const {model,ground,water,bed,perch,path,phase=0,wingControl}=options
@@ -11,6 +16,7 @@ export function makeBird(options={}) {
     return makeGamebird(options)
   const entry=animalSpecies[model.key], profile=entry.profile
   activity=activity??entry.activity
+  if(youngBirdKeys.has(model.key)&&['flight','flush'].includes(activity))throw new RangeError('Downy young birds cannot fly')
   const flight=activity==='flight', branch=activity==='perch', swim=activity==='swim', wade=activity==='wade'
   if (!flight&&activity!==entry.habitat) throw new RangeError('Unsupported bird activity')
   if (path!=null&&typeof path!=='function') throw new TypeError('Expected path(seconds, outVector2)')
@@ -23,9 +29,11 @@ export function makeBird(options={}) {
   const plant=support?makeBirdSupport(model,support):null
   const {length:L,span:S,beat,key}=entry
   const flyHigh=['kite','soar','stork','crane','gull'].includes(profile)
-  const heavy=['swan','goose','crane','heron','stork','cormorant'].includes(profile)
   const quick=['swift','swallow','martin','tern','kingfisher'].includes(profile)
   const owl=profile==='owl', swan=!!model.anchors.airHead
+  const young=youngBirdKeys.has(model.key),yard=yardSwimmers.has(model.key),upright=model.anchors.upright?.[0]??0
+  const waterTrack=yardBirdWaterTrack(model.key)??birdWaterTrack(model.key)
+  const groundTrack=birdGroundTrack(key),groundSample={}
   const {width:[az,ay],head:headAt,feet:hipAt}=model.anchors
   const base=makeFrame(),heading=new Vector3(),uv=new Vector2(),before=new Vector2(),after=new Vector2()
   const head=new Vector3().fromArray(headAt),hip=new Vector3().fromArray(hipAt)
@@ -53,12 +61,43 @@ export function makeBird(options={}) {
   const trailing=!!transforms.trailing&&flight
   if(transforms.trailing) transforms.trailing=trailing?legs:null
   transforms.feet=trailing?null:legs
+  const solveLegs=birdLegs(model,transforms)
+  const walking=legs&&model.anchors.digit&&!flight&&!branch
+  const steps=walking&&!wingControl?.externalFeet?birdSteps(model,entry,support||surface,path,phase):null
+  const paddle=model.anchors.webbed&&makePaddles(model,L,phase,flight)
   const tail=model.parts.find(p=>p.part==='tail').pivot
-  const hz=beat*TAU
-  const glide=flyHigh?0.98:quick?0.82:owl||profile==='falcon'?0.63:0.21
+  // Swimming birds sit deep in their plumage. Refit the airborne
+  // silhouette about the neck socket and keep the full cervical span.
+  // The head is positioned by that same joint, including on the runner.
+  const stream=flight&&neck&&['duck','goose','grebe'].includes(profile)
+  const neckAxis=stream?Math.atan2(head.y-neck.y,head.x-neck.x):0
+  const headForm=stream?new Vector3(yard?.965:.906,yard?.862:profile==='duck'?.652:.776,yard?.94:.864):null
+  const airRoot=stream?neck.clone():null
+  if(stream){
+    const body=transforms.body
+    body.makeScale(1,upright?.988:yard?.784:.772,.929)
+    if(upright)body.multiply(temp.makeRotationZ(-upright*.97))
+    body.elements[13]=ay*.088
+    airRoot.applyMatrix4(body)
+  }
+  const track=birdFlightTrack(key),hz=(track?.wingbeatHz??beat)*TAU
+  const guide=flight?flightGuide(profile):null
+  const pigeon=profile==='pigeon'||profile==='dove'
+  const columba=!flight&&(pigeon||profile==='dove')
+  const gaze=branch&&!columba?perchedGaze(entry):null
+  const glance={}
+  const falcon=profile==='falcon'||profile==='hawk'
+  let nodBeat=0,tailBeat=0
+  const glide=flyHigh||owl?.98:quick?.82:profile==='falcon'?.63:.21
+  // Fit the quarter-chord rise and sweep at half-span and at the tip.
+  // Larger owls take the tawny posture on their own shoulder geometry.
+  const barn=key==='barn-owl'
+  const glideArm=owl?barn?.022:-.008:profile==='gull'||profile==='tern'?.121:.197
+  const glideSweep=owl?barn?.019:.053:-.033
+  const glideFlex=owl?barn?-.075:-.004:profile==='gull'||profile==='tern'?-.217:0
+  const glideHand=owl?barn?.245:.19:-.03
   const patrolRadius=Math.min(3.12,0.63+S*2.15)
   const speed=TAU/(quick?3.29:flyHigh?7.34:4.65+L)
-  const sweep=quick?0.29:flyHigh?0.044:0.12
   const cycle=profile==='wagtail'?5.72:Math.max(1.42,3.8-1.6*L)
 
   function soaring(t,wind) {
@@ -75,29 +114,41 @@ export function makeBird(options={}) {
       dz=after.y-before.y
     } else uv.set(r*s,-0.71*r*c)
     surface.sample(uv.x,uv.y,t,base)
-    const pause=wingControl?.glide??glide*smooth(-0.15,0.55,Math.sin(2.1*a+phase))
-    const turn=Math.cos(a*2+phase)
     const stroke=wingControl?.stroke??(hz*t+phase)
+    const pause=wingControl?.glide??(wingControl?.clearance??1)*(track?.soarCycles?buzzardGlide(stroke):
+      glide*smooth(-.15,.55,Math.sin(2.1*a+phase)))
+    const turn=Math.cos(a*2+phase)
     const height=(quick?0.36:0.41+S*0.68)+S*(0.104*Math.sin(2*a)+0.015*Math.sin(stroke-1.2)*(1-pause))
     offset(pose.position,base,0,height,0)
     if(wind) pose.position.addScaledVector(wind,Math.min(L*0.061,0.023)*turn)
     heading.copy(base.forward).multiplyScalar(dx).addScaledVector(base.across,dz)
     orient(pose,base.up,heading)
     pose.bank=-0.16-0.145*(1-turn)+(quick?0.083:0)*Math.sin(3*a)
-    pose.pitch=0.088*Math.cos(2*a)-0.073
+    pose.pitch=stream||swan?.034*Math.cos(2*a)-.012:0.088*Math.cos(2*a)-0.073
     pose.action=pause>0.71?'Gliding':turn< -0.54?'Banking':'Flying'
+    const active=(1-pause)*(wingControl?.power??1)
+    const q=guide(stroke)
+    // Keep the eye steady against the faster wing-driven pitch change.
+    pose.strokePitch=falcon?.57*q[6]*active:0
+    pose.pitch+=pose.strokePitch
+    nodBeat=falcon?-pose.strokePitch-.43*q[7]*active:pigeon?active*q[6]:0
+    tailBeat=falcon?.38*q[6]*active:pigeon?active*q[7]:0
+    const strokeAngle=active*q[0]+glideArm*pause+(wingControl?.lift??0)
+    // Braking raises the whole stroke plane while the bird is still
+    // flapping. Ease into the shoulder limit before opposing hands cross.
+    const angle=strokeAngle>1.039?1.039+.154*Math.tanh((strokeAngle-1.039)/.154):strokeAngle
+    const innerSweep=active*q[1]+glideSweep*pause
+    const innerPitch=active*q[2]
+    const flex=active*q[3]+pause*(glideFlex+(owl?.012:.043)*Math.sin(t*2.21+phase))
+    const outerSweep=active*q[4]+glideHand*pause
+    const outerPitch=active*q[5]
     for(const {s,arm,hand,shoulder,delta} of wings) {
-      const recovery=Math.max(0,Math.cos(stroke))
-      const beat=(1-pause)*(wingControl?.power??1)*Math.sin(stroke+0.102*Math.cos(stroke))
-      const angle=0.108+(quick?0.52:heavy?0.575:flyHigh?0.43:0.72)*beat+0.089*pause+(wingControl?.lift??0)
-      arm.makeRotationX(-s*angle).multiply(temp.makeRotationY(s*(0.068*beat-0.033)))
-        .multiply(temp.makeRotationZ(-0.087*Math.cos(stroke)*(1-pause))).setPosition(shoulder)
-      // Rotate the forearm about the already transformed wrist.
+      arm.makeRotationX(-s*angle).multiply(temp.makeRotationY(s*innerSweep))
+        .multiply(temp.makeRotationZ(innerPitch)).setPosition(shoulder)
       v.copy(delta).applyMatrix4(arm)
-      const flex=(1-pause)*((heavy?0.24:0.158)*Math.sin(stroke-0.94)-0.191*recovery-0.076)+0.043*Math.sin(t*2.21+phase)*pause
       hand.copy(arm).multiply(temp.makeRotationX(-s*flex))
-        .multiply(temp.makeRotationY(-s*sweep*(0.24+0.76*(1-pause)*Math.max(0,Math.cos(stroke)))))
-        .multiply(temp.makeRotationZ((1-pause)*(0.053+0.156*recovery)))
+        .multiply(temp.makeRotationY(s*outerSweep))
+        .multiply(temp.makeRotationZ(outerPitch))
         .setPosition(v)
     }
   }
@@ -112,17 +163,28 @@ export function makeBird(options={}) {
     } else {
       const r=swim?Math.min(0.94,L*1.52):wade?0.39:Math.min(L,0.39)
       uv.set(Math.sin(a)*r,-0.49*r*Math.cos(a))
+      if(path) {
+        path(t,uv);path(t-.007,before);path(t+.007,after)
+        if(!Number.isFinite(uv.x+uv.y+before.x+before.y+after.x+after.y))throw new RangeError('Bird path must return finite metre coordinates')
+      }
       const site=support||surface
       site.sample(uv.x,uv.y,t,base)
       heading.copy(base.forward).multiplyScalar(Math.cos(a)).addScaledVector(base.across,0.49*Math.sin(a))
+      if(path&&after.distanceToSquared(before)>1e-14)heading.copy(base.forward).multiplyScalar(after.x-before.x).addScaledVector(base.across,after.y-before.y)
       orient(pose,base.up,heading)
-      const y=swim?ay*((swan?0.224:0.285)+0.029*Math.sin(t*3.71+phase)): -model.foot*(wade&&!bed?0.797:1)
+      const y=swim?ay*((swan?0.224:0.285)+(waterTrack?.heave??0.029)*Math.sin(t*3.71+phase)): -model.foot*(wade&&!bed?0.797:1)
       offset(pose.position,base,0,y,0)
     }
     const inspect=Math.cos(t*1.34+phase)
-    pose.action=branch?(inspect>0.36?'Looking around':'Perched'):swim?(inspect< -0.7?'Dabbling':'Swimming'):
+    pose.action=branch?(inspect>0.36?'Looking around':'Perched'):swim?
+      (!young&&inspect< -0.7&&(waterTrack?.headDip??1)>.24?'Dabbling':'Swimming'):
       wade?'Wading':'Walking'
-    pose.pitch=swim?0.027*Math.sin(t*3.21+phase)-0.16*smooth(0.7,1,-inspect):0
+    pose.pitch=swim?(waterTrack?.pitch??0.027)*Math.sin(t*3.21+phase)-(waterTrack?.dip??(young?0.028:.16))*smooth(0.7,1,-inspect):0
+    if(upright&&swim) {
+      movement.makeRotationZ(-upright*.81)
+      transforms.body.copy(movement)
+      transforms.mantle.copy(movement)
+    }
     return true
   }
   return frame=>{
@@ -130,10 +192,16 @@ export function makeBird(options={}) {
     if(!Number.isFinite(t)) throw new TypeError('Expected finite elapsed seconds')
     if (flight) soaring(t,frame.wind)
     else if (!settled(frame,t)) return null
+    const observed=groundTrack&&!flight&&(!branch||wingControl?.feeding)?sampleBirdGroundTrack(key,t,groundSample):null
     const sway=Math.sin(t*2.49+phase)
-    const look=(owl?0.443:0.237)*Math.sin(t*1.29+phase+0.66*sway)
-    const dip=swim?smooth(0.68,1,-Math.cos(t*1.34+phase)):0
-    const nod=(branch?0.116*Math.cos(t*4.25+phase):0.066*Math.cos(t*cycle+phase))+(wingControl?.nod??0)
+    const tick=t+phase
+    const cue=columba?pigeonGaze(glance,tick,branch?0:wingControl?.walkAmount??1):gaze?.(tick)
+    const look=cue?.yaw??((owl?.443:.237)*Math.sin(t*1.29+phase+.66*sway))
+    const dip=swim?(waterTrack?.headDip??(young?.14:1))*smooth(0.68,1,-Math.cos(t*1.34+phase)):0
+    const gosling=swim&&key==='gosling',scanTime=t+phase/TAU*3.2
+    const nod=(cue?.pitch??(gosling?.718*goslingScan(scanTime,0):branch?.116*Math.cos(t*4.25+phase):.066*Math.cos(t*cycle+phase)))+
+      (wingControl?.nod??0)+nodBeat+(observed?.headDip??0)*(groundTrack?.headAngle??0)
+    if(observed)pose.action=observed.action
     if(swan) {
       const show=swim?smooth(0.33,0.96,Math.sin(t*0.571+phase-1.22)):0
       const turn=0.081*Math.sin(t*1.14+phase)*Number(swim)
@@ -157,42 +225,93 @@ export function makeBird(options={}) {
     } else if(tucked&&flight){
       v.fromArray(tucked)
     } else if(neck) {
-      const extend=flight?(['goose','crane','stork','grebe','cormorant'].includes(profile)?-1.071:-0.47):
+      const extend=flight?(['crane','stork','cormorant'].includes(profile)?-1.071:pigeon?-.827:-.47):
         swim?-0.14+0.08*sway-0.63*dip:0.032*sway
-      movement.makeRotationZ(extend)
-      transforms.neck.copy(movement).setPosition(neck)
-      v.subVectors(head,neck).applyMatrix4(movement).add(neck)
+      movement.makeRotationZ(extend+(gosling?3.7*goslingScan(scanTime,1):0))
+      if(columba)movement.makeRotationY(cue.turn).multiply(temp.makeRotationZ(cue.bend))
+      if(stream) {
+        const pitch=profile==='duck'?.099:.073
+        const reach=yard?1.016:profile==='duck'?1.108:1.04
+        const depth=yard?.88:profile==='duck'?.657:.848
+        // Change the cross-section in a basis aligned with the neck.
+        transforms.neck.makeRotationZ(pitch+.013*sway)
+          .multiply(temp.makeScale(reach,depth,depth))
+          .multiply(temp.makeRotationZ(-neckAxis)).setPosition(airRoot)
+        v.subVectors(head,neck).applyMatrix4(transforms.neck)
+      }else if(upright&&swim) {
+        // The runner's trunk lies down on water while its long neck
+        // remains above the shoulders. Counter the trunk angle at this
+        // joint; a dabble lowers the bill without submerging the skull.
+        movement.makeRotationZ(extend+upright*.81-.42*dip)
+        transforms.neck.copy(movement).premultiply(transforms.body)
+          .setPosition(v.copy(neck).applyMatrix4(transforms.body))
+        v.subVectors(head,neck).applyMatrix4(transforms.neck)
+      }else {
+        transforms.neck.copy(movement).setPosition(neck)
+        v.subVectors(head,neck).applyMatrix4(movement).add(neck)
+      }
     } else {
       v.copy(head)
-      if(flight&&!owl){
+      if(branch&&cue){
+        // Translate only the mobile skull. The mantle and foot sockets
+        // stay on the perch through each rapid gaze change.
+        v.y+=ay*(cue.lift??0)
+        v.z-=ay*(owl?.14:.067)*Math.sin(look)
+      }
+      if(flight&&owl){
+        // Fold the neck into the back. A perched owl has its eyes well
+        // above the leading edge. In flight they move ahead of the chest.
+        const k=smooth(.04,.96,wingControl?.unfold??1)
+        transforms.body.makeScale(1+.108*k,1-.347*k,1-.062*k)
+          .multiply(temp.makeRotationZ(-.241*k))
+        v.x+=ay*.702*k
+        v.y-=ay*1.155*k
+      }else if(flight){
         v.y-=ay*(quick?0.54:0.368)
         v.x+=ay*0.146
       }
     }
     if(!swan) transforms.head.makeRotationY(flight?look*0.16:look).multiply(temp.makeRotationZ(nod-dip*0.56)).setPosition(v)
-    const cock=profile==='wren'?-0.92:profile==='wagtail'?-0.1+0.204*Math.sin(10.21*t+phase):swim&&!swan?-0.137:0.137
-    transforms.tail.makeRotationY(0.09*sway).multiply(temp.makeRotationZ(flight?-pose.pitch:cock+0.049*sway)).setPosition(tail)
+    if(cue?.roll)transforms.head.multiply(temp.makeRotationX(cue.roll))
+    if(stream)transforms.head.scale(headForm)
+    const flick=!flight&&key==='white-wagtail'
+    const cock=profile==='wren'?-0.92:profile==='wagtail'?wagtailPitch(tick):swim&&!swan?-0.137:0.137
+    transforms.tail.makeRotationY(0.09*sway).multiply(temp.makeRotationZ(flight?-pose.pitch+tailBeat:cock+(flick?0:.049*sway))).setPosition(tail)
+    if(upright&&swim)transforms.tail.premultiply(transforms.body)
+    if(stream||flight&&owl)transforms.tail.setPosition(v.copy(tail).applyMatrix4(transforms.body))
     if(flight) transforms.tail.multiply(temp.makeScale(1,1,1.08+0.32*glide+0.63*(wingControl?.lift??0)))
-    if (legs) for(let j=0;j<2;j++) {
+    if(steps)steps(pose,t,plant)
+    else if(legs&&!walking) for(let j=0;j<2;j++) {
       const sign=j*2-1,theta=t*cycle+phase+j*Math.PI
       if(trailing) {
         legs[j].makeRotationZ(0.025+0.016*Math.sin(theta)).setPosition(hip.x,hip.y,sign*az*0.305)
         continue
       }
+      if(paddle) {
+        paddle(t,transforms.body,legs[j],j)
+        continue
+      }
+      // Original one-piece feet in older packs.
       if(model.anchors.webbed) {
         const kick=0.5+0.5*Math.sin(theta*1.37-sign*0.7)
         legs[j].makeRotationZ(flight?-1.421+0.022*Math.sin(theta):-0.08-kick*1.21)
           .multiply(temp.makeScale(1,flight?0.927:1,flight?0.441:0.354+0.646*kick))
           .setPosition(hip.x-(flight?az*0.714:0),hip.y+az*(flight?0.062:0),sign*az*0.364)
+        if(upright&&swim) {
+          v.copy(hip).applyMatrix4(transforms.body)
+          legs[j].setPosition(v.x,v.y,sign*az*.364)
+        }
         continue
       }
       const lift=flight||branch?0:Math.max(0,Math.sin(theta))
-      const gait=flight?entry.habitat==='wade'?-1.31:-1.42:branch?0:(wade?0.106:0.29)*Math.cos(theta)
+      const gait=flight?pigeon?-1.66:entry.habitat==='wade'?-1.31:-1.42:branch?0:(wade?0.106:0.29)*Math.cos(theta)
       const height=flight?1:(1-0.204*lift)/Math.cos(gait)
       legs[j].makeRotationZ(gait).multiply(temp.makeScale(1,height,1))
-        .setPosition(hip.x,hip.y,sign*az*0.356)
+        .setPosition(hip.x,hip.y+(flight&&pigeon?.19*ay:0),sign*az*0.356)
+      if(flight)foldDigits(legs[j],model.anchors,gait,1)
     }
-    if(plant) plant(pose,t,base)
+    if(plant&&(!walking||steps)) plant(pose,t,base)
+    if(!model.anchors.digit||!wingControl?.externalFeet)solveLegs?.(transforms,0,paddle?1:0)
     return pose
   }
 }

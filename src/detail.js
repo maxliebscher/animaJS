@@ -1,6 +1,7 @@
 import {BufferAttribute,BufferGeometry,Vector3} from 'three'
 import {animalSpecies} from './animals.js'
 import {groom,plume} from './groom.js'
+import {hoofCoat} from './hoof-breeds.js'
 
 // Optional authoring pass at load time. The fibre mesh and its material
 // are shared between instances. No additional draws or per-frame work.
@@ -18,15 +19,15 @@ function fibers(part,model,amount) {
   // A skinned mammal may carry an authored base colour on TEXCOORD_0.
   // Leave unsupported UV layouts untouched.
   if(a.uv&&(!skinned||model.kind!=='mammal'||!part.mat.map||part.mat.map.channel!==0||a.uv.itemSize!==2))return part
-  const bird=model.kind==='bird',bat=model.key==='common-pipistrelle'
+  const bird=model.kind==='bird',down=bird&&model.anchors.young,bat=model.key==='common-pipistrelle'
   const hedgehog=model.key==='hedgehog',hooved=animalSpecies[model.key]?.motion==='hoof'
   const size=bird?animalSpecies[model.key].length:model.span
   const facial=part.part==='head'
-  const wool=hooved&&['sheep','wool-ram','lamb','llama','alpaca'].includes(model.anchors.type)
-  const horse=hooved&&['bay','grey','draft','pony','foal','donkey'].includes(model.anchors.type)
-  const hog=hooved&&['pig','piglet','saddleback-pig'].includes(model.key)
+  const coat=hooved?hoofCoat(model):null
+  const furLength=coat==='hide'?.0039:coat==='short'?.0048:coat==='fleece'?.0144:.0086
   const stride=animalSpecies[model.key]?.motion==='stride'
   const swimmer=animalSpecies[model.key]?.pack==='riverbank'||model.key==='otter'
+  const rodent=animalSpecies[model.key]?.pack==='farmSmall'
   const persian=model.key.startsWith('persian-'),forest=model.key.startsWith('norwegian-')
   const longhair=persian||forest,siam=model.key.startsWith('siamese-')
   const cat=stride&&/(cat|kitten|lynx)$/.test(model.key)
@@ -34,7 +35,7 @@ function fibers(part,model,amount) {
   const woodland=!a.uv&&animalSpecies[model.key]?.motion==='bound'
   const chestFur=(id,x,y)=>longhair&&id>=2&&id<=4&&x>model.anchors.head[0]-.048*size&&
     y<model.anchors.jaw[1]-.015*size&&y>model.foot*.314
-  const bodyLength=persian?.033:forest?.0265:siam?.0051:swimmer?.0043:hog?.0039:horse?.0048:wool?.0144:hooved?.0086:stride?.0092:.011
+  const bodyLength=persian?.033:forest?.0265:siam?.0051:swimmer?.0043:rodent?(model.key==='guinea-pig'?.012:.0044):hooved?furLength:model.key==='bernese-mountain-dog'?.018:stride?.0092:.011
   const count=p.count,nt=part.triangles
   const A=new Vector3(),B=new Vector3(),C=new Vector3(),N=new Vector3(),D=new Vector3()
   const across=new Vector3(),tip=new Vector3(),tint=new Vector3()
@@ -58,7 +59,7 @@ function fibers(part,model,amount) {
       n.getY(u)+n.getY(v)+n.getY(w)>-1.08
     // Keep eyes, hard bills, whiskers, webbing, soles and spine tips clear.
     const muzzle=hooved&&bone===4&&a.skinIndex.getY(u)===13&&a.skinWeight.getY(u)>.117
-    const bare=swimmer&&model.key!=='otter'&&bone>=10&&bone<18
+    const bare=(rodent||swimmer&&model.key!=='otter')&&bone>=10&&bone<18
     const orbital=bird&&face&&front>-.009*size
     // The white atlas strip holds the individually modelled whiskers.
     // Strands on an eyelid boundary would sweep through the cornea.
@@ -151,9 +152,9 @@ function fibers(part,model,amount) {
     const fringe=bib?(small?.46:.762):leg?1-(longhair?.801:.535)*distal:
       longhair?(small?.39:primary===3?.944:1):small?woodland?.289:stride?.351:.427:1
     const undercoat=portrait&&longhair
-    const length=size*(bird?.014:bat?.0045:tuft?undercoat?.029:longhair?.037:siam?.008:.017:bodyLength)*fringe*
+    const length=size*(down?.009:bird?.014:bat?.0045:tuft?undercoat?.029:longhair?.037:siam?.008:.017:bodyLength)*fringe*
       (undercoat?.19+.834*random()**1.4:.42+random()*.927)
-    const breadth=length*(bird?.178:undercoat?.025:bib?.032:longhair?.045:stride?.079:woodland?.064:.098)*(.71+.38*random())
+    const breadth=length*(down?.093:bird?.178:undercoat?.025:bib?.032:longhair?.045:stride?.079:woodland?.064:.098)*(.71+.38*random())
     const bend=0.11*sin(A.x*56/size+A.y*40/size)+0.13*(random()-0.5)
     if(bird){
       const throat=part.part==='neck'
@@ -229,7 +230,7 @@ export function addCloseDetail(model,{density=1,coat=true,tileSize,normalStrengt
     if(!Object.hasOwn(budget,part.part))return part
     const p=fibers(part,model,max(1,Math.floor(budget[part.part]*density)))
     if(!coat||p===part||model.key==='common-pipistrelle')return p
-    if(model.kind==='bird'&&part.part!=='head'&&model.anchors.width)return plume(p,model,{tileSize,normalStrength,inspect})
+    if(model.kind==='bird'&&!model.anchors.young&&part.part!=='head'&&model.anchors.width)return plume(p,model,{tileSize,normalStrength,inspect})
     if(!model.anchors.skin)return p
     return groom(p,model,hoof,{tileSize,normalStrength,inspect})
   })

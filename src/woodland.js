@@ -2,12 +2,15 @@ import { Matrix4, Vector2, Vector3 } from 'three'
 import { clamp, makeFrame, makeSurface, mod, offset, orient, smooth, TAU } from './frame.js'
 import { solver, greater } from './joints.js'
 import {boundMeasures as gaits} from './wildlife-gaits.js'
+import {hareLope,lopeContact,hedgehogSearch,rabbitAir,rabbitBite,rabbitLift,rabbitPush,rabbitStep,trailContact,squirrelBound,squirrelLook} from './meadow-tracks.js'
 
 const hoppers = Object.freeze([
   'brown-hare', 'wild-rabbit', 'red-squirrel', 'leveret', 'rabbit-kit',
   'mountain-hare', 'domestic-rabbit', 'lop-rabbit',
+  'german-giant','dwarf-rabbit','domestic-rabbit-kit',
 ])
 const hopperActions = Object.freeze(['bound', 'forage', 'alert', 'run', 'idle'])
+const leporidActions=Object.freeze(['bound','walk','forage','alert','run','idle'])
 const hedgehogActions = Object.freeze(['walk', 'forage', 'idle', 'curl'])
 const {sin,cos,min,max,PI,atan2,round,floor}=Math
 const v=p=>new Vector3().fromArray(p)
@@ -25,7 +28,7 @@ const rollOff=u=>-1.128*smooth(.278,1.099,u)
 
 export function woodlandGaits(key) {
   if (key === 'hedgehog') return hedgehogActions
-  if (hoppers.includes(key)) return hopperActions
+  if (hoppers.includes(key)) return key==='red-squirrel'?hopperActions:leporidActions
   throw new RangeError('Unknown woodland mammal ' + String(key))
 }
 
@@ -37,16 +40,17 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
   const hare = ['brown-hare', 'leveret', 'mountain-hare'].includes(key)
   const rabbit=!squirrel&&!hog
   const H=-model.foot,nose=v(model.anchors.nose)
-  const [boundTime,step,dash]=gaits[key]
-  const laps=hog?round(16/boundTime):0
-  const hops=boundTime<.51?5:boundTime<.647?4:3
+  const [boundTime,step,dash,shortStep]=gaits[key]
+  const laps=hog?round(16/boundTime):round(16/(.567*(H/.102)**.297))
+  const hops=hare?6:boundTime<.51?5:boundTime<.647?4:3
   const sprint=round(16/(.398*(H/.151)**.23))
   let mode,heading,period,angle,cycle,speed,spacing
-  let moving,running,locked,time,onTrunk
+  let moving,running,walking,loping,locked,time,onTrunk
   const hips = v(model.anchors.hips), chest = v(model.anchors.chest), neck = v(model.anchors.neck)
   const head = v(model.anchors.head), ears = model.anchors.ears.map(v)
   const eyes = model.anchors.eyes.map(v), tail = v(model.anchors.tail)
   const brush = (model.anchors.brush ?? []).map(v), legs = model.anchors.legs.map(row => row.map(v))
+  const restAngles=squirrel?brush.slice(1).map((b,i)=>PI-atan2(b.y-brush[i].y,b.x-brush[i].x)):null
   const half = hips.clone().lerp(chest, 0.47)
   const skin = Array.from({ length: model.anchors.skin ?? 34 }, () => new Matrix4())
   const { delta, segment, elbow, extend, hock } = solver(skin)
@@ -73,12 +77,12 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
   // Stop during double support. Distance, pitch, flight and foot contacts
   // all use this same clock, including across the loop boundary.
   function clock(t) {
-    if(running||hog||path)return t/period+phase/TAU
+    if(running||walking||hog||path)return t/period+phase/TAU
     const u=t+.13*phase,f=(mod(u,4)-.411)/period
     const ramp=.173
     const q=f<ramp?max(0,f)**2/(2*ramp):f<hops?f-.5*ramp:
       hops-max(0,hops+ramp-f)**2/(2*ramp)
-    return floor(u/4)*hops+q-(rabbit?.217:.126)
+    return floor(u/4)*hops+q-(loping?-.443:rabbit?.217:.126)
   }
   function route(t,q,out) {
     if(path) {
@@ -87,7 +91,7 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
       return
     }
     if(!moving)return out.set(0,0)
-    const actual=hog?q:q+(rabbit?(running?.069:.279)*sin(TAU*(q-.084)):(running?.131:.538)*sin(TAU*(q-.326)))/TAU
+    const actual=hog||walking||loping?q:q+(rabbit?(running?.069:.279)*sin(TAU*(q-.084)):(running?.131:.538)*sin(TAU*(q-.326)))/TAU
     const a=phase+actual*angle,r=spacing/angle
     return out.set(sin(a)*r,-cos(a)*r)
   }
@@ -95,7 +99,7 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
     if(locked)return heading
     if(!path) {
       if(!moving)return phase
-      return phase+angle*(hog?q:q+(rabbit?(running?.069:.279)*sin(TAU*(q-.084)):(running?.131:.538)*sin(TAU*(q-.326)))/TAU)
+      return phase+angle*(hog||walking||loping?q:q+(rabbit?(running?.069:.279)*sin(TAU*(q-.084)):(running?.131:.538)*sin(TAU*(q-.326)))/TAU)
     }
     route(t-.005,q,before)
     route(t+.005,q,after)
@@ -168,14 +172,16 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
     mode=frame.gait??activity??(hog?'walk':'bound')
     if(!actions.includes(mode))mode='idle'
     running=mode==='run'
+    walking=rabbit&&mode==='walk'
+    loping=hare&&mode==='bound'
     moving=running||mode==='walk'||mode==='bound'
     heading=frame.heading??phase
     locked=frame.heading!=null
-    spacing=running?dash:step
+    spacing=running?dash:walking?shortStep:step
     period=path&&frame.strideSeconds!=null?frame.strideSeconds:
-      running?16/sprint:hog?16/laps:boundTime
+      running?16/sprint:hog||walking?16/laps:boundTime
     if(!(period>0&&Number.isFinite(period)))throw new RangeError('Expected a positive cycle duration')
-    angle=TAU/(hog?laps:running?sprint/3:4*hops)
+    angle=TAU/(hog?laps:walking?laps/2:running?sprint/3:4*hops)
     cycle=frame.stridePhase??clock(time)
     if(!Number.isFinite(cycle))throw new RangeError('Expected a finite cycle count')
     route(time,cycle,here)
@@ -219,12 +225,13 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
     // far ear follows. The head gathers, orients, holds still and then
     // settles partway back. A squirrel glances in two quick steps.
     let heed=0,aimNear=0,aimFar=0,prick=0,lift=0,freeze=0,gather=0,settle=0,beat=-1,cock=0,cueSide=0
-    let shoulder=0,poise=0
+    let shoulder=0,poise=0,watch=0,neckLift=0,earSlope=0,retreat=0
     if(alert){
-      const young=key==='leveret'||key==='rabbit-kit',lop=key==='lop-rabbit'
-      const pace=squirrel?.62:(hare?1:.86)*(young?1.15:1)
+      const young=key==='leveret'||key==='rabbit-kit'||key==='domestic-rabbit-kit',lop=key==='lop-rabbit'
+      const pace=squirrel?.62:(hare?1:key==='german-giant'?1.09:key==='dwarf-rabbit'?.739:.86)*(young?1.15:1)
       const span=(squirrel?4.3:hare?6.4:5.6)+(young?.7:0)
-      const u=time/span+phase/TAU+.31,k=floor(u),w=(u-k)*span
+      const u=rabbit&&frame.actionTime!=null?frame.actionTime/span:time/span+phase/TAU+.31
+      const k=floor(u),w=(u-k)*span
       const r1=grain(k,phase),r2=grain(k+.5,phase),r3=grain(k+.25,phase)
       cueSide=r1<.5?-1:1
       const bearing=cueSide*(.3+.34*r2)*(squirrel?1.15:hare?1:.9)*(young?.58:1)*(r3<.28?.4:1)
@@ -233,6 +240,15 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
         smooth(lead,lead+d,w)+.08*bell(lead+.6*d,lead+1.9*d,w)
       const release=lead+d+(1.2+.9*r3)*pace+(young?.6:0)
       const back=smooth(release,release+1.3*pace,w),fade=1-smooth(span-1.2,span-.05,w)
+      if(rabbit){
+        // Chest and crest arrive at different times. Keep the standing
+        // contact frame constant throughout both pauses and the release.
+        const dt=w*.86/pace,weight=1-back
+        neckLift=rabbitLift(dt,0)*weight
+        earSlope=(rabbitLift(dt,1)-.096)*weight
+        watch=rabbitLift(dt,2)*weight
+        retreat=rabbitLift(dt,3)*weight
+      }
       freeze=smooth(.5*lead,lead+d,w)*(1-smooth(release-.1,release+.7,w))
       const cue=bearing*turn*(1-.72*back)*fade,drift=.015*(1-freeze)*sin(.47*t+phase)
       heed=cue+drift
@@ -260,15 +276,29 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
     const hush=1-alert*(.55+.4*freeze)
     const curling=hog&&mode==='curl'?(path?1:
       smooth(.163,1.064,mod(time,6))*(1-smooth(4.275,5.619,mod(time,6)))):0
-    const probe=.5-.5*cos(3.127*t+phase+.019*breathing)
+    const bitePhase=rabbit&&forage?mod(t*5.25+phase/TAU,1):0
+    const sniff=hog&&forage,uncover=squirrel&&forage&&frame.lookDown==null
+    const age=frame.actionTime??t,forageAt=mod(age+phase,8)
+    const dip=sniff?(hedgehogSearch(forageAt,1)-76)/74:0
+    const sideReach=sniff?(hedgehogSearch(forageAt,0)-97)*.012:0
+    const lifted=uncover?squirrelLook(mod(age,2)/2,0):0
+    const probe=rabbit&&forage?.751+.416*rabbitBite(bitePhase,0):
+      sniff?.196+.698*dip:uncover?.948-1.397*lifted:
+      .5-.5*cos(3.127*t+phase+.019*breathing)
     const lookDown=clamp(frame.lookDown??(forage?.803+.174*probe:resting?.17:.018))
     // Let the chin lead the pivot on the trunk. The shoulders follow,
     // while the heavy end of the brush keeps its previous heading.
     const pivot=onTrunk&&turning?sin(heading):0
     const leadTurn=pivot*(1+.43*c)
-    const lookYaw=(frame.lookYaw??(alert?heed:scan))*(1-.791*gaitWeight)*(1-curling)-
+    const lookYaw=(frame.lookYaw??(sniff?sideReach:alert?heed:scan))*(1-.791*gaitWeight)*(1-curling)-
       (frame.lookYaw==null?.49*leadTurn:0)
-    const hop=!hog&&moving,q=mod(cycle,1)
+    const hop=!hog&&moving&&!walking&&!loping,q=mod(cycle,1)
+    const creep=walking?gaitWeight:0
+    const lope=loping?gaitWeight:0
+    const bound=squirrel&&hop&&!onTrunk?gaitWeight*(1-cling):0
+    const flightAt=mod(q+.12,1)
+    const arch=bound?squirrelBound(flightAt,0)*.001:0
+    const stretch=bound?clamp((squirrelBound(flightAt,1)-42)/42,-.322,.262):0
     const takeoff=running?.086:rabbit?.177:.123,touch=running?.56:rabbit?.529:.588
     const flying=hop&&q>=takeoff&&q<touch
     const f=clamp(((q>.846?q-1:q)-takeoff)/(touch-takeoff))
@@ -276,6 +306,7 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
     const arc=hop?smooth(takeoff-.112,takeoff+.083,launchPhase)*
       (1-smooth(touch-.083,touch+.183,launchPhase)):0
     const airborne=arc*gaitWeight*(1-.89*cling)
+    const airFit=rabbit&&hop?smooth(0,.208,f)*smooth(1,.861,f)*(running?.704:.472):0
     const flightTime=min(boundTime,period)*(touch-takeoff)
     const leap=flying?4.905*flightTime*flightTime*f*(1-f)*gaitWeight*(1-.89*cling):0
     // Continue the ballistic velocity into stance before and after the
@@ -288,27 +319,39 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
     const landing=hop?bell(touch-.024,touch+.261,q)*gaitWeight:0
     const quiet=squirrel&&resting?.5+.5*sin(time*1.6+phase+.48):0
     const upright=(alert*(squirrel?1.012:hare?.76:.881)+.685*quiet)*(1-gaitWeight)
-    const bob=hog?.041*sin(2*TAU*cycle)*gaitWeight:0
+    const bob=hog?.041*sin(2*TAU*cycle)*gaitWeight:creep?(.976*rabbitStep(q,2)-.026)*creep:
+      lope?(1.14*hareLope(q,2)-.009)*lope:0
     // Keep the lowest pad under the knee. The hedgehog transfers its
     // weight to the rounded back before its front feet disappear.
     const tuck=min(.62*curling,.187-.097*curling)
     const loadRear=rabbit&&hop?bell(running?.709:.647,1.139,q<.25?q+1:q)*gaitWeight:0
+    // The pelvis catches up late. Retarget the filmed push to the
+    // duration of the loaded hind feet, with a continuous release into
+    // flight. Keep the world-space toe and ballistic interval intact.
+    const loadedAt=running?.828:.716
+    const thrust=rabbit&&hop?(q<.46?q+1:q)-loadedAt:0
+    const drivePhase=clamp(thrust/(1+takeoff-loadedAt))
+    const drive=rabbit&&hop?gaitWeight*smooth(0,.271,drivePhase)*
+      (1-smooth(takeoff+.015,takeoff+.209,thrust+loadedAt-1)):0
+    const pitchGuide=drive?drive*(rabbitPush(drivePhase,0)*.001-.16):0
+    const extension=drive?drive*(rabbitPush(drivePhase,1)-351)/351:0
+    const toeTravel=drive?drive*(181-rabbitPush(drivePhase,2))/280:0
     const setOff=rabbit&&hop?smooth(takeoff-.238,takeoff+.051,launchPhase)*
       (1-smooth(takeoff+.062,touch+.093,launchPhase))*gaitWeight:0
-    const h=H+leap-cushion+H*(.011*breathing+.476*setOff-(squirrel?.044:.076)*coil-(squirrel?.047:.079)*landing-
+    const h=H+leap-cushion+H*(.011*breathing+.354*setOff-(squirrel?.044:.076)*coil-(squirrel?.047:.079)*landing-
       (hog?.064:squirrel?.094:.137)*forage-.081*resting-.114*curling-tuck+bob+.16*brace)
     pose.position.addScaledVector(pose.up,h)
     pose.seconds=time
     pose.rise=leap
-    pose.flight=Number(flying)*gaitWeight*(1-.89*cling)
+    pose.flight=Number(flying||loping&&q>.908)*gaitWeight*(1-.89*cling)
     pose.gait=mode
     pose.curl=curling
 
     if(hog)pose.state=mode==='curl'?curling>.75?'curled':'uncurling':
       mode==='walk'&&gaitWeight>.08?'ambling':mode==='forage'?'sniffing':'listening'
-    else pose.state=mode==='forage'?'sniffing':mode==='alert'?'watching':
+    else pose.state=creep>.08?'ambling':mode==='forage'?'sniffing':mode==='alert'?'watching':
       resting||gaitWeight<.08?quiet>.35?'watching':'listening':
-      leap>.0006?'bounding':coil>.12?'crouching':landing>.08?'landing':
+      leap>.0006||lope>.08?'bounding':coil>.12?'crouching':landing>.08?'landing':
         running?'running':'listening'
     pose.action=({ambling:'Walking',sniffing:'Sniffing',listening:'Listening',watching:'Alert',
       bounding:'Bounding',running:'Running',crouching:'Crouching',landing:'Landing',
@@ -316,24 +359,41 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
 
     const climbingStep=cling*gaitWeight
     const load=climbingStep*(.5+.5*cos(TAU*(q-.84)))
-    const pitch=upright+poise+airborne*(.219-.492*smooth(.081,.931,f))+
-      .086*coil-.167*landing-(hog?.046:.241)*forage+.031*curling-.131*load
+    let pitch=upright*(rabbit&&alert?.644+.824*watch:1)+poise+airborne*
+      mix(.219-.492*smooth(.081,.931,f),airFit?rabbitAir(f,0):0,airFit)+
+      (running?.206:.324)*pitchGuide+.086*coil-.167*landing-(hog?.046:.241)*forage+.031*curling-.131*load
+    if(bound)pitch=mix(pitch,.638*arch+.049*coil-.046*landing,.746*bound)
+    if(creep)pitch+=.812*rabbitStep(q,0)*creep
+    if(lope)pitch+=lope*(.949*hareLope(q,0)-.107)
     const wave=hog?.058*gaitWeight*sin(TAU*cycle):(.041*alert*hush+.011)*sin(t*1.21)-.142*shoulder+.114*leadTurn
     const length=chest.x-hips.x
-    const reach=H*(.153*airborne-.082*coil-.059*landing+.106*climbingStep-.232*load)
+    const demand=H*(.153*airborne-.082*coil-.059*landing+.106*climbingStep-.232*load+.267*extension+.473*bound*stretch)+
+      (creep?.391*length*rabbitStep(q,1)*creep:lope?.476*length*hareLope(q,1)*lope:0)
+    // Keep the flexion of the back distinct from camera foreshortening.
+    // Smooth saturation avoids a sudden stop at maximum extension.
+    const limit=length*(squirrel?.095:.097)
+    const reach=hop?demand/Math.sqrt(1+(demand/limit)**2):demand
     const axisLength=length+reach*2
     const anchor=(1-cos(pitch))*length
     hip.copy(hips)
     hip.x+=.417*anchor*(1-upright)-reach+.741*H*curling
     hip.y-=length*.437*sin(pitch)*(1-upright)-.023*H*resting
-    if(squirrel&&hop)hip.y+=H*(.094*coil+.04*landing)
+    if(squirrel&&hop){
+      hip.y+=H*(.094*coil+.04*landing)
+      hip.x+=H*.126*bell(touch-.121,touch+.156,q)*gaitWeight
+    }
+    if(creep)hip.x+=length*rabbitStep(q,3)*creep
+    if(lope){
+      hip.x+=length*hareLope(q,3)*lope
+      hip.y+=.077*H*lope
+    }
     if(brace) {
       hip.x+=.24*H*brace
       hip.y+=.16*H*brace
     }
     if(rabbit&&hop){
       hip.y+=H*(.15*gaitWeight+.157*setOff+.139*loadRear)
-      hip.x+=H*(.29*setOff-.054*loadRear)
+      hip.x+=H*(.213*setOff+.077*toeTravel-.054*loadRear+.113*bell(touch-.161,touch+.184,q)*gaitWeight)
     }
     hip.z-=wave*length*.5
     rib.copy(chest)
@@ -349,15 +409,19 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
       size.set((axisLength/length)*squash,1+.013*breathing+.094*curling,1+.012*breathing+.091*curling))
     delta(2,chest,rib,-wave,-wave+.092*shoulder,pitch*.771-.909*curling,size.set(squash,1,1+.056*curling))
 
-    const nod=.043*hush*cos(time*6.54)-.132*airborne+.078*alert-
+    const nod=.043*hush*cos(time*6.54)-.132*airborne+.078*alert+
+      (lope?.81*lope*hareLope(q,4):0)+(creep?.636*creep*rabbitStep(q,4):0)-
       (hog?.234:.791)*lookDown-.53*curling+.06*gather-.05*settle-.134*cling+.173*load
+      +.367*lifted+(sniff?.088*(.428-dip):0)
     skull.subVectors(head,chest).add(rib)
-    skull.x+=H*(.177*airborne-.431*upright+.111*forage-.802*curling-.03*gather-.096*brace)
+    skull.x+=H*(.177*airborne-.431*upright+.111*forage-.802*curling+(rabbit&&alert?.144-.597*retreat:0)-.03*gather-.096*brace)
     skull.y+=H*(.188*upright-.27*airborne-.217*lookDown-.507*curling+.021*hush*sin((hog?11.2:6.23)*time)+
-      .03*gather-.015*settle-.068*cling+.46*brace)
+      (rabbit&&alert?.286*(neckLift-.975):0)+.03*gather-.015*settle+.068*extension-.068*cling+.46*brace)
+    if(sniff)skull.x+=H*.0022*(hedgehogSearch(forageAt,2)-199)
+    if(uncover)skull.x+=H*.26*squirrelLook(mod(age,2)/2,1)
     skull.z-=H*.324*sin(lookYaw)
     if(forage) {
-      const gap=H*((hog?.139:squirrel?.162:key==='leveret'?.161:hare?.124:.158)+.109*(1-probe)+.014*sin(11*t))
+      const gap=H*((hog?.139:squirrel?.162:key==='leveret'?.161:hare?.124:.158)+.109*(1-probe)+1.015*lifted+.014*sin(11*t))
       skull.y=mix(skull.y,gap-h-noseOffset.y*cos(nod)-noseOffset.x*sin(nod),.958)
     }
     if(curling){
@@ -377,19 +441,23 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
       const listen=alert?0:bell(.437,.757,mod(t+.34+2.42*i,4.916))
       // Positive yaw faces -z, so the ear on the far side of +z is nearer.
       const near=ears[i].z*cueSide<0
-      const lay=moving&&!hog?max(.713*airborne,running?.635*gaitWeight:0):0
+      const lay=moving&&!hog?max(.713*airborne+.139*toeTravel,running?.635*gaitWeight:0):0
       const fold=hog?curling*.851:key==='lop-rabbit'?.03*alert:
-        (hare?1.091:.846)*lay+.353*forage
+        (hare?1.091:key==='german-giant'?1.012:key==='dwarf-rabbit'?.701:.846)*lay+.353*forage
       delta(5+i,ears[i],ears[i],side*(.064+.073*hush*sin(1.15*t+i)+.059*alert),
         .147*hush*sin(1.78*t+2*i)-lookYaw*.489+side*.37*listen+(near?aimNear:aimFar),
-        fold+.264*listen+(i?.071:-.105)+.086*hush*cos(2.36*t)-lift*prick*(near?1:.6)+.4*lift*settle)
+        fold+earSlope*(key==='lop-rabbit'?.16:1)+.264*listen+(i?.071:-.105)+.086*hush*cos(2.36*t)-lift*prick*(near?1:.6)+.4*lift*settle)
         .premultiply(skin[4])
       delta(7+i,eyes[i],eyes[i],0,0,0,size.set(1,1-.96*blink,1)).premultiply(skin[4])
     }
-    delta(9,head,head,0,0,-.013-.041*(forage?.5+.5*sin(time*17.96):0)-.035*curling)
+    const chewing=forage?(rabbit?rabbitBite(bitePhase,1):.5+.5*sin(time*17.96)):0
+    delta(9,head,head,0,0,-.013-.041*chewing-.035*curling)
       .premultiply(skin[4])
 
     if (squirrel) {
+      const rootAngle=bound?.001*squirrelBound(flightAt,2):0
+      const midAngle=bound?.001*squirrelBound(flightAt,3):0
+      const tipAngle=bound?.001*squirrelBound(flightAt,4):0
       P.copy(tail).applyMatrix4(skin[0])
       for (let i = 0; i < 8; i++) {
         const u = (i + 1) / 8
@@ -398,9 +466,17 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
         const sweep = (0.106 + 0.224 * u) * sin(t * 3.48 - 2.27 * u) + 0.15 * sin(t * 1.49)
         // Alarm flicks run down the brush when a cue arrives.
         const burst = alert ? bell(.05, .3, beat - .07 * u) + .6 * bell(.42, .66, beat - .07 * u) : 0
-        const drift = (0.093 * sin(1.74 * t - 1.6 * u) + 0.45 * flick) * hush +
+        let drift = (0.093 * sin(1.74 * t - 1.6 * u) + 0.45 * flick) * hush +
           1.006 * lag * (0.714 + 0.344 * u) + 0.071 * quiet + 0.12 * alert + 0.38 * burst -
           (.88-.51*u)*brace
+        if(bound){
+          // The brush straightens at take-off. The wave reaches its
+          // tip after landing. Preserve the length of every link.
+          const aim=mix(mix(rootAngle,midAngle,smooth(.14,.54,u)),tipAngle,smooth(.54,.91,u))
+          const room=(P.y+h-.302*H)/brush[i].distanceTo(brush[i+1])
+          const angle=max(-Math.asin(clamp(room)),.79*aim+.132)
+          drift=mix(drift,restAngles[i]-angle,bound*.961)
+        }
         const trail=pivot*(.19+.595*u)*(1-.32*c)
         delta(10 + i, brush[i], P, sweep * 0.367 * hush, -sweep * hush+trail, drift)
         Q.copy(brush[i + 1]).applyMatrix4(skin[10 + i])
@@ -418,10 +494,10 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
       A.copy(a).applyMatrix4(skin[fore?2:0])
       // The short forearm needs the scapula to absorb the very first
       // part of contact before the torso has settled between the paws.
-      if(squirrel&&hop&&fore)A.y+=H*.143*bell(touch-.091,touch+.127,q)*gaitWeight
+      if(squirrel&&hop&&fore)A.y+=H*.053*bell(touch-.091,touch+.127,q)*gaitWeight
       const pad=paws[i]
       let roll=0,flex=0,planted=true,ankle=0,rock=0,loaded=0
-      const longFoot=rabbit&&!fore&&moving&&gaitWeight>.001
+      const longFoot=rabbit&&!fore&&(hop||loping)&&gaitWeight>.001
       if(onTrunk){
         flex=climbPaw(i,d,pad)
         planted=flex===0
@@ -433,12 +509,14 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
         // Hares and rabbits land forefeet first and bring both long
         // hind feet underneath them. The shank loads and then unrolls
         // through a paired toe-off. A hedgehog steps in diagonal pairs.
-        const begin=hog?(fore?0:.216)+(i%2?.5:0):
+        const begin=loping?lopeContact[i][0]:walking?trailContact[i][0]:hog?(fore?0:.216)+(i%2?.5:0):
           fore?touch+(i===1?.061:0):running?.828:rabbit?.716:.811
-        const end=hog?begin+.663:fore?running?.788+.061*i:.893+.053*i:1+takeoff
+        const end=loping?lopeContact[i][1]:walking?trailContact[i][1]:hog?begin+.663:fore?running?.758+.061*i:.893+.053*i:1+takeoff
         const duty=end-begin,u=mod(cycle-begin,1)
         const station=cycle-u+.5*duty
-        const baseX=hog?d.x:fore?d.x+.104*H:squirrel?d.x+.161*H:a.x+.431*H-(toes[i].x-d.x)
+        const baseX=hog?d.x:walking?(fore?a.x+.023*H:a.x+.151*H):
+          loping?a.x+(fore?-.211:.117)*H:fore?a.x+H*(running?.032:.176):
+          squirrel?d.x+.452*H:a.x+.431*H-(toes[i].x-d.x)
         const baseZ=d.z*(hog?.973:fore?.948:1.101)
         support(station,baseX,baseZ,world,path?.stance?.(i,u,duty,time+(station-cycle)*period))
         pad.up.copy(footprint.up)
@@ -453,7 +531,8 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
             rock=loaded=1
           }else if(!fore&&!hog) {
             const w=u/duty
-            ankle=.218-.134*bell(0,.671,w)+.684*smooth(.538,1,w)
+            ankle=walking?-.99+.251*smooth(0,.61,w)+.892*smooth(.53,1,w):
+              .218-.134*bell(0,.671,w)+.684*smooth(.538,1,w)
           }
         }else{
           const sw=(u-duty)/(1-duty),arc=sin(PI*sw)**1.712
@@ -464,12 +543,20 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
           toeWorld.lerp(footprint.forward,gain).normalize()
           local(D,world)
           D.y+=sole
-          if(hog) {
+          if(walking){
+            // Low forepaw lift over the path, followed by a much
+            // shorter rear recovery. Rotate about the pad, never the hip.
+            const sweep=arc*gaitWeight
+            D.y+=H*sweep*(fore?i===0?.178:.138:.199)
+            flex=sweep
+            roll=-(fore?.286:.41)*sweep
+            if(!fore)ankle=.153-1.143*gain+.436*sweep
+          }else if(hog) {
             D.y+=H*.186*arc*gaitWeight
             flex=arc*gaitWeight
             roll=-.316*flex
           }else{
-            const load=smooth(0,.261,sw)*(1-smooth(.691,1,sw))
+            const load=smooth(0,fore&&running?.166:.261,sw)*(1-smooth(fore?.824:.691,1,sw))
             const floorY=D.y
             let x,y
             if(fore) {
@@ -491,6 +578,18 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
                 ankle=.902+1.216*bell(0,.651,sw)-.684*smooth(.494,.861,sw)
                 roll=-1.963*bell(0,.746,sw)+.063*bell(.809,1,sw)
               }
+            }
+            if(loping){
+              const reach=hareLope(q,fore?5+i:7)*length/H
+              x=fore?reach-.081:reach-.074
+              y=fore?-.802+.127*arc:-.934+.154*arc
+              if(fore)roll*=.64
+            }else if(airFit){
+              // Normalize the projected reaches to this animal's own
+              // lever lengths. Stance and toe roll are solved separately.
+              const scale=(fore?1.31:1.88)
+              x=mix(x,scale*rabbitAir(f,fore?1:3),airFit)
+              y=mix(y,scale*rabbitAir(f,fore?2:4),airFit)
             }
             desired.set(A.x+x*H,A.y+y*H,d.z+sign*H*(fore?.041:.113))
             D.lerp(desired,load*gaitWeight)
@@ -558,7 +657,7 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
       A.x+=H*.964*Math.tanh((D.x-A.x)/H)*(fore?.238:longFoot?.059:.133)
       const shin=d.distanceTo(c0)
       const restTilt=atan2(c0.x-d.x,c0.y-d.y)
-      const tilt=longFoot?mix(restTilt,ankle,gaitWeight):restTilt+(fore?-.639*flex:hog?.182*flex:ankle)-
+      const tilt=longFoot||walking&&!fore?mix(restTilt,ankle,gaitWeight):restTilt+(fore?-.639*flex:hog?.182*flex:ankle)-
         clamp((D.x-d.x)/H*.431,-.533,.516)*(fore?1:hog?.637:.092)
       if(!fore&&!hog)hock(a,b,c0,d,A,C,D,tilt,loaded*gaitWeight)
       else{
@@ -566,11 +665,12 @@ export function makeWoodland({ model, ground = makeSurface(), phase = 0, path, a
         extend(A,C,D,a.distanceTo(b)+b.distanceTo(c0),shin)
       }
       elbow(a,b,c0,A,C,B,fore,sign,.336*(1-airborne),false,!hog)
-      if(fore&&alert){
+      if(fore&&(alert||bound)){
         // Rotate the bend around the shoulder-wrist line, keeping both
         // segment lengths. A planar elbow would pass through the chest.
         temp.subVectors(C,A).normalize()
-        B.sub(A).applyAxisAngle(temp,-sign*(squirrel?.59:.54)).add(A)
+        const out=alert?(squirrel?.59:.54):bound*.456
+        B.sub(A).applyAxisAngle(temp,-sign*out).add(A)
       }
       segment(id,a,b,A,B)
       segment(id+1,b,c0,B,C)

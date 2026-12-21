@@ -4,7 +4,9 @@ import * as T from 'three'
 import { animalSpecies } from '../src/animals.js'
 import { buildPoultry, poultryKeys } from '../tools/poultry.mjs'
 
-const expected=['rooster','hen','chick','turkey','guinea-fowl','domestic-duck','domestic-goose']
+const core=['rooster','hen','chick','turkey','guinea-fowl','domestic-duck','domestic-goose']
+const pond=['runner-duck','muscovy-duck','domestic-drake','duckling','gosling']
+const expected=[...core,...pond,'turkey-hen','turkey-poult','guinea-keet','domestic-quail','domestic-pigeon','indian-peacock','peahen']
 const parts=['body','head','neck','tail','mantle','armL','handL','armR','handR','feet']
 
 function triangles(model) {
@@ -37,18 +39,19 @@ function geometryFinite(model,key) {
   }
 }
 
-test('poultry builder covers seven catalog keys and rejects others',()=>{
+test('poultry builder covers all nineteen catalog keys and rejects others',()=>{
   assert.deepEqual(poultryKeys.slice().sort(),expected.slice().sort())
   for(const key of poultryKeys) {
     const entry=animalSpecies[key],model=buildPoultry(key)
     assert.equal(entry.kind,'bird',key)
-    assert.equal(entry.pack,'poultry',key)
+    assert.equal(entry.pack,core.includes(key)?'poultry':pond.includes(key)?'farmWater':'farmBirds',key)
     assert.ok(model.span>0&&model.fit>0&&model.foot<0,key)
     assert.ok(Math.abs(model.span-entry.span)<1e-12,key+' span')
     assert.ok(model.anchors.stand[1]===model.foot,key+' standing foot')
-    assert.deepEqual(model.root.children.map(joint=>joint.name),parts,key+' part order')
+    const train=key==='indian-peacock'?Array.from({length:4},(_,i)=>'train'+String(i).padStart(2,'0')):[]
+    assert.deepEqual(model.root.children.map(joint=>joint.name),[...parts,...train,...(key==='turkey'?['fan']:[]),'tibia','shank'],key+' part order')
     assert.equal(model.root.children.find(joint=>joint.name==='feet').userData.copies,2,key+' paired feet')
-    assert.equal(Boolean(model.anchors.webbed),key==='domestic-duck'||key==='domestic-goose',key+' webbed feet')
+    assert.equal(Boolean(model.anchors.webbed),pond.includes(key)||key==='domestic-duck'||key==='domestic-goose',key+' webbed feet')
     geometryFinite(model,key)
   }
   assert.throws(()=>buildPoultry('pheasant'),RangeError)
@@ -65,7 +68,7 @@ test('near and far LODs preserve exact rigid part pivots and host anchors',()=>{
     near.root.updateMatrixWorld(true);far.root.updateMatrixWorld(true)
     assert.ok(Math.abs(new T.Box3().setFromObject(near.root).min.y-near.foot)<1e-4,key+' near foot anchor')
     assert.ok(Math.abs(new T.Box3().setFromObject(far.root).min.y-far.foot)<1e-4,key+' far foot anchor')
-    assert.ok(triangles(near)<=36000,`${key} near ${triangles(near)}`)
+    assert.ok(triangles(near)<=(key==='indian-peacock'?46000:36000),`${key} near ${triangles(near)}`)
     assert.ok(triangles(far)<=2400,`${key} far ${triangles(far)}`)
     assert.ok(near.anchors.head[0]<near.anchors.beak[0],key+' beak ahead of head')
     assert.ok(near.anchors.tail[0]<near.anchors.feet[0],key+' tail behind foot')

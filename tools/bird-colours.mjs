@@ -183,10 +183,15 @@ export function plumage(entry) {
     else if (k==='great-crested-grebe') h=y>0.22?soot:x>0.12?milk:y>-0.59?0x9c461d:soot
     else if (k==='cormorant'&&x>0.27&&y<0.087) h=y< -0.4?milk:0xda9828
     else if (owl) {
-      const d=(z-0.33)**2+(y*0.56+0.008)**2
-      if(x>0.38) h=k==='barn-owl'?milk:d<0.098?(k==='eagle-owl'?0x9a6636:0xb88451):0x57321d
-      if (x>0.58 && d<0.031) h=0x3f261d
-      if (k==='barn-owl' && x>0.31&&x<0.45) h=0x8c4a25
+      // Flecks and streaks on the crown follow the plane of the nape.
+      const band=Math.sin(23*z+6*x+4*y)*Math.cos(22*y-7*z-3*x)
+      const fleck=Math.sin(47*x+31*y+3*band)*Math.cos(51*z-38*y)
+      const barn=k==='barn-owl'
+      tint.copy(color(crown)).lerp(color(barn?0xe8c69f:0xbd884c),.133+.07*band)
+      tint.lerp(color(barn?0xe4cfba:0xa4734a),smooth(-.66,.25,x-y*.472)*.361)
+      if(fleck>.758)tint.lerp(color(barn?0x734227:0x351e16),.692)
+      if(fleck<-.797)tint.lerp(color(barn?milk:0xe9c999),.451)
+      return tint
     } else if (hunter) {
       if(y< -0.077+0.084*x&&x>0.14+0.243*y) h=k==='peregrine'?milk:0xd9bd91
       if(k==='kestrel'&&y< -0.114&&x>0.036+0.456*y) h=0xebd2a6
@@ -283,9 +288,10 @@ export function plumage(entry) {
     } else if(k==='capercaillie') {
       h=u<0.19&&v>0.31&&v<0.83?0xd9d4c7:0x735139
       if(u>0.65&&Math.sin(23*u+9*v)>0.78) h=0x403833
+      if(open&&u>.312)h=Math.cos(28*u+12*v)>.819?0x564034:0x463738
     } else if(k==='black-grouse') {
       h=(Math.abs(v-0.43)<0.074||Math.abs(v-0.57)<0.044)?0xe8e5db:0x252c32
-      if(open&&u>0.79) h=0xe8e5db
+      if(open)h=u<.562&&Math.abs(v-.605)<.052?0xe0ded4:u>.548?0x211f21:0x282735
     } else if(k==='hazel-grouse') {
       h=(Math.sin(28*u+13*v)>0.18)?0x4c3a2f:0x987653
       if(Math.abs(v-0.69)<0.066&&u>0.38) h=0xd3c5a6

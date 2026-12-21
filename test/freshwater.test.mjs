@@ -97,3 +97,33 @@ test('all three free dorsal spines stay attached throughout a dart, in metre coo
     }
   }
 })
+
+test('fish bank and pitch are carried once, the scull pivots at the trunk and the tail follows the peduncle',()=>{
+  for(const key of keys){
+    const model=checkModel(key,true),a=model.anchors,stick=key==='stickleback'
+    const sample=makeFreshwater({model,path:(t,out)=>out.set(.045*t,0)})
+    const hold=makeFreshwater({model,path:(_t,out)=>out.set(0,0)})
+    let near=Infinity,far=-Infinity,minPitch=0,tail=0,trunk=0
+    const base=new Vector3(),tip=new Vector3(),prev=new Vector3()
+    const pivot=new Vector3(...a.pectoral[0]),point=pivot.clone().add(new Vector3(-.011,0,.003))
+    for(let i=0;i<720;i++){
+      const seconds=i/120,p=sample({seconds}),h=hold({seconds})
+      assert.ok(Math.abs(p.forward.y)<1e-8&&Math.abs(p.up.x)+Math.abs(p.up.z)<1e-8)
+      if(stick)assert.ok(h.pitch>-.091,'no hunting dive when stationary')
+      minPitch=Math.min(p.pitch,minPitch)
+      base.copy(pivot).applyMatrix4(h.skin[6])
+      tip.copy(point).applyMatrix4(h.skin[6])
+      assert.ok(base.distanceTo(pivot)<.0008&&Math.abs(tip.distanceTo(base)-.0114)<.0001)
+      if(i)assert.ok(tip.distanceTo(prev)<.005)
+      if(stick){
+        near=Math.min(near,tip.y)
+        far=Math.max(far,tip.y)
+      }
+      prev.copy(tip)
+      trunk=Math.max(trunk,Math.abs(p.skin[1].elements[2]))
+      tail=Math.max(tail,Math.abs(p.skin[5].elements[2]))
+    }
+    assert.ok(tail>6*trunk&&tail>.22)
+    if(stick)assert.ok(minPitch<-.28&&minPitch>-.4&&far-near>.005)
+  }
+})

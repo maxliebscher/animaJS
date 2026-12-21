@@ -1,9 +1,9 @@
 import { Bone, BufferAttribute, BufferGeometry, DetachedBindMode, Group, Matrix4, Skeleton, SkinnedMesh, Vector3 } from 'three'
 import { makeFrame, orient } from './frame.js'
 
-// A small block of distant skins can share one joint palette and draw.
+// A small block of distant skins or nearby wing panels shares one draw.
 // Only the index offsets and the four local bone indices differ between
-// copies. Restrict this to the small GLB and allocate on demand.
+// copies. Allocate the next block only when it becomes visible.
 function sharedSkin(geo,n,joints) {
   const out=new BufferGeometry(),vertices=geo.attributes.position.count
   for(const [name,attr] of Object.entries(geo.attributes)) {
@@ -22,7 +22,7 @@ function sharedSkin(geo,n,joints) {
   return out
 }
 
-export function makeSkinGroup(parent,model,capacity,batchFar=false) {
+export function makeSkinGroup(parent,model,capacity,batchFar=false,packNear=1) {
   const size=model.anchors.skin,root=new Group(),parts=[]
   const inverse=new Matrix4(),identity=new Matrix4(),body=makeFrame(),scale=new Vector3()
   const stats={visible:0,near:0,close:0,far:0,culled:0,triangles:0,calls:0}
@@ -30,8 +30,9 @@ export function makeSkinGroup(parent,model,capacity,batchFar=false) {
   const levels=[model,model.distant,model.close].map(lod=>{
     if(!lod)return null
     const geo=lod.parts[0].geo
-    const batch=batchFar&&lod.lod===1&&geo.index?
-      Math.max(1,Math.min(capacity,16,Math.floor(240/size),Math.floor(65534/geo.attributes.position.count))):1
+    const limit=lod.lod===1?(batchFar?16:1):packNear
+    const batch=limit>1&&geo.index?
+      Math.max(1,Math.min(capacity,limit,Math.floor(240/size),Math.floor(65534/geo.attributes.position.count))):1
     return {lod,slots:[],used:0,batch}
   })
   root.name=model.key

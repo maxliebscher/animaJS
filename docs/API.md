@@ -8,9 +8,9 @@ The [declarations](../src/index.d.ts) describe the core. It imports Three.js and
 
 ## Animal catalogue
 
-`animalSpecies` contains 263 immutable records with `key`, `kind`, `name`, `latin`, `pack` and `motion`. `animalPacks` gives 42 display labels, `animalPackFiles(pack)` returns the near and far filenames, and `birdKeys` selects the 70 bird entries. Bird records also give `length`, `span` in metres, `beat` in display cycles per second, `profile`, `habitat` and the default `activity`. The 84-key `insectSpecies` table is retained for existing hosts. Use the animal table to include both glow-worms, the house mosquito and the plumed midge.
+`animalSpecies` contains 315 immutable records with `key`, `kind`, `name`, `latin`, `pack` and `motion`. `animalPacks` gives 52 display labels, `animalPackFiles(pack)` returns the near and far filenames, and `birdKeys` selects the 82 bird entries. `farmAnimalKeys` selects all 95 farm and companion entries, including the small mammals that frequent barns. Bird records also give `length`, `span` in metres, `beat` in display cycles per second, `profile`, `habitat` and the default `activity`. The 84-key `insectSpecies` table is retained for existing hosts. Use the animal table to include both glow-worms, the house mosquito and the plumed midge.
 
-`animalLibrary(nearGltf, farGltf?)` and `loadAnimalWorld(nearUrl, farUrl?, manager?)` use the same validated format as the insect entry points below. `loadAnimalPack(baseFolder, pack, manager?)` resolves the pair for any of the 42 packs. Load one map per required pack and share its models. The 31 [additional packs](../assets/animals.json) cover these groups.
+`animalLibrary(nearGltf, farGltf?)` and `loadAnimalWorld(nearUrl, farUrl?, manager?)` use the same validated format as the insect entry points below. `loadAnimalPack(baseFolder, pack, manager?)` resolves the pair for any of the 52 packs. Load one map per required pack and share its models. The 41 [additional packs](../assets/animals.json) cover these groups.
 
 | Pack | Count | Motion |
 | --- | ---: | --- |
@@ -31,6 +31,10 @@ The [declarations](../src/index.d.ts) describe the core. It imports Three.js and
 | `gamebirds`, `poultry` | 14 | Walking, feeding, flushing and flock flight, with separate actions for chicks and waterfowl |
 | `equines`, `cattle`, `flock` | 20 | Hoof contacts, body roll and family groups, including the mare and foal |
 | `farmyard`, `companions`, `cats` | 15 | Pigs, rabbits, dogs, kittens and adult cat breeds |
+| `paddock`, `dairy`, `pasture`, `smallholding` | 25 | Riding and working horses, cattle, sheep, goats, pigs and young stock |
+| `workingDogs`, `barnCats` | 8 | Dogs, a puppy and three barn cat coats |
+| `rabbitry`, `farmSmall` | 7 | Rabbits, mice, rats and a guinea pig |
+| `farmWater`, `farmBirds` | 12 | Waterfowl, poultry, pigeon, quail and peafowl |
 
 ### Sample an animal
 
@@ -41,6 +45,7 @@ The [declarations](../src/index.d.ts) describe the core. It imports Three.js and
 | Original 84 | See [motion factories](#motion-factories) | The named insect factories are still available. |
 | `litter`, `mammals`, `amphibians` | `ground` | A local surface with metre coordinates. A mammal can also follow `path(seconds, outVector2)`. |
 | `carnivores`, `woodlandEdge`, `reptiles`, `gastropods` | `ground` | Use a continuous `path(seconds, outVector2)` for host-directed movement. |
+| Managed mammals | `ground` | Choose a gait for the individual model. Use [the farm simulation](WILDLIFE.md#farm-life) to coordinate actors. |
 | `freshwater` | `water` | Coordinates follow the chart. The fish swim below it. |
 | `twilight` | `ground` or `water` | The height reference and optional path follow the local surface. |
 | Bird `flight` | `ground` | A smooth height reference, optional `path(seconds, outVector2)` and wind. The hand rotates about the moving wrist. |
@@ -51,7 +56,7 @@ The [declarations](../src/index.d.ts) describe the core. It imports Three.js and
 
 Supply `bed` as a surface using the same metre coordinates as `water`, for example `makeAnimalMotion({ model: heron, activity: 'wade', water, bed })`. Without it, waders retain their water-relative depth even when `ground` is also present. The host chooses a walking patch with a smooth bed and appropriate depth. Foot support samples the terrain under each toe and adjusts leg reach. It does not choose routes or prevent sliding along the surface.
 
-Adult birds support `flight` and the activity named by their `habitat`. The chick stays on foot. Omit `activity` for the default. The lab's **Flock** places 18 independent flight samplers under a shared heading. A game can supply its own flock paths. Swimming and flying are separate poses. The swan has a continuous flight profile and a curved display neck with a shared breast ring in water. These activity selectors do not interpolate take-off and landing. The lab's ripples, perches, glowing halo and close-up lighting are optional host effects.
+Adult birds support `flight` and the activity named by their `habitat`. Chicks, turkey poults and guineafowl keets stay on foot. Ducklings and goslings walk and swim. The five hatchlings cannot fly. Omit `activity` for the default. The lab's **Flock** places 18 independent flight samplers under a shared heading. A game can supply its own flock paths. Swimming and flying are separate poses. The swan has a continuous flight profile and a curved display neck with a shared breast ring in water. These activity selectors do not interpolate take-off and landing. The lab's ripples, perches, glowing halo and close-up lighting are optional host effects.
 
 `makeAnimalView` and `makeAnimalGroup` follow the [camera pass](#submit-a-camera-pass) below. Use a longer `maxDistance` and fewer `nearSpans` for birds than for insects. The lab uses 120 m and six spans for birds. The host can cull whole cells before evaluating poses. Keep population updates independent of the camera.
 
@@ -61,7 +66,7 @@ The `litter` pack contains `glow-worm`, the wingless female of the common glow-w
 
 ### Cat and fox motion
 
-The `carnivores` pack supports `walk`, `stalk`, `trot`, `run`, `jump`, `sit`, `groom`, `sleep` and `idle`. Pass the activity when creating the sampler or supply `gait` per sample. The four moving cycles have different phase offsets, support intervals and paw clearance. A joint chain follows the shoulders and hips. The jump includes a crouch, push, ballistic flight, front paw contact and hind paw recovery. See the [movement references](../THIRD_PARTY.md#motion-references).
+The `carnivores` pack supports `walk`, `stalk`, `trot`, `run`, `jump`, `pounce`, `sit`, `groom`, `sleep`, `rise` and `idle`. Pass the activity when creating the sampler or supply `gait` per sample. The four moving cycles have different phase offsets, support intervals and paw clearance. A joint chain follows the shoulders and hips. The jump includes a crouch, push, ballistic flight, front paw contact and hind paw recovery. See the [movement references](../THIRD_PARTY.md#motion-references).
 
 ```js
 import { makeAnimalMotion, makeSurface } from 'animajs'
@@ -75,13 +80,19 @@ const walk = makeAnimalMotion({
 const pose = walk({ seconds: 0.45 })
 ```
 
-Use local metres in the two coordinates of `path`. The sampler reads neighbouring timestamps, including before zero, to place the feet. A host that already integrates a pounce can pass `jumpPhase` (0 at takeoff, 1 at landing) and a positive `jumpSeconds` for the airborne interval. The sampler supplies the vertical arc. The [simulation adapter](WILDLIFE.md#render-a-tile) handles this integration and blends changes of gait. See [the jump](https://maxliebscher.github.io/animaJS/?species=domestic-cat&activity=jump&t=0.52) or [a live stalk](https://maxliebscher.github.io/animaJS/?living=cat).
+Use local metres in the two coordinates of `path`. The sampler reads neighbouring timestamps, including before zero, to place the feet. Use `pounce` or `gait: 'jump', actionStyle: 'pounce'` for a [fox mouse dive](https://maxliebscher.github.io/animaJS/?species=red-fox&activity=pounce) or feline hunting spring. The default `jump` clears a gap or hurdle. A host that already integrates a pounce can pass `jumpPhase` (0 at takeoff, 1 at landing) and a positive `jumpSeconds` for the airborne interval. The sampler supplies the vertical arc. The [simulation adapter](WILDLIFE.md#render-a-tile) handles this integration and blends changes of gait. See [the jump](https://maxliebscher.github.io/animaJS/?species=domestic-cat&activity=jump&t=0.52) or [a live stalk](https://maxliebscher.github.io/animaJS/?living=cat).
 
 ### Herds and hoof motion
 
 Load `equines` for `horse` and `foal` or `cattle` for `cow` and `calf`. Use the same sampler with `activity: 'walk'`, `'trot'`, `'gallop'`, `'jump'`, `'graze'`, `'alert'`, `'idle'` or `'rest'`. Riding horses can also canter. The [lab action lists](https://github.com/maxliebscher/animaJS/blob/main/example/activities.js) and [motion notes](MOTION.md) describe the choices for other animals. In the lab, append `&contacts=1` to inspect toe planting and the moving skeleton.
 
 The [wildlife layer](WILDLIFE.md#render-a-tile) coordinates family movement, scales the contact frame as young grow and blends transitions between gaits. Direct samplers are seekable. A host that needs smooth switches can use the layer or provide its own transition policy.
+
+### Farm actions
+
+Use `roll` for equines, `wallow` for domestic pigs and `ruminate` for ruminants. The Border Collie supports the low `herd` stance. A [drive order](WILDLIFE.md#drive-a-flock) controls where the dog actually runs. Dogs can also `bark`. Try `dust-bathe` on a hen and `display` on `indian-peacock`. Farm waterfowl accept `walk` on a ground surface and `swim` on a water surface.
+
+The motion frame can include `actionTime` in seconds from the start of a gesture. Use it when several animals share one world clock. Baths last 16 seconds for hoofed animals and 12 seconds for poultry. A display cycle lasts 12 seconds. The wildlife layer supplies local timing, early exits and the transition between walking and swimming. It also coordinates nursing, which requires a pair of actors.
 
 ### Optional textured models
 
@@ -110,11 +121,11 @@ const view = makeAnimalView({ closeSpans: 3.65, nearSpans: 19, maxDistance: 60 }
 
 Call `addCloseDetail` once **before** creating any groups for that model. It returns the model, with a generated close level on supported bird and mammal rigs. Repeating the call reuses it. A distant-only model or a model of another kind is unchanged. Density is a multiplier in (0, 2]. The fibre and feather triangles share their base geometry's draw, including joint weights where needed. Generate this level only for animals likely to approach the camera. Release it with the original library.
 
-With paired files, the view switches to the far level beyond `nearSpans × model.span`. Inside `closeSpans × model.span` it uses the optional close level if present. Set `closeSpans: 0` to disable it. `stats.close` is part of `stats.near`, so `near + far === visible`. The base domestic cat uses 1,848 triangles at distance, 41,931 at standard detail or 53,471 with the full coat. Its optional sculpt uses 2,260, 32,758 and 44,298 respectively. Each uses one draw for an individual. Compare [automatic](https://maxliebscher.github.io/animaJS/?species=domestic-cat&activity=walk&panel), [standard](https://maxliebscher.github.io/animaJS/?species=domestic-cat&activity=walk&detail=standard&panel) and [far](https://maxliebscher.github.io/animaJS/?species=domestic-cat&activity=walk&detail=far&panel) in the lab.
+With paired files, the view switches to the far level beyond `nearSpans × model.span`. Inside `closeSpans × model.span` it uses the optional close level if present. Set `closeSpans: 0` to disable it. `stats.close` is part of `stats.near`, so `near + far === visible`. The base domestic cat uses 1,848 triangles at distance, 42,023 at standard detail or 53,563 with the full coat. Its optional sculpt uses 2,260, 32,758 and 44,298 respectively. Each uses one draw for an individual. Compare [automatic](https://maxliebscher.github.io/animaJS/?species=domestic-cat&activity=walk&panel), [standard](https://maxliebscher.github.io/animaJS/?species=domestic-cat&activity=walk&detail=standard&panel) and [far](https://maxliebscher.github.io/animaJS/?species=domestic-cat&activity=walk&detail=far&panel) in the lab.
 
 ### Load just the distant models
 
-For a flock that stays in the distance, request only the file returned by `animalPackFiles(pack).far`. The farmland file is 376,804 bytes. The paired files are 7,908,872 bytes. The GLB records its own level. Loading it alone skips the high-detail slots, uses the distant legs where applicable and reports each submission in `stats.far`, even when the camera is close.
+For a flock that stays in the distance, request only the file returned by `animalPackFiles(pack).far`. The farmland file is 398,196 bytes. The paired files are 7,952,872 bytes. The GLB records its own level. Loading it alone skips the high-detail slots, uses the distant legs where applicable and reports each submission in `stats.far`, even when the camera is close.
 
 ```js
 import { animalPackFiles, makeAnimalGroup, makeAnimalMotion } from 'animajs'
@@ -145,7 +156,7 @@ Distant weighted skins can also share a draw. The group allocates a block on dem
 
 ## Choose a site
 
-The [optional ecology module](../src/ecology.js) imports no renderer or GLB loader. Query it when streaming a tile, when conditions change or at scheduled activity boundaries. The 210 keys in `regionalAnimalKeys` have explicit presets in `habitatRules`. Other keys stay available in the manual catalogue.
+The [optional ecology module](../src/ecology.js) imports no renderer or GLB loader. Query it when streaming a tile, when conditions change or at scheduled activity boundaries. The 262 keys in `regionalAnimalKeys` have explicit presets in `habitatRules`. Other keys stay available in the manual catalogue.
 
 ```js
 import { animalSpecies } from 'animajs'
@@ -368,7 +379,7 @@ Species keys and their biological templates appear in the [catalogue](../src/spe
 
 ## Reproducible views
 
-Use `?catalog&pause` to open all 263 models or `?catalog=regional&pause` to start with the regional selection. Pass a pack key such as `?catalog=butterflies&pause` for one pack. Use `?catalog=birds&pause` for all 70 birds. Use `?catalog=sculpts&pause` to see the optional collection. Left and right change animal within the selection. Up and down change motion. Press **/** to search, use a short horizontal swipe to browse or drag to orbit. Open a specimen directly with `?species=peacock&t=3.2&pause`.
+Use `?catalog&pause` to open all 315 models or `?catalog=regional&pause` to start with the regional selection. Pass a pack key such as `?catalog=butterflies&pause` for one pack. Use `?catalog=birds&pause` for all 82 birds and `?catalog=farm&pause` for the farm and companion collection. Use `?catalog=sculpts&pause` to see the optional collection. Left and right change animal within the selection. Up and down change motion. Press **/** to search, use a short horizontal swipe to browse or drag to orbit. Use `?species=indian-peacock&activity=display&t=4.8&pause` for the bird with its train open, or `?species=peacock&t=3.2&pause` for the butterfly.
 
 Use `?living=cat`, `?living=rain` or another [encounter key](WILDLIFE.md#try-the-encounters) for the live simulation. A specimen accepts `?species=domestic-cat&activity=stalk&detail=close`. The detail choices are `auto`, `close`, `standard` and `far`.
 

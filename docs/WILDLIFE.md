@@ -41,6 +41,26 @@ Add `&sculpt=1` to [Mare and foal](https://maxliebscher.github.io/animaJS/?livin
 
 Each [starting setup](../example/encounters.js) supplies animals, food, resting places, bounds and a seed. Targets, capture outcomes and the time of each catch come from the simulation. To inspect an instant, open [a paused pounce](https://maxliebscher.github.io/animaJS/?living=cat&t=2.93&pause&notes). Add `&backend=gpu` for native WebGPU or `&fps=60` for a 60 fps cap. Living habitats default to 30 fps. A paused or hidden lab stops requesting animation frames.
 
+### Farm life
+
+The 13 farm studies below come with the 0.7 lab. Open the **Farm & companions** collection with `?catalog=farm&pause` or use one of the following queries. Choose **Follow** and switch actors to see an encounter from either side.
+
+| Query | In the field |
+| --- | --- |
+| `?living=sheepdog` | A Border Collie circles six sheep. Choose **Reverse drive** to send them back through the other pair of markers. |
+| `?living=milktime` | Follow the Fleckvieh calf from its approach to the first swallow. Watch its hunger gauge, then approach to break contact. |
+| `?living=lambs` | A Merino ewe and a Boer goat tend their own young. Each pair can be interrupted separately. |
+| `?living=grazing` | Watch the Jersey take a mouthful, pause and grind its jaw sideways. |
+| `?living=wallow` | A Mangalica rubs one flank in the mud. The other pig waits for a vacant patch. |
+| `?living=rolling` | A Haflinger bends its knees and rolls over its back. Change the weather mid-roll. |
+| `?living=dust` | A hen scratches the dust, opens her wings and shakes out her feathers. Rain closes the hollow. |
+| `?living=ducklings` | Four ducklings trail an Indian runner duck. Each crosses the waterline at its own draft. |
+| `?living=goslings` | Watch the spacing change as the goose steers past the reeds. |
+| `?living=train` | A peahen watches from a few steps away. Orbit the peacock to see the tail under the raised train. |
+| `?living=watchdog` | Approach the Bernese mountain dog. Its head turns and jaw opens twice. Step away to let it settle. |
+| `?living=rabbitry` | The kit follows a German giant rabbit. Look behind them for a dwarf rabbit and a guinea pig. |
+| `?living=granary` | A calico hunts a house mouse near spilled grain. Change the hour to see which animals are active. |
+
 ## Simulate a tile
 
 ```js
@@ -68,6 +88,44 @@ const world = createWildlife({
 `world.step(deltaSeconds, { eye, players, site })` advances elapsed time. All three context fields are optional. Pass the current observers on every step, for example `players: [{ id: 'walker', x: 1, z: 0, radius: 0.25, noise: 0.8 }]`. The camera affects update frequency. Only observers cause player alarms. Pass the eye and players in the **same local chart** as the actors. A flat chart at the world origin can use `camera.position` directly. Map positions back to chart coordinates for a planet or a moving platform.
 
 Call `world.setSite({ weather: 'sun' })` to end the rain. Soil retains a 28-second rain cue unless the host supplies explicit conditions. The [site controls](API.md#choose-a-site) also accept season, month, hour, moisture, nearby water, cover, flowers and artificial light. A host owns the day and season clocks. Feed changes into the world when they occur.
+
+### Drive a flock
+
+Give an adult Border Collie a destination and the IDs of the grazing animals. The dog runs around the flock to the side opposite the destination. When it reaches the driving position, the sheep advance. Each keeps its own turning speed, stride and clearance.
+
+```js
+import { createWildlife } from 'animajs/wildlife'
+
+const world = createWildlife({
+  site: { biome: 'farmland', hour: 10 },
+  animals: [
+    { id: 'fly', key: 'border-collie', x: 1, z: 2 },
+    { id: 'a', key: 'merino', x: -2, z: -0.8 },
+    { id: 'b', key: 'heath-sheep', x: -2, z: 0 },
+    { id: 'c', key: 'sheep', x: -2, z: 0.8 }
+  ]
+})
+
+const drive = world.herd({
+  dog: 'fly', members: ['a', 'b', 'c'],
+  target: { x: 4, z: 0 }, radius: 1.6
+})
+
+world.step(1 / 30)
+console.log(drive.phase, drive.inside, drive.count)
+```
+
+The returned status updates in place through `collect`, `drive` and `hold`. The first full arrival emits `gathered` with the count. New orders replace the same dog's previous assignment. `world.releaseHerd('fly')` cancels it. Removing any participant also cancels it, even if its ID is reused later. An initial `herds` array accepts the same orders.
+
+Use adult cattle, buffalo, sheep, goats, llamas or alpacas. A member can belong to one order at a time. Leave enough room around the destination for each animal and an approach lane for the dog. Omit `radius` to fit the herd automatically. Blocked ground, alarms and fatigue can delay a drive. The host supplies walkable terrain and any gate or fence logic.
+
+### Family and patch behaviour
+
+Give the young animal its parent's ID as `leader`. A hungry calf, foal, lamb, goat kid or cria can approach a compatible female, latch on either side and feed. The states are `seek-milk` and `suckle` for the young animal and `nurse` for the adult. Each mother feeds one young animal at a time. An alarm, removal or a site change that makes either partner inactive frees both. Shared young rigs can inherit a compatible adult variant. Some breeds share the same male model.
+
+Use `mud` for pigs, `sand` for equines and `dust` for poultry. A nearby, rested animal may choose an unoccupied patch. Rain and lingering moisture inhibit dry baths. The animal takes time to get up if a bath ends early. Cattle and other ruminants can chew the cud after feeding. An unassigned adult farm dog can bark at a nearby observer. The `bark` event lets the host play its own sound.
+
+For swimming farm birds, supply separate `ground` and `water` surfaces to the rendering layer. Local depth controls the transition. Passing only one surface keeps the waterfowl afloat. The host still chooses a navigable shoreline.
 
 ## Render a tile
 
@@ -109,13 +167,13 @@ Advance the world once per simulation step. Render as many camera views as requi
 
 ### Young animals
 
-Fifteen juvenile models have adult counterparts. A young animal can follow a parent, move to its flank or seek refuge. Ground animals reserve space around the hips, chest and head. The simulation tests nearby family members with a small set of circles, so a moving foal can stay alongside a mare in a narrow lane. Ears, tails and individual strands can still overlap.
+The regional collection includes 28 juvenile models, 23 of them in the farm collection. A young animal can follow a parent, move to its flank or seek refuge. Ground animals reserve space around the hips, chest and head. The simulation tests nearby family members with a small set of circles, so a moving foal can stay alongside a mare in a narrow lane. Ears, tails and individual strands can still overlap.
 
 `actor.scale` describes progress through a life stage. The rendering adapter uses `rigScale` for height and width and `rigLength` along the direction of travel. Both change during growth. The adapter resolves planted feet in the same scaled space as the actor. Around maturity it accounts for the change in proportions between rigs. The mesh itself switches when the actor changes key. Load both juvenile and adult keys for long-running scenes.
 
 ## Decisions and population
 
-The [210 profiles](../src/life-profiles.js) supply speed, escape response, sight distance, food, prey, refuge, nursery and breeding months. They include 117 profiles with prey and 1,054 directed prey relationships. A local spatial index limits neighbour searches. A hungry animal weighs distance, movement, heading and target preference. A committed strike tests the target's actual position and cover. Moving out of reach, taking shelter or breaking line of sight can change the result.
+The [262 profiles](../src/life-profiles.js) supply speed, escape response, sight distance, food, prey, refuge, nursery and breeding months. They include 131 profiles with prey and 1,205 directed prey relationships. A local spatial index limits neighbour searches. A hungry animal weighs distance, movement, heading and target preference. A committed strike tests the target's actual position and cover. Moving out of reach, taking shelter or breaking line of sight can change the result.
 
 | Host input | Effect |
 | --- | --- |
@@ -129,7 +187,7 @@ The [210 profiles](../src/life-profiles.js) supply speed, escape response, sight
 
 `world.spawn({ key, x, z })` returns the actor or `null` at capacity. `get(id)`, `count(key)` and `despawn(id)` expose membership. An adult can pair with a compatible neighbour in season if both have enough energy and find a nursery. The young animal grows from 54% of adult scale. No nest means no automatic offspring. Food patches deplete and regrow. Prolonged hunger can remove an individual. These compressed cycles, juvenile proportions and encounter ranges are adjustable game conventions. Local occurrence and population balance belong to the game.
 
-`world.events` retains the last 192 records. Drain it with `world.drainEvents()` to handle each event once. Watch for `spot`, `strike`, `catch`, `miss`, `eat`, `alarm`, `return`, `feed`, `emerge`, `pair`, `nest`, `birth`, `arrive`, `depart` and `starve`. A caught animal stays attached until consumption. For deterministic replay, use the same seed, inputs, actor order and time steps. Recreate the world to rewind it.
+`world.events` retains the last 192 records. Drain it with `world.drainEvents()` to handle each event once. Watch for `spot`, `strike`, `catch`, `miss`, `eat`, `alarm`, `return`, `feed`, `emerge`, `pair`, `nest`, `birth`, `mature`, `suckle`, `bark`, `gathered`, `arrive`, `depart` and `starve`. A caught animal stays attached until consumption. For deterministic replay, use the same seed, inputs, actor order and time steps. Recreate the world to rewind it.
 
 ## Connect plants and shelter
 

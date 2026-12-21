@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import { clamp, makeFrame, mod, offset, orient, smooth, TAU } from './frame.js'
+import { beeLift, beePitch, blueFold } from './insect-flight-tracks.js'
 
 // Times and angular speeds are visual choices at garden scale. Each entry
 // controls the entire circuit, closing pose, fore/hind lag and gliding.
@@ -69,7 +70,12 @@ function circuit({model,home,phase,flower,perch}, spec) {
     const lateral=fly?0.42:butterfly?0.51:0.405
     const side=arc*((1-c)*lateral+weave*Math.sin(wave)*height*c*c)
     const bob=butterfly?0.0061*Math.sin(TAU*spec.stroke[0]*t+phase-0.42):0.0011*Math.sin(16*t+phase)
-    const elevation=spec.height*(height*0.68+loose*0.48)+bob*loose
+    const bee=!fly&&!butterfly
+    const away=(u-launch)*spec.period/.321
+    const lift=present&&bee&&away>0&&away<1?beePitch(away):0
+    const rise=present&&bee&&away>0&&away<1?
+      loose+.52*(beeLift(away)-loose)*Math.sin(Math.PI*away)**2:loose
+    const elevation=spec.height*(height*0.68+rise*0.48)+bob*loose
     offset(pose.position,source,long,elevation,side)
     if (wind) {
       const sway=loose*(butterfly?0.004:0.0018)*Math.sin(2.9*t+phase)
@@ -82,9 +88,9 @@ function circuit({model,home,phase,flower,perch}, spec) {
     pose.up.copy(source.up)
     const active=present?1-smooth(touch,touch+brake,u)*(1-smooth(launch-brake,launch,u)):1
     const glide=butterfly?loose*spec.glide*smooth(0.21,0.94,Math.cos(2*a+phase+0.48)):0
-    const bask=butterfly?spec.rest+spec.breathe*Math.sin(t*(0.78+0.2*spec.stroke[0])+phase+
-      (model.key==='common-blue'?1.86:0)):spec.rest
-    pose.pitch=loose*(0.19*s+(butterfly?0.086:0.04)*Math.sin(wave))
+    const bask=model.key==='common-blue'?blueFold((u-touch-brake)/(launch-touch-2*brake)):
+      butterfly?spec.rest+spec.breathe*Math.sin(t*(.78+.2*spec.stroke[0])+phase):spec.rest
+    pose.pitch=loose*(0.19*s+(butterfly?0.086:0.04)*Math.sin(wave))+(mason?.446:.553)*lift
     pose.bank=loose*(0.13+0.17*Math.sin(a+0.61)+0.4*weave*Math.cos(wave))
     pose.flight=active*(1-glide)
     pose.wingAngle=mix(bask,butterfly?0.39-0.26*glide:0.09,active)

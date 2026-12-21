@@ -34,8 +34,10 @@ export function gaitTransition(model,motion,actor) {
       }
       start=now;fromHeight=height
       const eating=next==='graze'||next==='root'||next==='forage'
-      span=eating?.427:next==='sleep'||next==='rest'?.693:next==='sit'?.376:
-        next==='alert'?.197:next==='jump'?.062:next==='gallop'||next==='run'?.095:.127
+      const timed=pads&&input.actionRemaining!=null&&(next==='sit'||next==='sleep')
+      span=timed?.137:eating?.427:next==='sleep'||next==='rest'?.693:next==='sit'?.376:
+        next==='alert'?.197:next==='jump'&&model.key==='red-fox'&&input.actionStyle==='pounce'?.122:
+        next==='jump'?.062:next==='gallop'||next==='run'?.095:.127
     }
     lastTime=now;gait=next;wet=afloat
   }
@@ -65,6 +67,7 @@ export function gaitTransition(model,motion,actor) {
       // the outgoing support until release, including a blend interrupted
       // by another gait change while a recovering paw is still in the air.
       paw.planted=!!(stance&(1<<i))&&(transfer===0||paw.planted&&delta<.038)
+      if(paw.toeDown!=null)paw.toeDown=paw.planted
     }else if(lift>.0001*H){
       paw.planted=false
       if(paw.toeDown!=null)paw.toeDown=false

@@ -45,6 +45,24 @@ const designs={
     form:{rump:[85,77,73],body:[101,66,65],chest:[67,66,61],neck:[51,43],skull:[56,54,49],muzzle:[44,35,40],leg:18,paw:20},
     legSet:'lop',domestic:true,lop:true,
     coat:[0x60402e,0xb18a66,0xf1e3cc,0x382a23]},
+  'german-giant':{scale:1.55,span:433,fit:431,focus:[-3,36,0],heel:-119,
+    nose:[205,29,0],eye:[147,66,43,9.86],ear:[107,92,24,124,27],
+    head:[123,53,0],hip:[-95,1,0],rib:[49,7,0],nape:[84,43,0],tail:[-157,1,0],
+    form:{rump:[91,85,81],body:[114,75,74],chest:[74,73,67],neck:[57,49],skull:[58,55,49],muzzle:[47,39,42],leg:21,paw:23},
+    legSet:'giant',domestic:true,pattern:'agouti',
+    coat:[0x4c3a2f,0x89715b,0xe2d6c1,0x302924]},
+  'dwarf-rabbit':{scale:.886,span:308,fit:304,focus:[2,26,0],heel:-83,
+    nose:[149,24,0],eye:[112,56,36,10.48],ear:[79,80,17,60,21],
+    head:[94,45,0],hip:[-57,1,0],rib:[32,5,0],nape:[59,35,0],tail:[-103,2,0],
+    form:{rump:[65,61,62],body:[78,58,58],chest:[56,55,53],neck:[43,36],skull:[48,45,43],muzzle:[35,30,35],leg:15,paw:16},
+    legSet:'dwarf',domestic:true,pattern:'smoke',
+    coat:[0x72676a,0xcac1b7,0xf2ebe4,0x494447]},
+  'domestic-rabbit-kit':{scale:.775,span:275,fit:267,focus:[1,23,0],heel:-77,
+    nose:[137,22,0],eye:[101,53,33,9.87],ear:[72,76,15,44,19],
+    head:[84,42,0],hip:[-52,2,0],rib:[28,5,0],nape:[51,31,0],tail:[-92,1,0],
+    form:{rump:[57,55,54],body:[69,53,53],chest:[49,50,47],neck:[38,33],skull:[43,41,38],muzzle:[33,27,30],leg:13,paw:14},
+    legSet:'kit',domestic:true,juvenile:true,pattern:'fawn',
+    coat:[0xc08756,0xe4b980,0xf9eedc,0x996547]},
   'red-squirrel':{scale:0.566,span:748,fit:524,focus:[-34,52,0],heel:-102,
     nose:[195,43,0],eye:[155,72.5,39.1,10.14],ear:[118,97,26,49,19.6],
     head:[131,62,0],hip:[-91,6,0],rib:[45,11,0],nape:[87,47,0],tail:[-154,12,0],
@@ -56,6 +74,12 @@ const designs={
 }
 
 const legLayouts={
+  giant:{radius:21,hindBulge:.7,
+    fore:[[60,1,35],[44,-52,41],[74,-96,44],[91,-115,43],[120,-112,43]],
+    hind:[[-96,1,42],[-63,-57,48],[-159,-102,50],[-86,-118,49],[-49,-115,49]]},
+  dwarf:{radius:15,hindBulge:.64,
+    fore:[[41,0,26],[28,-34,29],[48,-65,31],[63,-80,31],[85,-78,31]],
+    hind:[[-57,0,27],[-40,-37,32],[-111,-68,35],[-69,-82,35],[-44,-80,35]]},
   leveret:{radius:15,hindBulge:0.58,
     fore:[[43,-1,23],[31,-34,28],[49,-65,29],[63,-80,29],[87,-78,29]],
     hind:[[-56,0,24],[-40,-37,29],[-110,-66,32],[-72,-81,31],[-47,-79,31]]},
@@ -121,7 +145,18 @@ function coat(g,spec,{squirrel,hog,hare,juvenile,mountain,domestic,lop,far},thig
       }
       shade.lerp(white,fleck*0.18)
     }
-    if(domestic&&!hog) {
+    if(spec.pattern==='agouti'){
+      const grain=.5+.24*sin(.62*x+.33*y+.41*z)+.24*cos(.45*z-.67*y)
+      const guard=ease(-32,62,y+.19*z)*(1-head*.72)
+      shade.lerp(deep,guard*grain*.75).lerp(buff,guard*(1-grain)*.27)
+      shade.lerp(buff,head*ease(31,13,y)*ease(37,12,z)*.51)
+    }else if(spec.pattern==='smoke'){
+      shade.lerp(buff,.67*ease(-57,-6,y))
+      shade.lerp(deep,.77*head*ease(92,141,x)*ease(68,32,abs(y-27)+.48*z))
+    }else if(spec.pattern==='fawn'){
+      shade.lerp(white,ease(13,5,z)*head*.92)
+      shade.lerp(buff,ease(-7,-26,y)*.84)
+    }else if(domestic&&!hog) {
       const ax=x+46+.31*y+8*cos(y*.074+z*.138)+11*sin(z*.198+x*.024)
       const sideSpot=1-ease(.743,1.132,(ax/64)**2+((y-10)/86)**2+((z-62)/51)**2)
       const faceBlaze=Math.exp(-(((x-spec.head[0]+4)/24)**2)-(((y-spec.head[1]+3)/38)**2)-(((z-20)/25)**2))
@@ -376,12 +411,13 @@ function facialFeatures(root,spec,{squirrel,hare,hog,juvenile,mountain,domestic,
       const width=.028+max(0,sin(Math.PI*(.083+.917*u)))**(lop?.487:squirrel?.641:.582)
       const fold=abs(b),lip=ease(.662,.961,fold),cupped=ease(.01,.463,a)
       const main=w*width
-      const dx=lop?-13*u+8*sin(Math.PI*u):-(hog?7:squirrel?5:hare?29:19)*u+4*sin(Math.PI*u)
+      const dx=lop?-13*u+8*sin(Math.PI*u):-(hog?7:squirrel?5:hare?29:spec.pattern==='agouti'?28:spec.pattern?10:19)*u+4*sin(Math.PI*u)
       // The folded pinna starts inside the crown, arcs out along the
       // skull and hangs beside the cheek as the ear swivels.
       const dz=lop?45*ease(-.087,.415,u)+8*u:(hog?9:squirrel?10:17)*u
       const dy=lop?13*sin(Math.PI*1.49*u)-.928*h*u:height(u)*h
       const hue=rim.clone().lerp(pink,cupped*(lop?.113:hog?.413:.944)).lerp(buff,lip*(hog?.219:lop?.213:.643))
+      if(spec.pattern==='agouti'||spec.pattern==='smoke')hue.lerp(dark,ease(.48,1,u)*(.73+.18*lip))
       if(!hog&&!squirrel&&!domestic) {
         const hood=.819-.039*b-.046*sin(b*4)
         hue.lerp(black,ease(hood-.084,hood+.063,u)*(hare?1:.494))
@@ -588,7 +624,7 @@ export function buildWoodland(key,far=false) {
   const spec=designs[key]
   const flags={squirrel:key==='red-squirrel',hog:key==='hedgehog',
     hare:['brown-hare','leveret','mountain-hare'].includes(key),
-    rabbit:['wild-rabbit','rabbit-kit','domestic-rabbit','lop-rabbit'].includes(key),
+    rabbit:!!spec.domestic||key==='wild-rabbit'||key==='rabbit-kit',
     juvenile:!!spec.juvenile,mountain:!!spec.mountain,domestic:!!spec.domestic,lop:!!spec.lop,far}
   const root=new T.Group(),scale=0.001*spec.scale
   const {geo,legs,shanks}=trunk(spec,flags)

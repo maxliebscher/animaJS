@@ -1,8 +1,8 @@
-# Central Europe · 210 shortlisted models
+# Central Europe · 262 shortlisted models
 
 [![Six animals from the regional selection](media/wildlife.webp)](https://maxliebscher.github.io/animaJS/?catalog=regional&pause)
 
-The 0.5 catalogue contains **263 models**. Its **210-key regional shortlist** comprises 35 insects, 70 birds, 89 mammals, six reptiles, five amphibians, two freshwater fish, two gastropods and one earthworm. Version 0.5 adds a flying firefly, 14 bird models and 77 mammal models. The other 53 entries from the initial insect collection remain opt-in. Some may also occur in Central Europe, so verify local records for each map. This shortlist includes managed farm and companion animals as well as range-limited candidates. It is not a map of wild occurrence. Of the 84 entries in the original [insect catalogue](../src/species.js), 71 have a species or subspecies label and 13 are identified to genus. The [full catalogue](../src/animals.js) lists every key.
+The 0.7 catalogue contains **315 models**. Its **262-key regional shortlist** comprises 35 insects, 82 birds, 129 mammals, six reptiles, five amphibians, two freshwater fish, two gastropods and one earthworm. The other 53 entries from the initial insect collection remain opt-in. Some may also occur in Central Europe, so verify local records for each map. The shortlist includes managed farm and companion animals and range-limited candidates. Of the 84 entries in the original [insect catalogue](../src/species.js), 71 have a species or subspecies label and 13 are identified to genus. The [full catalogue](../src/animals.js) lists every key.
 
 Use the windows below as broad adult activity cues. Weather, altitude, generation and latitude can shift the dates. Confirm the location, period and contact surface before enabling a population. The lab keeps its sample controls independent of these notes so any specimen can be studied.
 
@@ -106,6 +106,27 @@ The shortlist includes reindeer, but the [Central range rule](../src/ecology.js)
 
 Farm and companion models belong to managed scenes. The presets place most livestock on farmland and place domestic ducks and geese on farmland or ponds. Keep those actors distinct from wild boar, wild rabbits, wildcats, mallards and wild geese. The European wildcat has its own model and behaviour profile.
 
+## Farm and yard
+
+The 0.7 farm collection contains 95 entries, including 23 juvenile models. These ten new packs add 40 mammals and 12 birds to the 43 earlier farm and companion entries. Each row is a separately loadable pair of GLBs.
+
+| Pack | Models | Additions |
+| --- | ---: | --- |
+| `paddock` | 5 | Haflinger, Friesian horse, mule, donkey foal and Shetland foal |
+| `dairy` | 8 | Brown Swiss, Aberdeen Angus, Belted Galloway, Limousin and Jersey cows, Fleckvieh, Highland and water buffalo calves |
+| `pasture` | 7 | German heath sheep, Merino ewe, German blackheaded mutton sheep, shorn ewe, pygmy, Boer and Alpine goats |
+| `smallholding` | 5 | Mangalica, pot-bellied and miniature pigs, alpaca and llama crias |
+| `farmWater` | 5 | Indian runner duck, Muscovy duck, farm drake, duckling and gosling |
+| `farmBirds` | 7 | Turkey hen and poult, guineafowl keet, Japanese quail, domestic pigeon, Indian peacock and peahen |
+| `workingDogs` | 5 | Bernese mountain dog, mixed-breed farm dog, Jack Russell terrier, Labrador retriever and puppy |
+| `barnCats` | 3 | Black, white and calico barn cats |
+| `rabbitry` | 3 | German giant rabbit, dwarf rabbit and domestic kit |
+| `farmSmall` | 4 | House mouse, brown rat, black rat and guinea pig |
+
+Import `farmAnimalKeys` from `animajs` to build a collection picker. Choose a subset for each farm. A poultry run with no water, a hillside pasture, a stable and an ornamental estate call for different populations. Use a separate source for each animal the host may bring in. Keep livestock and pets under the host's placement rules, including regional breeds and introduced species kept in captivity.
+
+See [farm studies](WILDLIFE.md#farm-life) for a working flock, two nursing families, wet and dry baths, and farm waterfowl at a shoreline. The butterfly keeps its original `peacock` key. The bird uses `indian-peacock`.
+
 ## What the local simulation can do
 
 `createWildlife` uses the site rules and profiles to advance persistent actors in a host-defined tile. Profiles describe food, prey, refuge, nursery, escape responses and family links. Depending on the animal, actors can forage, rest, group, respond to observers, hide, flee, pursue prey, pair and raise young. Births need a compatible family rule and a suitable nursery patch. Optional population targets, immigration and departure let the host manage actors. The system uses a fixed 30 Hz simulation step with less frequent decisions at distance.
@@ -114,7 +135,7 @@ Farm and companion models belong to managed scenes. The presets place most lives
 
 ## Host filtering and placement
 
-The [ecology presets](../src/ecology.js) help a host choose candidates for an authored tile. `selectAnimals(site)` filters the 210-key shortlist by biome, range, season or month, local hour relative to sunrise and sunset, weather, after-rain state, nearby water, moisture, cover, flowers and artificial light. `animalActivity(key, site)` gives the active state, a reason when inactive, and a surface layer. Query these when a tile or its conditions change, then map the returned layer—such as grass, soil, litter, flowers, shrubs, wood, canopy, buildings, water, shore or air—to a real host surface before placing or loading the animal. The selector returns keys, not world coordinates or geometry.
+The [ecology presets](../src/ecology.js) help a host choose candidates for an authored tile. `selectAnimals(site)` filters the 262-key shortlist by biome, range, season or month, local hour relative to sunrise and sunset, weather, after-rain state, nearby water, moisture, cover, flowers and artificial light. `animalActivity(key, site)` gives the active state, a reason when inactive, and a surface layer. Query these when a tile or its conditions change, then map the returned layer—such as grass, soil, litter, flowers, shrubs, wood, canopy, buildings, water, shore or air—to a real host surface before placing or loading the animal. The selector returns keys, not world coordinates or geometry.
 
 Month windows, moisture and cover thresholds are adjustable game parameters. Set `range: 'central'` for Central European maps because `range: 'europe'` is the default and leaves the reindeer eligible in woodland or alpine tiles. The Central preset excludes it. The code does not test latitude or local records. The 53 opt-in insect models have no regional ecology preset, so `animalActivity` reports them outside the regional collection.
 

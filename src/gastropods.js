@@ -1,6 +1,7 @@
 import {Matrix4,Quaternion,Vector2,Vector3} from 'three'
 import {makeFrame,orient,makeSurface,smooth,clamp,TAU} from './frame.js'
 import {solver} from './joints.js'
+import {emergeLength,feelerGuide,slugRecoil,trailPhase} from './mollusc-tracks.js'
 
 export function makeGastropod({model,ground=makeSurface(),path,phase=0}={}) {
   const {spine,tentacles,skin:size}=model.anchors
@@ -40,19 +41,27 @@ export function makeGastropod({model,ground=makeSurface(),path,phase=0}={}) {
     pose.state=a>0.42?'withdraw':'glide'
     pose.action=a>0.42?'Withdrawing':'Gliding'
     const wave=TAU*t/(slug?1.981:2.536)+phase
-    const n=spine.length
+    const n=spine.length,span=spine[n-1]-spine[0]
+    const search=trailPhase(t+phase,slug)
+    const advance=span*feelerGuide(slug,search,3)*(1-a)
+    const probe=span*feelerGuide(slug,search,2)*(1-a)
+    const recoil=slug&&a?span*slugRecoil(a,0):0
+    const width=slug&&a?slugRecoil(a,1):0
     for(let i=0;i<n;i++) {
       const u=i/(n-1),x=spine[i],f=wave-u*TAU*1.382
       const shrink=smooth(0.58,1,u)
-      const reach=x+0.000798*Math.sin(f)-a*(slug?0.017:0.018)*shrink
-      const lateral=0.00381*Math.sin(1.462*t-3.77*u+phase)*(shrink+(1-u)**3)
+      // Keep neighbouring stations ordered as both ends draw inward.
+      const retract=slug?recoil*(.59-u-.13*shrink):-.018*a*shrink
+      const reach=x+.000798*Math.sin(f)+retract+advance*shrink
+      const lateral=probe*shrink+.00176*Math.sin(1.462*t-3.77*u+phase)*(shrink*(1-a)+(1-u)**3)
       ground.sample(at.x+c*reach-s*lateral,at.y+s*reach+c*lateral,t,world)
       front.copy(world.forward).multiplyScalar(c).addScaledVector(world.across,s)
       orient(world,world.up,front)
       basis.makeBasis(world.forward,world.up,world.across).setPosition(world.position).premultiply(inverse)
       target.setFromMatrixPosition(basis)
       q.setFromRotationMatrix(basis)
-      scale.set(1,1+0.043*Math.cos(f)-0.272*a*shrink,1+0.039*Math.cos(f+0.46))
+      scale.set(1,1+.043*Math.cos(f)-(slug?.126:.272)*a*shrink,
+        1+.039*Math.cos(f+.46)+width*(.4+.58*Math.sin(Math.PI*u)))
       current.copy(points[i]).multiply(scale).applyQuaternion(q)
       target.sub(current)
       skin[i].compose(target,q,scale)
@@ -75,10 +84,18 @@ export function makeGastropod({model,ground=makeSurface(),path,phase=0}={}) {
       const id=Math.min(n-2,Math.floor(u))
       current.copy(point).applyMatrix4(skin[id])
       current.lerp(target.copy(point).applyMatrix4(skin[id+1]),u-id)
-      const close=1-a*0.931
-      delta(n+1+i,point,current,sgn*(0.122*Math.sin(1.753*t+i*2.176+phase)+0.13*a),
-        0.162*Math.cos(1.43*t+phase+2.831*i),0.158*Math.sin(1.233*t+i*2.712+phase)-a*0.32,
-        scale.set(close,close,close))
+      const extended=slug?1-smooth(i<2?.04:0,i<2?.74:.53,a):emergeLength(1-a,i)
+      const close=.069+.931*extended,eye=i<2
+      // The top view gives azimuth only. Dampen the oblique slug view
+      // and retain a little unmeasured vertical exploration. Both
+      // stalks rotate about the actual deformed surface of the head.
+      const guide=feelerGuide(slug,search,i%2)
+      const heading=slug?.587+.451*guide:.123+.771*guide
+      const yaw=eye?sgn*((slug?.54:.64)-heading):.137*Math.cos(1.43*t+phase+2.831*i)
+      const raise=eye?(slug?-.224:-.067)+.069*Math.sin(1.233*t+i*2.712+phase):
+        .124*Math.sin(1.233*t+i*2.712+phase)
+      delta(n+1+i,point,current,sgn*(.049*Math.sin(1.753*t+i*2.176+phase)+.13*a),
+        yaw*extended,raise-.32*(1-extended),scale.setScalar(close))
     }
     return pose
   }

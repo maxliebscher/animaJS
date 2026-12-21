@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {makeSurface,clamp,smooth,TAU} from '../src/frame.js'
+import {makeSurface,offset,clamp,smooth,TAU} from '../src/frame.js'
 import {canopy,freePlot,shallows,fadeEdge} from './habitat.js'
 import {makeWake,makeReflection} from './wake.js'
 import {forest,flora} from './glade.js'
@@ -30,19 +30,79 @@ function microtexture(random) {
 }
 
 
+// Stamp the hollow into the meadow itself. The worn surface is the
+// very same ground sampled by feet and shoulders.
+function wear(p,x,z){
+  const u=(x-p.x)/p.radius,v=(z-p.z)/(.81*p.radius)
+  return hypot(u,v)+.094*sin(6.7*u+2.7*v)*cos(8.7*v)+.06*cos(11.9*u-6.1*v)+.054*sin(18.9*v+2.7*u)
+}
+// The directional light leaves the soft underside of a rolling animal
+// exposed to the sky. Reduce that fill locally on the existing ground
+// vertices. The same patch works on wet mud or sand, with no extra pass.
+function bathShade(land,field,world){
+  const {color,position}=land.geometry.attributes
+  const samples=[],center=new T.Vector3(),v=new T.Vector3()
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),z=position.getZ(i)
+    if(field.hollows.some(p=>wear(p,x,z)<1.92))
+      samples.push(i,x,z,color.getX(i),color.getY(i),color.getZ(i))
+  }
+  color.setUsage(T.DynamicDrawUsage)
+  let active=false
+  return (poses,models)=>{
+    const a=world.actors.find(a=>a.state==='roll'||a.state==='wallow')
+    const pose=a&&poses.get(a.id)
+    let weight=0,width=1,length=1,c=1,s=0
+    if(pose?.skin&&pose.visible){
+      const {height,hips,chest}=models.get(a.key).anchors
+      const H=height*pose.scale
+      v.fromArray(hips).lerp(center.fromArray(chest),.536)
+      v.y+=.026*height
+      v.applyMatrix4(pose.skin[1])
+      offset(center,pose,v.x*pose.aspect*pose.scale,v.y*pose.scale,v.z*pose.scale)
+      const clearance=(center.y-field.height(center.x,center.z))/H
+      weight=.79*(1-smooth(.216,.64,clearance))
+      width=H*.492
+      length=(chest[0]-hips[0])*.5*pose.scale*pose.aspect+H*.434
+      c=pose.forward.x;s=pose.forward.z
+    }
+    if(!active&&!weight)return
+    for(let i=0;i<samples.length;i+=6){
+      const x=samples[i+1]-center.x,z=samples[i+2]-center.z
+      const u=(x*c+z*s)/length,v=(z*c-x*s)/width
+      const k=1-weight*max(0,1-v*v-u**4)**2
+      color.setXYZ(samples[i],k*samples[i+3],k*samples[i+4],k*samples[i+5])
+    }
+    active=weight>0
+    color.needsUpdate=true
+  }
+}
+
 function meadow(field,random) {
   const {spread:r,height,underwater,water}=field
   const width=max(1.96,r*2.35),w=new SurfaceWriter(),uv=[]
   const shade=new T.Color(),soil=new T.Color(underwater?0x847350:0x684d34),greenery=new T.Color(underwater?0x57623e:0x777436)
-  const n=92
+  const hollows=field.hollows,n=hollows.length?132:92
+  const chart=t=>hollows.length?width*t*(.365+.635*t*t):width*t
+  const dirt=new T.Color(),clay=new T.Color(0x483021),wet=new T.Color(0x301e17)
+  const dry=new T.Color(0x8e6e47),light=new T.Color(0xc69f6b)
   w.grid(n,n,(u,v)=>{
-    const x=width*(u*2-1),z=width*(v*2-1)
+    const x=chart(u*2-1),z=chart(v*2-1)
     const gap=hypot(x/r,z/r*2.7)
     const g=clamp(0.35+0.18*sin(8.17*z+sin(12.13*x))+0.148*cos(14.4*x+z*2.342)+0.4*smooth(0.45,1.421,gap))
     shade.copy(soil).lerp(greenery,g)
     if(field.wide){
       shade.lerp(olive,.43+.147*sin(x*.93+z*2.441))
       if(field.season==='autumn')shade.lerp(ochre,.093)
+    }
+    for(const p of hollows){
+      const d=wear(p,x,z)
+      if(d>1.31)continue
+      const u=(x-p.x)/p.radius,v=(z-p.z)/p.radius
+      const grain=.52+.19*sin(17*u+7*v)+.15*sin(24*v+cos(23*u)*2)+.113*cos(33*u+18*v)
+      if(p.kind==='mud')dirt.copy(wet).lerp(clay,clamp(.65*d+.58*grain))
+      else dirt.copy(dry).lerp(light,grain*(p.kind==='dust'?.54:.91))
+      shade.lerp(dirt,1-smooth(.53,1.31,d))
     }
     if(water) shade.lerp(black,0.64*(1-smooth(-0.177,0.032,z/r)))
     const dapples=0.85+0.088*sin(9.1*x+1.6*cos(9.8*z))+0.055*sin(28.7*z+4*cos(16.1*x))
@@ -84,6 +144,7 @@ function undergrowth(field,random) {
   for(let i=0;i<3840;i++) {
     const x=(random()-0.5)*edge*2,z=(random()-0.59)*edge*1.67
     if(water&&z< -0.273*r||hypot(x,z)>max(r*1.49,0.96)) continue
+    if(field.bare(x,z))continue
     const open=1-smooth(0.15,0.436,Math.abs(z/r)+0.044*sin(x*9.1))
     const across=0.53+0.22*sin(17.2*x+8.68*z)+0.17*cos(28.5*z+2.49*sin(11.3*x))
     const mask=clamp((1-0.966*open)*(0.47+across))
@@ -200,6 +261,21 @@ function siteArt(p,index,field,random) {
       if(i%3===0) leaf(w,px,py,pz,rise*0.594,rise*0.143,rise*0.581,a,shade)
       else blade(w,px,py,pz,rise,0.012,rise*0.42,a,shade)
     }
+  }else if(kind==='marker'){
+    const pole=new T.Color(0xd0b384),cap=new T.Color(x>0?0xc74519:0x327d86),paint=new T.Color(0xf4eed7)
+    w.grid(14,32,(u,v)=>{
+      const r=.035*(1-.41*smooth(.963,1,v))
+      const colour=v>.819?cap:v>.727?paint:pole
+      w.vertex(x+r*cos(u*TAU),y-.014+v*1.011,z+r*sin(u*TAU),colour,.78+.19*random())
+    })
+    w.lobe(x,y+.992,z,.028,.021,.028,cap,9,3)
+  }else if(kind==='dust'||kind==='mud'||kind==='sand'){
+    const mud=kind==='mud',low=new T.Color(mud?0x2d1f15:0x5c432e),high=new T.Color(mud?0x645038:0xbca16c)
+    for(let i=0;i<88;i++){
+      const a=i*2.399,d=p.radius*(.17+1.1*sqrt(random())),px=x+d*sin(a),pz=z+d*cos(a)*.81
+      const size=min(.023,p.radius*(.003+.023*random()**3))
+      w.lobe(px,field.height(px,pz)+size*.134,pz,size*1.29,size*.43,size*.76,shade.copy(low).lerp(high,random()*.91),5,3)
+    }
   } else if(kind==='bowl'){
     const clay=new T.Color(0x9d462d),cream=new T.Color(0xe4caa2)
     w.grid(36,9,(u,v)=>{
@@ -268,9 +344,12 @@ export function makeFieldStage(scene,d,world) {
   const flight=d.focus==='barn-swallow'||d.focus==='common-pipistrelle'
   const ground=makeSurface({height:flight?(x,z)=>max(height(x,z),-.021):height})
   const water=makeSurface({origin:new T.Vector3(0,d.underwater?0:-0.021,0)})
-  const context={...d,height,wide}
+  const patches=d.patches.filter(p=>['mud','sand','dust'].includes(p.kind))
+  const bare=(x,z)=>patches.some(p=>wear(p,x,z)<.887)
+  const context={...d,height,wide,bare,hollows:patches}
   const land=meadow(context,random)
-  const herbs=wide?flora(ground,random,r*.296,d.water,false,d):undergrowth(context,random)
+  const shadeBath=patches.some(p=>p.kind!=='dust')?bathShade(land,context,world):null
+  const herbs=wide?flora(ground,random,r*.296,d.water,false,context):undergrowth(context,random)
   root.add(land,herbs,clover(context,random))
   const rings=wide?forest(root,randomSeed(139821),r*.47,d.biome):[]
   // Blended grass edges and the waterline must sit over both tree layers.
@@ -380,5 +459,5 @@ export function makeFieldStage(scene,d,world) {
     sky.dispose();twilight.dispose();freePlot(root)
     scene.background=scene.fog=null
   }
-  return {root,ground,water,land,update,surfaceActivity,dispose}
+  return {root,ground,water,land,update,surfaceActivity,shadeBath,dispose}
 }

@@ -98,6 +98,7 @@ await withBrowser(async(browser,url)=>{
           }
           const [a,b]=readings
           if(a.triangles!==b.triangles||a.calls<b.calls) throw Error('Changed submission '+key)
+          if(key==='starling'&&n===18&&b.calls>2) throw Error('A flock exceeded two joint palettes')
           let changed=0,ink=0,contrast=0
           for(let i=0;i<a.data.length;i+=4){
             const d=Math.max(Math.abs(a.data[i]-b.data[i]),Math.abs(a.data[i+1]-b.data[i+1]),Math.abs(a.data[i+2]-b.data[i+2]))

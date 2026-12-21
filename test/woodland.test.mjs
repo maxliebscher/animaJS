@@ -4,6 +4,7 @@ import { Box3, Euler, Matrix4, Vector3 } from 'three'
 import { buildWoodland } from '../tools/woodland.mjs'
 import { makeWoodland, woodlandGaits } from '../src/woodland.js'
 import { makeSurface } from '../src/frame.js'
+import {boundMeasures,strideLength,travelGait} from '../src/wildlife-gaits.js'
 
 const keys=['red-squirrel','hedgehog','brown-hare','wild-rabbit','leveret','rabbit-kit',
   'mountain-hare','domestic-rabbit','lop-rabbit']
@@ -59,7 +60,7 @@ test('woodland builders return matching metre-scale near and far rigs within bud
 test('woodland actions, stride controls and nose contact anchors work for the whole family',()=>{
   assert.deepEqual(woodlandGaits('hedgehog'),['walk','forage','idle','curl'])
   for(const key of keys.filter(key=>key!=='hedgehog'))
-    assert.deepEqual(woodlandGaits(key),['bound','forage','alert','run','idle'],key)
+    assert.deepEqual(woodlandGaits(key),key==='red-squirrel'?['bound','forage','alert','run','idle']:['bound','walk','forage','alert','run','idle'],key)
   for(const key of keys){
     const model=makeModel(key),sample=makeWoodland({model,activity:'idle',phase:.37})
     const frame={seconds:.84,gait:key==='hedgehog'?'walk':'bound',lookDown:.38,lookYaw:.21}
@@ -208,6 +209,62 @@ test('alert hoppers hear a cue, turn ears before the head, pause and leave host 
     assert.deepEqual(free({seconds:17.23}).skin.map(m=>m.toArray()),fresh,key+' alert sampling depends on history')
   }
   assert.ok(reach['lop-rabbit']<.45*reach['wild-rabbit'],'lop ears stay low and hanging')
+})
+
+test('the cautious footpath step and the hare lope have distinct, overlapping supports',()=>{
+  const keys=['brown-hare','wild-rabbit','leveret','rabbit-kit','mountain-hare','domestic-rabbit',
+    'lop-rabbit','dwarf-rabbit','domestic-rabbit-kit','german-giant']
+  for(const key of keys){
+    const model=makeModel(key,true),period=.567,travel=boundMeasures[key][3]
+    assert.equal(travelGait(key,{speed:.35},'walk',.151),'walk')
+    assert.equal(strideLength(key,{speed:.35},'walk',.151),travel)
+    const walk=makeWoodland({model,activity:'walk',path:(t,out)=>out.set(travel*t/period,0)})
+    const prints=new Array(4),order=[]
+    for(let i=0;i<500;i++){
+      const q=i/400,pose=walk({seconds:q*period,stridePhase:q,strideSeconds:period})
+      assert.equal(pose.flight,0,key+' step leaves the path')
+      assert.equal(pose.action,'Walking')
+      assert.ok(pose.paws.some(p=>p.toeDown),key+' loses all four contacts')
+      for(const [j,paw] of pose.paws.entries()){
+        if(!paw.toeDown){prints[j]=null;continue}
+        if(prints[j])assert.ok(prints[j].distanceTo(paw.toe)<1e-7,key+' moving print')
+        else{
+          if(i&&i<=400)order.push(j)
+          prints[j]=paw.toe.clone()
+        }
+      }
+    }
+    assert.deepEqual(order,[0,1,2,3],key)
+    if(key.includes('hare')||key==='leveret'){
+      const lope=makeWoodland({model,activity:'bound'})
+      const contact=q=>lope({seconds:q*.342,stridePhase:q}).paws.map(p=>Number(p.toeDown)).join('')
+      assert.deepEqual([.2,.36,.44,.55,.88,.94].map(contact),['0011','1011','1111','1100','0100','0000'])
+    }
+  }
+})
+
+test('the chest carries the forelimbs through fast reach, push-off and recovery',()=>{
+  for(const key of ['red-squirrel','brown-hare','wild-rabbit','leveret','rabbit-kit','mountain-hare',
+    'domestic-rabbit','lop-rabbit','dwarf-rabbit','domestic-rabbit-kit','german-giant']){
+    const model=makeModel(key,true),H=-model.foot
+    const hip=new Vector3(...model.anchors.hips),chest=new Vector3(...model.anchors.chest)
+    const origin=model.anchors.legs.slice(0,2).map(row=>new Vector3(...row[0]))
+    const a=new Vector3(),b=new Vector3()
+    for(const gait of ['bound','run']){
+      const [period,step,dash]=boundMeasures[key],stride=gait==='run'?dash:step
+      const sample=makeWoodland({model,activity:gait,path:(t,out)=>out.set(t*stride/period,0)})
+      for(let i=0;i<=300;i++){
+        const q=i/300,p=sample({seconds:q*period,stridePhase:q,strideSeconds:period})
+        const span=a.copy(hip).applyMatrix4(p.skin[0]).distanceTo(b.copy(chest).applyMatrix4(p.skin[2]))/hip.distanceTo(chest)
+        assert.ok(span>.8&&span<1.2,key+' '+gait+' back span '+span)
+        for(let j=0;j<2;j++){
+          a.copy(origin[j]).applyMatrix4(p.skin[2])
+          b.copy(origin[j]).applyMatrix4(p.skin[18+4*j])
+          assert.ok(a.distanceTo(b)<.305*H,key+' '+gait+' shoulder displacement '+a.distanceTo(b)/H)
+        }
+      }
+    }
+  }
 })
 
 test('the hind chain does not invert at full reach or at the end of recovery',()=>{

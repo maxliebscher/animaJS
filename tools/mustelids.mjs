@@ -118,6 +118,67 @@ function weights(i,j,t,ids,w){
   else{ids.push(j,i,0,0);w.push(n,255-n,0,0)}
 }
 
+// Cut the near muzzle at the lip line. Give each side of the cut
+// its own rim and an inward-facing palate, so raising the chin never
+// stretches a strip of fur across the open mouth. Units here are mm.
+function splitOtterJaw(mesh) {
+  const geo=mesh.geometry,attr=geo.attributes
+  const p=Array.from(attr.position.array),n=Array.from(attr.normal.array),color=Array.from(attr.color.array)
+  const indices=[],cut=new Map(),jaw=[],ceiling=11.2
+  for(let i=0;i<attr.position.count;i++)jaw.push(p[3*i+1]<ceiling)
+  function add(v,normal,rgb,lower) {
+    p.push(...v)
+    n.push(...normal)
+    color.push(...rgb)
+    return jaw.push(lower)-1
+  }
+  function seam(a,b){
+    const key=min(a,b)*attr.position.count+max(a,b)
+    if(cut.has(key))return cut.get(key)
+    const t=(ceiling-p[a*3+1])/(p[b*3+1]-p[a*3+1])
+    const between=values=>[0,1,2].map(j=>mix(values[3*a+j],values[3*b+j],t))
+    const pt=between(p),normal=between(n)
+    const row=[false,true].map(lower=>{
+      const face=[0,lower?1:-1,0]
+      return [add(pt,normal,[.043,.017,.013],lower),add(pt,face,[.062,.019,.016],lower),
+        add([pt[0],ceiling,0],face,lower?[.152,.046,.039]:[.052,.012,.014],lower)]
+    })
+    cut.set(key,row)
+    return row
+  }
+  function inside(a,b,c,lower){
+    const y=(p[a*3+2]-p[c*3+2])*(p[b*3]-p[c*3])-(p[a*3]-p[c*3])*(p[b*3+2]-p[c*3+2])
+    if(abs(y)>1e-7)indices.push(a,...(lower===(y>0)?[b,c]:[c,b]))
+  }
+  const old=geo.index.array
+  for(let i=0;i<old.length;i+=3){
+    const tri=[old[i],old[i+1],old[i+2]]
+    if(tri.every(j=>p[3*j]<358)||tri.every(j=>jaw[j]===jaw[tri[0]])){
+      indices.push(...tri)
+      continue
+    }
+    for(const lower of [false,true]){
+      const face=[],edge=[]
+      for(let j=0;j<3;j++){
+        const a=tri[j],b=tri[(j+1)%3]
+        if(jaw[a]===lower)face.push(a)
+        if(jaw[a]===jaw[b])continue
+        const row=seam(a,b)[Number(lower)]
+        face.push(row[0])
+        edge.push(row)
+      }
+      for(let j=2;j<face.length;j++)indices.push(face[0],face[j-1],face[j])
+      const [a,b]=edge
+      inside(a[1],b[1],a[2],lower)
+      inside(a[2],b[1],b[2],lower)
+    }
+  }
+  for(const [name,values] of [['position',p],['normal',n],['color',color]])
+    geo.setAttribute(name,new T.Float32BufferAttribute(values,3))
+  geo.setIndex(indices)
+  return jaw
+}
+
 function torso(root,s){
   const {key,c,far,brock,marten,pine,stoat,weasel,otter}=s
   const [back,side,belly,,ivory]=c.fur.map(rgb)
@@ -173,11 +234,12 @@ function torso(root,s){
     p[2]+=noise*nz+Math.sign(nz)*(-r*.21*exp(-1.41*orbit*orbit)+
       r*.101*exp(-4.36*(orbit-1.12)**2)+n*.116*cheek)
   })
+  const chin=otter?splitOtterJaw(form.mesh):null
   const nodes=[c.hips[0],(c.hips[0]+c.chest[0])*.5,c.chest[0],c.neck[0],c.head[0]]
   form.mesh.userData.bind=(p,i,ids,w)=>{
     for(let b=0;b<4;b++)if(p.x<nodes[b+1])
       return weights(b,b+1,ease(nodes[b],nodes[b+1],p.x),ids,w)
-    const jaw=ease(ex-.86*r,mx-.43*n,p.x)*ease(my-.414*n,my-1.21*n,p.y)
+    const jaw=chin?(chin[i]?ease(365,399,p.x):0):ease(ex-.86*r,mx-.43*n,p.x)*ease(my-.414*n,my-1.21*n,p.y)
     weights(4,9,jaw,ids,w)
   }
   if(!far)fur(form,brock?7480:otter?3621:5182,c.length,c.length*.143,-1,428,.862)
@@ -225,7 +287,7 @@ function face(root,s,surface){
     // whisker-coloured stroke reads as an open jaw in profile.
     const lip=[]
     for(let i=0;i<17;i++){
-      const u=i/16,X=x-n*(.36+2.337*u),Y=y-n*(1.297+.186*sin(pi*u)-.114*u)
+      const u=i/16,X=x-n*(.36+(otter?1.87:2.337)*u),Y=otter?11.2:y-n*(1.297+.186*sin(pi*u)-.114*u)
       const Z=surface(X,Y)
       if(Z>n*.124)lip.push([X,Y,sign*(Z+.009*n),n*(.017+.043*sin(pi*u))])
     }
@@ -238,9 +300,24 @@ function face(root,s,surface){
         else hi=mid
       }
       lip.unshift([lo+.018*n,y0+.017*n,0,n*.056],[mix(x0,lo,.74),y0,z0*.497,n*.041])
-      sweep(root,lip,17,5,0x382420).mesh.userData.bone=9
-      const chin=[[x+.349*n,y-.424*n,0,n*.074],[x+.129*n,y-.923*n,0,n*.044],[lo,y0,0,n*.033]]
-      if(sign===1)sweep(root,chin,7,5,0x301c19).mesh.userData.bone=9
+      const line=sweep(root,lip,17,5,0x382420).mesh
+      if(otter)line.userData.bind=(p,i,ids,w)=>weights(4,9,ease(365,399,p.x),ids,w)
+      else line.userData.bone=9
+      const chin=[[x+(otter?.006:.349)*n,y-.424*n,0,n*.074],[x+(otter?-.012:.129)*n,y-.923*n,0,n*.044],[lo,y0,0,n*.033]]
+      if(sign===1)sweep(root,chin,7,5,0x301c19).mesh.userData.bone=otter?4:9
+    }
+    if(otter){
+      // Each tooth is seated inside its own half of the mouth. The
+      // lower pair passes just forward of the upper pair on closure.
+      for(const upper of [true,false]){
+        const base=upper?410:417,z=(upper?35:28)*sign,y=upper?1:-1
+        const reach=upper?9.8:7.6
+        sweep(root,[[base,11.2+2*y,z,2.38],[base+.12,11.2-1.6*y,z,2.19],
+          [base-.65,11.2-reach*.688*y,z-.418*sign,1.31],
+          [base-1.84,11.2-reach*y,z-1.18*sign,.183]],
+          7,7,u=>rgb(0x987c63).lerp(rgb(0xede1ca),ease(.05,.94,u))).mesh.userData.bone=upper?4:9
+      }
+      if(sign===1)oval(root,[400,9.79,0],[22.6,3.54,16.9],0x803d42,12).userData.bone=9
     }
     for(let i=0;i<(otter?17:10);i++){
       const k=sin(i*18.13+1.79),v=cos(i*8.227),bend=sin(i*5.72)
@@ -344,6 +421,7 @@ export function buildMustelid(key,far=false) {
   const anchors={
     skin:34,scale:span,hips:m(c.hips),chest:m(c.chest),neck:m(c.neck),head:m(c.head),
     jaw:m(c.jaw),nose:m(c.nose),noseSize:c.nose[3]*c.unit,eyes:pair(c.eye),eyeSize:m([r,.81*r,.587*r]),
+    ...(s.otter?{lip:m([425,11.2,0])}:{}),
     ears:pair(c.ear),tail:m(c.tail),tailLength:c.trail*c.unit,legs:legs.map(row=>row.map(m)),
     feet:legs.map(row=>m([row[4][0],c.floor,row[4][2]])),pawLength:c.paw[0]*c.unit,
     clawLength:c.paw[3]*c.unit

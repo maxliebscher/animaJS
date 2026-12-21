@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {Group,Vector3} from 'three'
+import {makeFrame,orient} from '../src/frame.js'
 import {animalSpecies,animalLibrary,animalPackFiles,disposeAnimalLibrary,regionalAnimalKeys,makeSurface} from '../src/index.js'
 import {animalActivity,habitatRules} from '../src/ecology.js'
 import {makeWildlifePose,makeWildlifeLayer} from '../src/wildlife-motion.js'
@@ -128,7 +129,7 @@ test('a leaning host contact supplies the root, forward direction and soles on a
   layer.dispose()
 })
 
-test('the 210 regional motion samplers can be driven by the same world interface with far assets only',()=>{
+test('the 262 regional motion samplers can be driven by the same world interface with far assets only',()=>{
   let count=0
   for(const key of regionalAnimalKeys) {
     const rule=habitatRules[key]
@@ -152,7 +153,7 @@ test('the 210 regional motion samplers can be driven by the same world interface
     assert.equal(parent.children.length,0)
     assert.throws(()=>layer.update(),/Disposed/)
   }
-  assert.equal(count,210)
+  assert.equal(count,262)
 })
 
 test('a waterline separates planted bank poses from swimming, floating and feeding',()=>{
@@ -177,6 +178,108 @@ test('a waterline separates planted bank poses from swimming, floating and feedi
     actor.vx=world.profiles[key].speed
     assert.equal(onLand(2).gait,'walk',key)
     assert.equal(inWater(2).gait,'swim',key)
+  }
+})
+
+test('farm waterbirds transfer support continuously in either direction at their own draft',()=>{
+  for(const key of ['runner-duck','domestic-drake','muscovy-duck','domestic-duck','domestic-goose','gosling','duckling']){
+    const world=createWildlife({site:{biome:'farmland',nearWater:true},animals:[{key,heading:.39,restFor:4}]})
+    const actor=world.get(1),model=models.get(key)
+    const draft=(-model.foot-model.anchors.width[1]*.26)*actor.rigScale
+    assert.ok(draft>0,key+' positive draft')
+    const up=new Vector3(0,-1,0)
+    let depth=0
+    const ground=makeSurface({up}),water=makeSurface({up,height:()=>depth})
+    const sample=makeWildlifePose({world,actor,model,ground,water})
+    let previous,original
+    for(let i=0;i<=320;i++){
+      depth=(160-Math.abs(160-i))*.011*draft
+      const pose=sample(1.13),m=pose.transforms
+      assert.equal(pose.afloat,depth>draft,key+' correct shore')
+      const row=[...pose.position,...pose.grip,...m.head.elements,...m.neck.elements,
+        ...m.body.elements,...m.feet[0].elements,...m.feet[1].elements]
+      assert.ok(row.every(Number.isFinite))
+      if(previous){
+        const peak=Math.max(...row.map((v,j)=>Math.abs(v-previous[j])))
+        assert.ok(peak<.052,key+' sudden change at depth '+depth/draft+' × draft, peak '+peak)
+      }else original=row
+      previous=row
+    }
+    assert.deepEqual(previous,original,key+' returns to shore without accumulating rotation')
+  }
+})
+
+test('rotating web edges clear a sloping bed while entering the water',()=>{
+  const keys=['runner-duck','domestic-drake','muscovy-duck','domestic-duck','domestic-goose','gosling','duckling']
+  const axes=makeFrame(),toe=new Vector3(),d=new Vector3(),bed=makeFrame()
+  for(const key of keys){
+    const world=createWildlife({site:{biome:'farmland',nearWater:true},animals:[{key,heading:.39,restFor:4}]})
+    const actor=world.get(1),model=models.get(key)
+    const draft=(-model.foot-model.anchors.width[1]*.26)*actor.rigScale
+    const points=model.parts.find(o=>o.part==='feet').geo.getAttribute('position')
+    let depth=0
+    const up=new Vector3(.42,-.8,.311).normalize()
+    const ground=makeSurface({up,height:(x,z)=>.147*(x-actor.x)-.082*(z-actor.z)})
+    const water=makeSurface({up,height:()=>depth})
+    const sample=makeWildlifePose({world,actor,model,ground,water})
+    ground.sample(actor.x,actor.z,0,bed)
+    for(let i=0;i<48;i++){
+      depth=draft*(.5+i*.03)
+      for(let j=0;j<12;j++){
+        const p=sample(j*.051)
+        orient(axes,p.up,p.forward,p.bank,p.pitch)
+        const x=axes.forward.dot(bed.up),y=axes.up.dot(bed.up),z=axes.across.dot(bed.up)
+        const level=d.subVectors(p.position,bed.position).dot(bed.up)/p.scale
+        for(const m of p.transforms.feet){
+          let gap=Infinity
+          for(let k=0;k<points.count;k++){
+            toe.fromBufferAttribute(points,k).applyMatrix4(m)
+            gap=Math.min(gap,level+toe.x*x+toe.y*y+toe.z*z)
+          }
+          assert.ok(gap>=-.0001,key+' crossed the bank by '+(-gap))
+        }
+      }
+    }
+  }
+})
+
+test('the muzzle tracks the nursing socket on both flanks, independently of the visible herd',()=>{
+  for(const key of ['horse','grey-horse','draft-horse','friesian','haflinger','pony','donkey',
+    'cow','jersey','simmental-cow','highland-cow','water-buffalo','llama','alpaca','angus','galloway','limousin','brown-swiss',
+    'sheep','heath-sheep','merino','blackhead-sheep','shorn-sheep','goat','pygmy-goat','boer-goat','alpine-goat']){
+    for(const side of [-1,1]){
+      const world=createWildlife({site:{biome:'farmland'}})
+      const dam=world.spawn({key,heading:0,sex:'f',hunger:.25,restFor:10})
+      const young=world.profiles[key].young
+      const z=side*(world.profiles[key].clearance+world.profiles[young].clearance+.31)
+      const actor=world.spawn({key:young,leader:dam.id,x:.2,z,age:.17,hunger:.71,heading:1.6})
+      const model=models.get(young),sample=makeWildlifePose({world,actor,model})
+      const tip=new Vector3(),target=new Vector3(),lip=new Vector3()
+      let ticks=0,maxError=0
+      for(let f=0;f<270;f++){
+        world.step(1/30)
+        if(f%4)continue
+        const pose=sample()
+        if(actor.state!=='suckle'||world.time-actor.since<.95||actor.until-world.time<.95)continue
+        ticks++
+        assert.equal(dam.state,'nurse')
+        assert.equal(pose.action,'Suckling')
+        const {x,y,z}=actor.milkPoint
+        target.set(x,y,z)
+        assert.equal(Math.sign(z),side)
+        const m=model.anchors
+        const base=new Vector3(...m.neck),poll=new Vector3(...m.head),mid=new Vector3(...m.nape)
+        const span=base.distanceTo(mid)+mid.distanceTo(poll)
+        const reach=base.applyMatrix4(pose.skin[2]).distanceTo(poll.applyMatrix4(pose.skin[4]))
+        assert.ok(reach/span>.79&&reach/span<1.11,key+' cervical reach '+reach/span)
+        tip.fromArray(model.anchors.nose).applyMatrix4(pose.skin[4])
+        lip.copy(pose.position).addScaledVector(pose.forward,tip.x*actor.rigLength)
+          .addScaledVector(pose.up,tip.y*actor.rigScale).addScaledVector(pose.across,tip.z*actor.rigScale)
+        maxError=Math.max(maxError,lip.distanceTo(target))
+      }
+      assert.ok(ticks>11,key+' side '+side+' latch time')
+      assert.ok(maxError<.024,key+' lip error '+maxError)
+    }
   }
 })
 
@@ -444,5 +547,449 @@ test('maturing changes the rig without teleporting the animal or losing the grou
       assert.ok(Math.abs(pad.toe.y-.054*pad.toe.x-.043*pad.toe.z)<height*.008,key+' lost ground')
     }
     layer.dispose()
+  }
+})
+
+test('the feeding target lands on each near mesh on both sides, including the mares',async()=>{
+  for(const pack of ['equines','paddock','cattle','dairy','flock','pasture']){
+    const b=await readFile(new URL('../assets/'+animalPackFiles(pack).near,import.meta.url))
+    const gltf=await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')
+    const near=animalLibrary(gltf)
+    try{
+      for(const [key,model] of near){
+        const world=createWildlife({site:{biome:'farmland'}})
+        const young=world.profiles[key].young
+        if(!young||world.profiles[key].sex==='m')continue
+        const dam=world.spawn({key,heading:0,sex:'f',hunger:.25,restFor:10})
+        const child=world.spawn({key:young,leader:dam.id,z:.95,age:.17,hunger:.71})
+        world.step(4.5)
+        assert.ok(child.milkPoint,key+' missing target')
+        const {x,y,z}=child.milkPoint
+        const {position,skinWeight,skinIndex}=model.parts[0].geo.attributes
+        const v=new Vector3()
+        for(const side of [-1,1]){
+          const aim=new Vector3(x-dam.x,y+model.foot,(z-dam.z)*side)
+          let d=Infinity
+          for(let i=0;i<position.count;i++){
+            if(skinIndex.getX(i)!==0||skinWeight.getX(i)<.9)continue
+            d=Math.min(d,v.fromBufferAttribute(position,i).distanceToSquared(aim))
+          }
+          assert.ok(Math.sqrt(d)<.009*model.anchors.height,key+' socket gap '+Math.sqrt(d))
+        }
+      }
+    }finally{disposeAnimalLibrary(near)}
+  }
+})
+
+test('a change in local weather can interrupt a roll without snapping the body upright',()=>{
+  for(const time of [1.71,4.24,6.42,8.48]){
+    let rain=false
+    const world=createWildlife({...setupFor('rolling'),environmentAt:x=>x<0&&rain?{weather:'rain'}:null})
+    const actor=world.get(1),model=models.get(actor.key)
+    const sample=makeWildlifePose({world,actor,model})
+    const centre=new Vector3(),torso=new Vector3(...model.anchors.chest)
+    world.step(time)
+    assert.equal(actor.state,'roll')
+    const planned=actor.until
+    let previous
+    for(let i=0;i<30*5;i++){
+      const pose=sample()
+      centre.copy(torso).applyMatrix4(pose.skin[2])
+      const y=pose.position.y+centre.y
+      const angle=Math.atan2(pose.skin[1].elements[6],pose.skin[1].elements[5])
+      if(previous){
+        const d=angle-previous.angle
+        assert.ok(Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))<.244,'sudden roll '+time+' '+i)
+        assert.ok(Math.abs(y-previous.y)<.107*model.anchors.height,'change in support '+time+' '+i)
+      }
+      previous={angle,y}
+      rain=true
+      world.step(1/30)
+      if(i===7){
+        assert.ok(actor.until<planned,'rain advances the end')
+        assert.equal(world.site.weather,'sun','rain stays local')
+      }
+    }
+    assert.notEqual(actor.state,'roll')
+    assert.ok(Math.abs(previous.angle)<.19)
+  }
+})
+
+test('flower visits restore landing contacts after flight while the two hover feeders keep beating',()=>{
+  const site={biome:'meadow',weather:'sun',temperature:22,month:7,hour:12,flowers:true}
+  for(const key of ['hawk-moth','hoverfly','bumblebee','honeybee','common-blue']){
+    const model=models.get(key),target={id:'bloom',kind:'flower',x:0,z:0,y:.135}
+    const world=createWildlife({seed:11,site,animals:[{key,id:'insect',x:-.23,y:.15,z:0,hunger:.72}],patches:[target]})
+    const a=world.get('insect'),run=makeWildlifePose({world,actor:a,model})
+    let contacts=0,departure=false,rise=0
+    const normal=new Vector3(0,1,0),expected=new Vector3()
+    for(let i=0;i<240;i++){
+      world.step(1/60)
+      const p=run(world.time)
+      if(i===0)assert.equal(p.contact,null)
+      if(a.state==='feed'&&world.time-a.since>.2){
+        contacts++
+        const hover=key==='hoverfly',probe=key==='hawk-moth'
+        assert.equal(p.flight,Number(hover||probe),key)
+        if(hover){
+          assert.ok(Math.abs(p.position.y-.158)<.001)
+        }else{
+          expected.fromArray(probe?model.anchors.proboscis:model.anchors.landing)
+          assert.ok(p.contact.distanceTo(expected)<1e-8,key+' has its own attachment')
+          assert.ok(p.position.distanceTo(normal.clone().multiplyScalar(.135))<1e-7)
+        }
+      }else if(contacts&&a.state!=='feed'){
+        rise=Math.max(rise,p.pitch)
+        if(world.time-a.since>.36){
+          assert.equal(p.contact,null)
+          departure=true
+        }
+      }
+    }
+    assert.ok(contacts>48&&departure,key+' leaves after feeding')
+    if(key==='honeybee'||key==='bumblebee')assert.ok(rise>.35&&rise<.7,key+' takeoff pitch')
+  }
+})
+
+test('a carried vole releases all four prints at capture, even between widely spaced draws',()=>{
+  const ground=makeSurface({up:new Vector3(0,-1,0),forward:new Vector3(1,0,0)})
+  const owner=new Group(),tip=new Vector3()
+  for(const skip of [1,4,13]){
+    const world=createWildlife(setupFor('kestrel'))
+    const layer=makeWildlifeLayer({world,parent:owner,models,ground})
+    let samples=0
+    for(let i=1;i<=388;i++){
+      world.step(1/60)
+      if(i%skip)continue
+      layer.update()
+      const a=world.get(1),q=layer.poses.get(a.carry)
+      if(!q)continue
+      const victim=world.get(a.carry),model=models.get(victim.key)
+      const reach=.65*model.span*victim.rigScale
+      // Checking just the grip misses a stretched paw on an otherwise
+      // correctly attached animal. Check the actual foot bones as well.
+      for(let j=0;j<4;j++){
+        const pad=q.paws[j]
+        assert.ok(!pad.planted&&!pad.toeDown)
+        assert.ok(pad.position.distanceTo(q.position)<reach)
+        assert.ok(pad.toe.distanceTo(q.position)<reach)
+        const bone=q.skin[21+4*j]
+        tip.fromArray(model.anchors.legs[j][4]).applyMatrix4(bone)
+        assert.ok(tip.length()<.65*model.span)
+        for(let k=0;k<4;k++){
+          const stretch=q.skin[18+j*4+k].determinant()
+          assert.ok(stretch>0&&stretch<2.8,'stale ground contact, leg '+j+' at '+world.time)
+        }
+      }
+      samples++
+    }
+    assert.ok(samples>190/skip)
+    layer.dispose()
+  }
+})
+
+test('an otter follows the fish below the surface and carries it up from the bite point',()=>{
+  for(const x of [.67,1.3,1.9,2.4,2.78]){
+    const world=createWildlife({site:{biome:'river',nearWater:true,hour:19},needRate:0,
+      animals:[{key:'otter',x:0,z:0,heading:0,energy:.93,hunger:.85},{key:'roach',x,z:0,y:-.18,heading:0}]})
+    const ground=makeSurface({height:()=>-1}),water=makeSurface()
+    const layer=makeWildlifeLayer({parent:new Group(),world,models,ground,water})
+    const c=models.get('otter').anchors
+    let strike=0,lift=0,held=0,touch=Infinity,pause=0,contact=0,swallow=0
+    for(let i=0;i<326;i++){
+      world.step(1/60)
+      layer.update()
+      const a=world.get(1),p=layer.poses.get(1),fish=layer.poses.get(2)
+      if(!fish)continue
+      const gap=p.grip.distanceTo(fish.position)
+      if(a.state==='bite'){
+        assert.ok(p.afloat&&p.grip.y<-.071)
+        strike++
+      }
+      if(a.carry!=null){
+        const age=world.time-a.since
+        if(!held)touch=gap
+        if(age>.37&&a.y>=-.01)lift++
+        assert.ok(gap<.09,x+' fish released the jaw at '+age)
+        assert.ok(p.meal)
+        const jaw=new Vector3(...c.lip).applyMatrix4(p.skin[4])
+          .lerp(new Vector3(...c.lip).applyMatrix4(p.skin[9]),.5)
+        const separation=jaw.distanceTo(p.meal.grip)
+        if(age>.59&&age<2.34){
+          // The same mesh must stay between both forepaws while the muzzle
+          // moves independently. Check the actuated pads, not an IK target.
+          assert.ok(gap<.004&&fish.scale>.999)
+          for(let j=0;j<2;j++){
+            const foot=new Vector3(...c.legs[j][4]).applyMatrix4(p.skin[21+4*j])
+            assert.ok(foot.distanceTo(p.meal.grip)<.039)
+            assert.ok((foot.z-p.meal.grip.z)*(j?1:-1)>.014)
+            assert.equal(p.paws[j].planted,false)
+          }
+          if(age>.92&&age<1.6){
+            assert.ok(separation>.065&&jaw.y>p.meal.grip.y)
+            pause++
+          }
+          if(age>2.214){
+            assert.ok(separation<.016)
+            contact++
+          }
+        }
+        if(age>2.81&&fish.scale<.3)swallow++
+        held++
+      }
+    }
+    assert.ok(strike&&held&&lift&&pause&&contact&&swallow)
+    assert.equal(layer.poses.get(1).meal,null)
+    assert.ok(touch<.058,'fish jumped to the jaw at '+x+' m: '+touch)
+    assert.ok(world.events.some(e=>e.type==='eat'&&e.key==='otter'))
+    layer.dispose()
+  }
+})
+
+test('the otter takes small fish directly and drops a live catch when despawned',()=>{
+  for(const key of ['roach','stickleback']){
+    const world=createWildlife({site:{biome:'river',nearWater:true,hour:19},needRate:0,
+      animals:[{key:'otter',x:0,z:0,heading:0,energy:.93,hunger:.85},{key,x:1.3,z:0,y:-.18,heading:0}]})
+    const ground=makeSurface({height:()=>-1}),water=makeSurface()
+    const layer=makeWildlifeLayer({parent:new Group(),world,models,ground,water})
+    let shown=0
+    for(let i=0;i<148;i++){
+      world.step(1/60)
+      layer.update()
+      const a=world.get(1)
+      if(!a?.carry)continue
+      const p=layer.poses.get(1)
+      if(key==='stickleback'){
+        assert.equal(p.meal,null)
+        assert.ok(a.consumeAt-a.since<.81)
+        shown++
+      }else if(world.time-a.since>1.1){
+        assert.equal(p.meal.transfer,1)
+        world.despawn(1)
+        layer.update()
+        assert.equal(world.get(2).captor,null)
+        assert.equal(world.get(2).state,'idle')
+        assert.ok(layer.poses.get(2).position.y<0)
+        assert.equal(layer.poses.get(2).scale,1)
+        shown++
+      }
+    }
+    assert.ok(shown)
+    assert.equal(world.events.some(e=>e.type==='eat'),key==='stickleback')
+    layer.dispose()
+  }
+})
+
+test('waders aim before committing, hold both feet and reach the moving fish with the bill',()=>{
+  for(const key of ['grey-heron','great-egret','white-stork','crane']){
+    const model=models.get(key)
+    const ankle=new Vector3(...model.anchors.ball)
+    const neck=model.parts.find(p=>p.part==='neck').pivot
+    const end=new Vector3(...model.anchors.head).sub(neck)
+    const world=createWildlife({site:{biome:'river',nearWater:true,hour:15},needRate:0,
+      animals:[{key,x:0,z:0,heading:0,energy:.93,hunger:.85},{key:'roach',x:.64,z:0,y:-.168,heading:0}]})
+    const ground=makeSurface({height:()=>-.16}),water=makeSurface()
+    const sample=makeWildlifePose({world,actor:world.get(1),model,ground,water})
+    const layer=makeWildlifeLayer({parent:new Group(),world,models,ground,water})
+    const a=world.get(1),feet=[]
+    let held=0,toes=0,uncoil=0,enter=-1,previous
+    for(let i=0;i<216;i++){
+      world.step(1/60)
+      layer.update()
+      const pose=sample(),s=a.attack??a.recentStrike
+      if(!s||!(a.state==='peck'||a.state==='eat'))continue
+      const t=world.time-s.start
+      if(t<.055||t>.628)continue
+      assert.equal(pose.neckSkin.length,11)
+      const skull=new Vector3().setFromMatrixPosition(pose.transforms.head)
+      assert.ok(skull.distanceTo(end.clone().applyMatrix4(pose.neckSkin.at(-1)))<1e-6)
+      for(let j=0;j<2;j++){
+        const toe=ankle.clone().applyMatrix4(pose.transforms.feet[j])
+        if(!feet[j])feet[j]=toe.clone()
+        else assert.ok(feet[j].distanceTo(toe)<.001)
+      }
+      toes++
+      if(t>=.234&&t<=.4){
+        if(previous)assert.ok(pose.grip.y<=previous.y+.004)
+        if(enter<0&&pose.grip.y<=0)enter=t
+        previous=pose.grip.clone()
+        uncoil++
+      }
+      if(a.carry!=null){
+        if(!held) {
+          const aim=new Vector3(a.x+s.reach*Math.cos(s.angle),s.billY,a.z+s.reach*Math.sin(s.angle))
+          assert.ok(pose.grip.distanceTo(aim)<.002,key+' missed the locked depth')
+        }
+        const fish=layer.poses.get(2)
+        // The layer interpolates one simulation tick behind the world.
+        // On the first tick of 'eat' the visible tip is still descending.
+        const bird=layer.poses.get(1)
+        if(bird.seconds+1e-8>=s.start+s.duration)assert.ok(fish.position.distanceTo(bird.grip)<.018)
+        held++
+      }
+    }
+    assert.ok(toes>22&&uncoil>5&&held>8,key+' full stroke')
+    assert.ok(enter>=.263&&enter<=.375,key+' surface contact '+enter)
+    assert.equal(layer.poses.get(1).neckSkin,null)
+    assert.ok(world.events.some(e=>e.type==='eat'&&e.key===key))
+    layer.dispose()
+  }
+})
+
+test('a late change of direction can defeat a committed heron strike',()=>{
+  const world=createWildlife({site:{biome:'river',nearWater:true,hour:15},needRate:0,
+    animals:[{key:'grey-heron',x:0,z:0,heading:0,energy:.93,hunger:.85},
+      {key:'roach',x:.64,z:0,y:-.168,heading:0}]})
+  const a=world.get(1),fish=world.get(2)
+  const pose=makeWildlifePose({world,actor:a,model:models.get(a.key)})
+  let aim,missed=false
+  for(let n=0;n<68;n++){
+    world.step(1/30)
+    const p=pose(),s=a.attack
+    if(s&&world.time-s.start>s.windup&&!aim){
+      aim=[s.angle,s.reach,s.billY]
+      fish.z+=.41
+    }
+    if(s&&aim)assert.deepEqual([s.angle,s.reach,s.billY],aim)
+    if(a.state==='recover'){
+      missed=true
+      assert.ok(!a.carry&&!fish.captor)
+      assert.equal(p.flight,0)
+      if(world.time-a.since>.68)assert.equal(p.neckSkin,null)
+    }
+  }
+  assert.ok(aim&&missed&&world.events.some(e=>e.type==='miss'))
+})
+
+test('scheduled feline and canine rests include a rise before the next gait',()=>{
+  for(const [key,lying] of [['domestic-cat',false],['kitten',false],['border-collie',true],['labrador',true]]){
+    const world=createWildlife({site:{hour:9,biome:'farmland'},needRate:0})
+    const actor=world.spawn({key,energy:.93,hunger:.21,restFor:4.7})
+    if(lying)actor.state='sleep'
+    const model=models.get(key),sample=makeWildlifePose({world,actor,model})
+    let low=Infinity,previous=0,rise=0
+    const observed=new Set()
+    for(let i=0;i<298;i++){
+      const pose=sample(),h=pose.position.y/(-model.foot*pose.scale)
+      if(i)assert.ok(Math.abs(h-previous)<.07,key+' body jump at '+i)
+      previous=h
+      if(i<278)observed.add(pose.action)
+      if(pose.action==='Getting up')rise=h
+      low=Math.min(low,h)
+      world.step(1/60)
+    }
+    assert.ok(observed.has(lying?'Lying down':'Sitting down'),key)
+    assert.ok(observed.has(lying?'Sleeping':'Sitting'),key)
+    assert.ok(rise>.93&&rise-low>.28,key+' missing recovery')
+  }
+})
+
+test('a sleeping cat finishes lowering before it looks up and takes weight again',()=>{
+  for(const key of ['domestic-cat','siamese-kitten','norwegian-forest-cat','persian-cat']){
+    const world=createWildlife({site:{hour:10,biome:'farmland'},needRate:0})
+    const actor=world.spawn({key,energy:.93,hunger:.21,restFor:12.11})
+    const model=models.get(key),sample=makeWildlifePose({world,actor,model})
+    actor.state='sleep'
+    const seen=new Set()
+    let last
+    for(let i=0;i<=725;i++){
+      const p=sample(),h=p.position.y/(-model.foot*p.scale)
+      if(i)assert.ok(Math.abs(h-last)<.085,key+' jump in height '+i)
+      seen.add(p.action)
+      last=h
+      world.step(1/60)
+    }
+    for(const action of ['Sitting down','Lying down','Sleeping','Waking up','Getting up'])
+      assert.ok(seen.has(action),key+' missing '+action+' in '+[...seen])
+    assert.ok(last>.93,key+' incomplete recovery')
+  }
+})
+
+test('a scheduled pasture sleep includes both kneeling and getting up without disrupting a standing rest',()=>{
+  for(const key of ['cow','highland-cow','calf','water-buffalo','sheep','goat-kid','alpaca','llama-cria']){
+    const world=createWildlife({site:{hour:10,biome:'farmland'},needRate:0})
+    const actor=world.spawn({key,energy:.93,hunger:.21,restFor:12.11})
+    const model=models.get(key),sample=makeWildlifePose({world,actor,model})
+    const hip=new Vector3()
+    const height=p=>hip.fromArray(model.anchors.hips).applyMatrix4(p.skin[0]).y/model.anchors.height
+    const high=height(sample())
+    actor.state='sleep'
+    let low=Infinity,h=high
+    const observed=new Set()
+    for(let f=0;f<=725;f++){
+      const p=sample(),y=height(p)
+      observed.add(p.action)
+      assert.ok(Math.abs(y-h)<.048,key+' jump in hip height')
+      low=Math.min(low,y)
+      h=y
+      world.step(1/60)
+    }
+    for(const action of ['Lying down','Resting','Getting up'])assert.ok(observed.has(action),key+' '+action)
+    assert.ok(high-low>.16&&Math.abs(high-h)<.014,key+' unfinished rise')
+  }
+})
+
+test('livestock finish a half-completed descent when the pasture becomes active again',()=>{
+  for(const key of ['cow','sheep','goat','alpaca','llama-cria']){
+    const world=createWildlife({site:{hour:10,biome:'farmland'}})
+    const actor=world.spawn({key,energy:.092,hunger:.21})
+    const model=models.get(key),sample=makeWildlifePose({world,actor,model})
+    const {chest,height}=model.anchors
+    const stages=[]
+    const pt=new Vector3()
+    let last,low=1,high=0
+    for(let i=0;i<351;i++){
+      world.step(1/30,{site:{biome:i<63?'woodland':'farmland'}})
+      const p=sample(),y=pt.fromArray(chest).applyMatrix4(p.skin[2]).y/height
+      if(i===0)high=y
+      if(i===62)assert.equal(actor.active,false,key+' should be inactive')
+      if(i>=63&&p.action!==stages.at(-1))stages.push(p.action)
+      if(i>0)assert.ok(Math.abs(y-last)<.062,key+' shoulder discontinuity at '+i)
+      low=Math.min(low,y)
+      last=y
+    }
+    assert.deepEqual(stages.slice(0,3),['Lying down','Resting','Getting up'],key)
+    assert.ok(high-low>.24&&Math.abs(high-last)<.05,key+' shoulder failed to return')
+  }
+})
+
+test('the fox commits from a stalk and plants its muzzle on the vole, but cover defeats the same leap',()=>{
+  for(const sheltered of [false,true]){
+    const world=createWildlife(setupFor('fox'))
+    const layer=makeWildlifeLayer({parent:new Group(),world,models})
+    let strike,lock,braced=0,pickedUp=0,stalk=false,low=false
+    try{
+      for(let i=0;i<293;i++){
+        world.step(1/60)
+        const fox=world.get(1)
+        if(fox.state==='stalk')stalk=true
+        if(fox.attack&&!strike){
+          assert.ok(stalk)
+          strike=fox.attack
+          assert.ok(strike.effort>.48&&strike.effort<.5)
+          lock=[strike.tx,strike.tz]
+          if(sheltered)world.addPatch({kind:'grass',x:strike.tx+.28,z:strike.tz,cover:.96,radius:.73})
+        }
+        if(!strike)continue
+        assert.deepEqual([strike.tx,strike.tz],lock)
+        layer.update()
+        const pose=layer.poses.get(1)
+        const dt=pose.seconds-strike.start-strike.duration
+        if(dt>=0&&dt<.05){
+          assert.ok(pose.grip.y>=.019&&pose.grip.y<.048)
+          low=true
+        }
+        if(dt>.062&&dt<.159&&pose.paws.slice(0,2).every(t=>t.planted)&&pose.paws.slice(2).every(t=>!t.planted))braced++
+        if(fox.carry&&dt>.374){
+          const q=layer.poses.get(fox.carry)
+          assert.ok(q.position.distanceTo(pose.grip)<.021)
+          pickedUp++
+        }
+        if(dt>.602)break
+      }
+      assert.ok(strike&&low&&braced>2)
+      assert.equal(pickedUp>2,!sheltered)
+      assert.ok(world.events.some(e=>e.type===(sheltered?'miss':'catch')))
+    }finally{layer.dispose()}
   }
 })

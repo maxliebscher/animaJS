@@ -3,7 +3,7 @@ import {makeField,weightedGeometry,relaxWeights,blendSocketNormals} from './skin
 import {grid,oval,sweep,fur,tau,mix,ease,sat,rgb} from './sculpt.mjs'
 import {facialVolume,features,mask} from './carnivore-heads.mjs'
 
-const {sin,cos,abs,min,max,sqrt,hypot}=Math
+const {sin,cos,abs,min,max,sqrt,hypot,exp}=Math
 const black=rgb(0x1c191a),white=rgb(0xf6ecd5),rust=rgb(0xbc6334),buff=rgb(0xe4c89e)
 const charcoal=rgb(0x302a28),fawn=rgb(0xbb9a6e)
 // Metres per 1,000 design units, sole, back length, girth, leg build,
@@ -21,31 +21,42 @@ const animals={
   wolf:[2.721,226,1.106,1.203,1.183,1.225,97,46,211,37,1.284, 0x382f2a,0x796e63,0xe4d8c6,0x241d1c],
   lynx:[2.134,241,1.06,1.128,1.236,1.21,64,48,92,21,1.095, 0x775237,0xb77d47,0xf4dfb9,0x3a241c],
   wildcat:[1.23,219,1.064,1.148,1.119,1.093,61,45,246,24,1.09, 0x5a4a3b,0x94816a,0xd2c3a2,0x312922],
-  'brown-bear':[3.897,194,1.208,1.647,1.794,1.366,94,34,35,16,1.816, 0x443020,0x654733,0xb58962,0x2c211c],
+  'brown-bear':[3.897,218,1.208,1.588,1.775,1.382,92,36,35,16,1.816, 0x443020,0x654733,0xb58962,0x2c211c],
   raccoon:[1.278,164,1.02,1.197,1.016,1.062,77,39,231,28,1.143, 0x46413d,0x81796a,0xd2c4ac,0x211c1a],
   'raccoon-dog':[1.404,171,1.102,1.276,1.168,1.115,83,38,151,35,1.112, 0x483a32,0x907353,0xdec89e,0x251d1c],
   'golden-jackal':[1.893,216,1.09,1.038,.947,.976,95,58,172,26,1.161, 0x664a2f,0xb78a52,0xedc898,0x3c3126],
   'border-collie':[1.891,212,1.067,1.133,1.009,1.097,94,58,223,31,1.108, 0x19191b,0x323133,0xf7f0e2,0x141418],
   'shepherd-dog':[2.254,217,1.109,1.196,1.128,1.176,104,68,222,28,1.23, 0x292522,0xb37038,0xedbd82,0x211a1b],
   dachshund:[1.259,116,1.232,.979,.861,1.069,97,74,189,10,1.046, 0x211916,0x40291e,0xbc6934,0x181416],
-  kitten:[.622,195,.911,.985,.922,1.227,59,46,208,14,.752, 0x9f4e24,0xd48441,0xfceecf,0x904120]
+  kitten:[.622,195,.911,.985,.922,1.227,59,46,208,14,.752, 0x9f4e24,0xd48441,0xfceecf,0x904120],
+  'bernese-mountain-dog':[2.70,220,1.10,1.32,1.23,1.16,88,72,215,34,1.04, 0x19191c,0x252327,0xf0e8d8,0x100f10],
+  'farm-dog':[1.86,214,1.02,1.06,1.00,1.05,87,63,194,24,1.08, 0x785333,0xa77b4e,0xf0e1c8,0x30241d],
+  'farm-terrier':[1.56,178,.91,.98,.90,1.04,76,45,145,10,.86, 0xe7dfd0,0xf4eee2,0xf5ebd8,0x4a3429],
+  labrador:[2.34,215,1.1,1.16,1.12,1.11,88,68,186,20,1.04, 0x987044,0xc39c63,0xe5cc9d,0x30241c],
+  puppy:[1.52,164,.86,.96,.91,1.12,68,56,124,15,.80, 0x71492f,0xa8784e,0xf2e5d3,0x39271f],
+  'black-cat':[.92,211,.97,.99,.97,1.02,58,46,192,15,.98, 0x101113,0x242528,0x3c3b3e,0x09090b],
+  'white-cat':[.94,215,.98,1,1,1.04,58,47,196,15,.98, 0xdedacc,0xf7f4eb,0xfffcf4,0x35343a],
+  'calico-cat':[.96,217,1,1,1,1.05,59,48,199,15,1, 0xe7dfd1,0xf4ebda,0xfbf0de,0x28252a]
 }
 function anatomy(key,far){
   if(!Object.hasOwn(animals,key))throw new RangeError('Unknown carnivore '+key)
   const [scale,leg,body,girth,limb,skull,reach,ear,length,brush,tempo,...colors]=animals[key]
   const fox=key==='red-fox',lynx=key==='lynx',kit=key.endsWith('kitten'),wild=key==='wildcat'
+  const berner=key==='bernese-mountain-dog',farmDog=key==='farm-dog',terrier=key==='farm-terrier',lab=key==='labrador',puppy=key==='puppy'
+  const blackCat=key==='black-cat',whiteCat=key==='white-cat',calico=key==='calico-cat'
   const siam=key.startsWith('siamese-'),forest=key.startsWith('norwegian-'),persian=key.startsWith('persian-')
   const longhair=persian||forest
-  const cat=key==='domestic-cat'||lynx||kit||wild||siam||longhair
+  const cat=key==='domestic-cat'||lynx||kit||wild||siam||longhair||blackCat||whiteCat||calico
   const bear=key==='brown-bear',bandit=key==='raccoon',maskDog=key==='raccoon-dog'
   const collie=key==='border-collie',shepherd=key==='shepherd-dog',short=key==='dachshund'
-  const dog=collie||shepherd||short
+  const dog=collie||shepherd||short||berner||farmDog||terrier||lab||puppy
+  const floppy=berner||farmDog||lab||puppy
   const round=bear||bandit,low=round||maskDog||short
-  const heavy=bear||maskDog||lynx||key==='wolf'||wild||shepherd||collie||longhair
+  const heavy=bear||maskDog||lynx||key==='wolf'||wild||shepherd||collie||berner||lab||longhair
   const hips=[-120*body,bear?0:shepherd?-16:forest?7:siam?5:-3,0],chest=[96*body,-7,0]
-  const head=[chest[0]+(bear?105:bandit?86:short?96:persian?67:siam?93:forest?85:cat?80:87),bear?17:maskDog?32:bandit?23:dog?57:siam?52:forest?48:persian?34:cat?39:45,0]
+  const head=[chest[0]+(bear?105:bandit?86:short?96:berner?99:lab?91:terrier?85:puppy?73:persian?67:siam?93:forest?85:cat?80:87),bear?17:maskDog?32:bandit?23:berner?80:lab?71:terrier?83:puppy?76:farmDog?72:dog?57:siam?52:forest?48:persian?34:cat?39:45,0]
   const neck=[mix(chest[0],head[0],.428),mix(chest[1],head[1],.428)-3,0]
-  const nose=[head[0]+reach*skull,head[1]-(persian?3.96:siam?kit?14.68:17.745:cat?kit?12.36:14.2:bear?24:bandit?21:fox?18:short?13:16)*skull,0]
+  const nose=[head[0]+reach*skull,head[1]-(persian?3.96:siam?kit?14.68:17.745:cat?kit?12.36:14.2:bear?24:bandit?21:fox?18:short?13:berner?14:lab?15:terrier?12:puppy?11:16)*skull,0]
   const tail=[hips[0]-(bear?57:short?39:44),hips[1]+(bear?18:cat?17:24),0]
   const legs=[]
   for(let i=0;i<4;i++){
@@ -53,6 +64,23 @@ function anatomy(key,far){
     const a=front?chest[0]+9:hips[0]
     const b=leg/215,m=limb,heel=-leg
     const sole=(bear?12:11)*m
+    if(!cat&&!round){
+      // Six retrievers at the closest approach to vertical support.
+      // Keep the breed's hip height and toe length. Split the distal
+      // fore marker between wrist and pad because it ends at the digit.
+      if(front){
+        const h=(leg-22-sole)/.993
+        legs.push([[a,-22,z],[a-.208*h,-22-.296*h,z],
+          [a+6-.18*h,heel+sole+.151*h,z*.883],[a+6,heel+sole,z*.827],
+          [a+22*m,heel+.8*sole,z*.827]])
+      }else{
+        const h=(leg+hips[1]-sole)/.961
+        legs.push([[a,hips[1],z],[a+.103*h,hips[1]-.404*h,z*1.066],
+          [a-.035*h,heel+sole+.255*h,z*1.079],[a+2,heel+sole,z*.923],
+          [a+18*m,heel+.8*sole,z*.923]])
+      }
+      continue
+    }
     if(cat&&!front){
       // A cat stands with the stifle only a little ahead of the hip
       // and the hock behind it. Use the actual pad and pelvis heights
@@ -69,7 +97,7 @@ function anatomy(key,far){
         [a+(round?-11:2),heel+sole,z*.923],[a+18*m,heel+.8*sole,z*.923]])
   }
   return {key,far,scale,leg,body,girth,limb,skull,reach,ear,length,brush,tempo,colors:colors.map(rgb),
-    siam,forest,persian,longhair,fox,lynx,kit,wild,cat,bear,bandit,maskDog,collie,shepherd,short,dog,round,low,heavy,hips,chest,neck,head,nose,tail,legs}
+    siam,forest,persian,longhair,fox,lynx,kit,wild,cat,bear,bandit,maskDog,collie,shepherd,short,dog,berner,farmDog,terrier,lab,puppy,floppy,blackCat,whiteCat,calico,round,low,heavy,hips,chest,neck,head,nose,tail,legs}
 }
 
 function paint(geo,s,base) {
@@ -91,7 +119,21 @@ function paint(geo,s,base) {
       const stripe=cos(rib*.182+.367*sin(y*.147+x*.021))
       const streak=ease(.091,.887,stripe)*ease(-64,16,y+11*sin(.137*x))*(1-legMix)
       const ring=legMix*ease(.37,.931,cos(.247*Y+.043*X+Z*.048))
-      if(s.siam){
+      if(s.blackCat){
+        out.copy(side).lerp(back,.16+.15*top).lerp(dark,.12+.12*top)
+        out.lerp(bib,.055*throat)
+      }else if(s.whiteCat){
+        out.copy(side).lerp(back,.18+.18*top).lerp(bib,.08*throat)
+      }else if(s.calico){
+        // Broken saddle and flanks. Keep both patches asymmetric across
+        // the spine and carry their boundaries through the guard hairs.
+        const signed=Z/g,q=x+edge*1.6+7*sin(.11*y+.09*signed)
+        const orange=Math.max(ease(1.1,.88,hypot((q+66+.32*signed)/62,(y-39)/60)),
+          ease(1.09,.77,hypot((q-87-.21*signed)/36,(y+8)/66))*ease(-8,-32,signed))
+        const ink=max(ease(1.08,.89,hypot((q+111)/41,(y+36-.38*signed)/61)),
+          ease(1.08,.83,hypot((q-56-.42*signed)/52,(y-13)/53))*ease(-32,1,signed))
+        out.copy(side).lerp(back,.16*top).lerp(rust,orange).lerp(dark,ink)
+      }else if(s.siam){
         const point=ease(-leg*.403,-leg*.974,Y+edge*1.562+(x>0?6:-9))
         out.lerp(bib,.482*throat+.187*underside).lerp(back,.38*point)
         out.lerp(dark,sat(1.07*point+.069*top))
@@ -118,6 +160,25 @@ function paint(geo,s,base) {
         out.lerp(bib,throat*.898)
         if(!wild)out.lerp(white,ease(-leg+51,-leg+33,Y+.148*z+edge))
       }
+    }else if(s.berner){
+      const stockings=ease(-leg*.32,-leg*.52,Y+edge+(x>0?7:0))
+      const feet=ease(-leg*.7,-leg*.814,Y+1.6*edge+Z*.13)
+      const bibLine=x+.31*y-.77*z-119+edge
+      const breast=ease(-18,-5,bibLine)*ease(45,4,y)
+      const tan=max(ease(-9,-47,y)*ease(41,58,z)*ease(38,97,x),stockings)
+      out.copy(side).lerp(dark,.24+.63*top).lerp(rust,tan).lerp(bib,max(feet,breast))
+    }else if(s.terrier){
+      const rump=ease(1.13,.91,hypot((x+120-.23*Z+edge)/49,(y-31)/62))
+      const spot=ease(1.07,.72,hypot((x+36+.42*Z+edge)/18,(y-5)/24))*ease(7,29,Z)
+      out.copy(side).lerp(back,.19*top).lerp(rust,rump).lerp(dark,max(spot,rump*ease(-112,-124,x)))
+    }else if(s.lab){
+      out.copy(side).lerp(back,.34+.21*top).lerp(dark,.12*top)
+      out.lerp(bib,.08*underside)
+    }else if(s.farmDog||s.puppy){
+      const saddle=ease(-19,13,y+edge+13*cos(.05*x))*ease(131,105,x)
+      const whiteFeet=ease(-leg*.43,-leg*.63,Y+edge)
+      out.lerp(dark,.71*saddle).lerp(bib,.55*whiteFeet+.42*throat)
+      if(s.puppy)out.lerp(rust,.18*ease(72,20,z)*top)
     }else if(bear) {
       const cloak=ease(-41,102,x)*ease(-16,71,y)
       out.lerp(bib,.257*cloak).lerp(dark,.775*legMix+.156*underside)
@@ -160,8 +221,8 @@ function body(root,s) {
   const field=makeField(max(1,g*.907)),{link,ball}=field
   const dip=short?-4:s.persian?-18:s.siam?-4:cat?-11:bear?-4:-12
   const rear=(bear?69:bandit?78:short?57:68)*g
-  const waist=(bear?69:bandit?66:short?51:s.persian?66:s.forest?58:s.siam?49:cat?52:47)*g
-  const depth=(bear?76:bandit?63:short?56:cat?64:68)*g
+  const waist=(bear?65:bandit?66:short?51:s.persian?66:s.forest?58:s.siam?49:cat?52:47)*g
+  const depth=(bear?72:bandit?63:short?56:cat?64:68)*g
   const rumpX=s.hips[0]+8*b
   ball(0,[rumpX,dip+(s.forest?9:s.siam?7:0),0],[(bear?73:69)*b,rear,54*g],14*g,-.038)
   ball(1,[-24*b,dip,0],[104*b,waist,45*g],21*g,-.059)
@@ -172,10 +233,15 @@ function body(root,s) {
     ball(2,[89*b,27*g,0],[66*b,58*g,43*g],16,-.046)
     ball(1,[-5*b,26*g,0],[115*b,42*g,45*g],22,.081)
     link(3,[115*b,25*g,0],[head[0]-27,head[1]+24,0],36*g,25*g,19)
-    ball(1,[-41*b,-39*g,0],[79*b,41*g,41*g],18,.157)
+    ball(1,[-41*b,-33*g,0],[79*b,39*g,41*g],18,.157)
   }
   if(bandit||s.maskDog)ball(1,[-76*b,21*g,0],[87*b,51*g,44*g],14,-.098)
   if(s.shepherd)link(1,[s.hips[0],26*g,0],[46*b,46*g,0],15*g,12*g,14)
+  if(s.berner||s.lab||s.puppy){
+    // Drop brisket and support the occiput with a fuller nape.
+    ball(2,[101*b,-28*g,0],[50*b,53*g,47*g],15,.22)
+    link(3,[99*b,18*g,0],[head[0]-23,head[1]+13,0],41*g,28*g,17)
+  }
   if(s.longhair){
     // Chest frill and a loose lower skirt. Keep the legs separate so a
     // drawn-up wrist can clear the long guard hair during the swing.
@@ -197,10 +263,10 @@ function body(root,s) {
     const limb=makeField(c)
     const radius=(front?25:34)*c
     const cap=34+i
-    const apex=[a[0]-(front?4:2)*c,-leg*(front?.031:.039),a[2]*(front?.609:.612)]
+    const apex=[a[0]-(front?4:2)*c,-leg*(front?.072:.039),a[2]*(front?.508:.612)]
     const shoulder=[a[0]+(front?-11:s.cat?4:13)*c,-leg*(front?.192:.195),a[2]*(front?.797:.812)]
     const girth=(front?24:31)*c
-    limb.ball(cap,apex,[(front?34:43)*c,min((front?64:58)*c,.351*leg),girth*.983],
+    limb.ball(cap,apex,[(front?34:43)*c,min((front?47:58)*c,(front?.244:.351)*leg),girth*.983],
       9*c,front?-.26:.343)
     limb.ball(id,shoulder,[(front?28:41)*c,min((front?49:55)*c,.32*leg),girth],
       9*c,front?-.387:s.cat?.323:.663)
@@ -257,18 +323,32 @@ function paws(root,s) {
     const front=i<2
     const toes=bear||bandit?5:4
     const color=(s.siam?dark:s.persian?side:fox||bandit?black:bear?dark:s.collie||cat&&!s.lynx&&!s.wild?white:
-      s.short||s.shepherd?bib:side.clone().lerp(bib,.417))
-    if(far)continue
+      s.short||s.shepherd||s.berner||s.terrier?bib:s.lab?side:side.clone().lerp(bib,.417))
+    if(far){
+      if(bear||bandit){
+        // Keep the claw pivot on the silhouette at distance. One
+        // tapered pad replaces the individual digits and claws.
+        const end=bear?27.49:27.71
+        const knots=[[-5,7,5,9],[7,7.44,7.39,17.4],[17,5.55,5.46,15.2],
+          [end-3.7,2.38,1.96,9.23],[end,1.018,.397,.91]]
+        grid(root,4,8,(u,v,put)=>{
+          const [dx,h,r,w]=knots[u*4]
+          put(x+dx*c,-leg+(h+r*Math.cos(tau*v))*depth,z+w*Math.sin(tau*v)*depth,color,.834)
+        }).mesh.userData.bone=bone
+      }
+      continue
+    }
     for(let j=0;j<toes;j++) {
       const t=j-(toes-1)*.5
-      const dx=x+(10.63-2.418*t*t)*c
+      const soft=s.floppy||s.terrier
+      const dx=x+((soft?8.82:10.63)-2.418*t*t)*c
       const dz=z+t*depth*(front?7.617:6.917)
-      const h=depth*(bear?8.36:cat?6.734:6.11)
+      const h=depth*(bear?8.36:cat?6.734:soft?7.22:6.11)
       const length=(bandit?13.27:cat?8.728:10.73)*c
-      oval(root,[dx,-leg+h,dz],[length,h,4.826*depth],color.clone().multiplyScalar(.737+.152*sin(j*4)),
+      oval(root,[dx,-leg+h,dz],[length,h,4.826*depth],color.clone().multiplyScalar(soft?.918+.071*sin(j*4):.737+.152*sin(j*4)),
         9,[0,-.139*t,-.076]).userData.bone=bone
       if(!cat){
-        const len=bear?8:bandit?5:3.47
+        const len=bear?8:bandit?5:soft?2.36:3.47
         sweep(root,[[dx+length*.46,-leg+h*1.092,dz,2.067*depth],
           [dx+length*.912,-leg+h*.937,dz+t*.218,1.732*depth],
           [dx+length+len*c*.442,-leg+h*.633,dz+t*.482,1.041*depth],
@@ -283,11 +363,16 @@ function tail(root,s) {
   const rows=far?12:48
   const mesh=grid(root,rows,far?6:15,(u,v,put)=>{
     const tip=sqrt(max(.00001,1-ease(fox?.693:wild||lynx?.879:cat?.916:.769,1,u)))
-    const bush=s.longhair?(.647+.542*sin(2.897*u)+.076*sin(7*tau*v+5.66*u)):
+    const bush=s.lab||s.terrier||s.puppy?1.19-.82*u:s.longhair||s.berner?(.647+.542*sin(2.897*u)+.076*sin(7*tau*v+5.66*u)):
       short||s.siam?1.113-u*(short?.671:.473):cat&&!lynx?.943+.119*cos(3*u):.511+.587*sin(3.017*u)
     const width=brush*tip*bush
     const col=side.clone().lerp(back,ease(-.78,.61,cos(tau*v))*.691)
-    if(s.siam)col.lerp(dark,.894+.094*ease(0,.29,u))
+    if(s.berner)col.lerp(dark,.66).lerp(bib,ease(.806,.864,u+.015*sin(3*tau*v)))
+    else if(s.terrier)col.lerp(rust,ease(.4,.25,u))
+    else if(s.blackCat||s.whiteCat)col.lerp(back,.17)
+    else if(s.calico)col.lerp(rust,ease(.02,.22,u)).lerp(dark,ease(.54,.61,u+.06*sin(tau*v)))
+    else if(s.lab)col.lerp(side,.2+.55*u)
+    else if(s.siam)col.lerp(dark,.894+.094*ease(0,.29,u))
     else if(s.persian)col.lerp(bib,.247*ease(.691,-.783,cos(tau*v)))
     else if(fox||collie)col.lerp(white,ease(.727,.831,u+.039*sin(tau*v*4)))
     else if(lynx)col.lerp(black,ease(.527,.646,u))
@@ -324,7 +409,7 @@ export function buildCarnivore(key,far=false) {
   const unit=s.scale*.001
   const geometry=weightedGeometry(root,unit)
   const m=a=>a.map(v=>v*unit)
-  const anchors={skin:38,hips:m(s.hips),chest:m(s.chest),neck:m(s.neck),head:m(s.head),
+  const anchors={skin:s.tongue?39:38,...(s.tongue?{tongue:m(s.tongue)}:{}),hips:m(s.hips),chest:m(s.chest),neck:m(s.neck),head:m(s.head),
     ears:face.ears.map(m),eyes:face.eyes.map(m),jaw:m(face.jaw),nose:m(s.nose),
     tail:m(s.tail),tailLength:s.length*unit,brush:s.brush*unit,
     legs:s.legs.map(row=>row.map(m)),scale:s.scale,tempo:s.tempo}

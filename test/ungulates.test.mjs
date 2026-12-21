@@ -7,7 +7,7 @@ import {hoofGaits,makeUngulate} from '../src/ungulates.js'
 import {animalSpecies} from '../src/animals.js'
 
 const models=new Map()
-for(const name of ['deer','highlands','boars','equines','cattle','flock','farmyard']){
+for(const name of ['deer','highlands','boars','equines','cattle','flock','farmyard','dairy','pasture','paddock','smallholding']){
   const data=readFileSync(new URL('../assets/animals-'+name+'.glb',import.meta.url))
   const doc=JSON.parse(data.toString('utf8',20,20+data.readUint32LE(12)))
   for(const s of doc.scenes)if(s.extras.motion==='hoof')models.set(s.name,s.extras)
@@ -16,12 +16,12 @@ const flat=makeSurface(),slope=makeSurface({up:new Vector3(0,-1,0),radius:42,
   origin:new Vector3(0,-42,0),height:(x,z)=>.074*x-.047*z+.026*Math.sin(x*3.1+z*.87)})
 
 test('each hoof follows its skin palette and keeps a fixed support point in walk, trot and gallop',()=>{
-  assert.equal(models.size,41)
+  assert.equal(models.size,66)
   assert.deepEqual([...models.keys()].sort(),Object.keys(animalSpecies).filter(k=>animalSpecies[k].motion==='hoof').sort())
   const tip=new Vector3(),world=tip.clone(),diff=tip.clone()
   for(const model of models.values())for(const ground of [flat,slope]) {
     const {feet,skin,height:h}=model.anchors
-    const chain=animalSpecies[model.key].pack==='equines'||animalSpecies[model.key].pack==='cattle'
+    const chain=['equines','cattle','paddock','dairy'].includes(animalSpecies[model.key].pack)
     assert.equal(skin,chain?38:34)
     if(chain)assert.equal(model.anchors.tailChain.length,5)
     for(const gait of hoofGaits(model.key).filter(g=>['walk','trot','canter','gallop'].includes(g))){
@@ -109,7 +109,7 @@ test('species-specific feeding, display and stiff-legged bounds stay seekable',(
     assert.ok(low>.015&&low<.093,model.key+' muzzle to soil '+low)
     assert.equal(list.includes('pronk'),model.key.startsWith('fallow-'))
     assert.equal(list.includes('roar'),model.key==='red-deer')
-    assert.equal(list.includes('root'),['boars','farmyard'].includes(animalSpecies[model.key].pack))
+    assert.equal(list.includes('root'),['boars','farmyard'].includes(animalSpecies[model.key].pack)||['mangalica','vietnamese-pig','miniature-pig'].includes(model.key))
   }
 })
 
@@ -162,7 +162,7 @@ test('the tail follows the croup with delayed flexion instead of a fixed downwar
 test('equines canter in three beats with a diagonal pair, never a slowed four-beat gallop',()=>{
   let found=0
   for(const [key,model] of models){
-    const riding=animalSpecies[key].pack==='equines'
+    const riding=['equines','paddock'].includes(animalSpecies[key].pack)
     assert.equal(hoofGaits(key).includes('canter'),riding)
     if(!riding)continue
     found++
@@ -184,7 +184,48 @@ test('equines canter in three beats with a diagonal pair, never a slowed four-be
     assert.deepEqual(events,[[2],[0,3],[1]],key)
     assert.ok(air>155&&air<251,key+' suspension '+air)
   }
-  assert.equal(found,6)
+  assert.equal(found,11)
+})
+
+test('leading hooves in gallop follow separate contacts, recovery height and toe release',()=>{
+  const model=models.get('horse'),H=model.anchors.height
+  const path=(t,out)=>out.set(t*model.anchors.run*1.365/.465,0)
+  const pose=makeUngulate({model,path,activity:'gallop'})
+  const hit=[],lift=[],up=[0,0,0,0],prior=[false,false,false,false]
+  let air=0
+  for(let i=0;i<1000;i++){
+    const u=(i+.5)/1000,p=pose({seconds:u*.465,stridePhase:u,strideSeconds:.465})
+    if(p.flight)air++
+    for(const [j,f] of p.paws.entries()){
+      if(f.toeDown&&!prior[j])hit[j]=i
+      if(!f.toeDown&&prior[j])lift[j]=i
+      prior[j]=f.toeDown
+      up[j]=Math.max(up[j],f.position.y/H)
+    }
+  }
+  assert.deepEqual(hit,[299,499,0,174])
+  assert.deepEqual(lift,[525,777,256,404])
+  assert.ok(air>214&&air<224)
+  assert.ok(up[1]-up[0]>.051&&up[1]<.465,'leading foreleg recovery')
+})
+
+test('a short back still leaves room for the returning hind shoe on a bend',()=>{
+  const c=new Vector3(),d=new Vector3()
+  for(const [key,model] of models){
+    if(!hoofGaits(key).includes('canter'))continue
+    const {feet,toe}=model.anchors
+    for(const activity of ['walk','trot','canter','gallop']){
+      const pose=makeUngulate({model,activity})
+      for(let i=0;i<=320;i++){
+        const {skin}=pose({seconds:i/240})
+        for(let l=0;l<2;l++){
+          c.fromArray(feet[l]);c.y+=.49*toe;c.applyMatrix4(skin[21+l*4])
+          d.fromArray(feet[l+2]);d.y+=.49*toe;d.applyMatrix4(skin[29+l*4])
+          assert.ok(c.distanceTo(d)>1.87*toe,key+' '+activity+' shoe interference at '+i)
+        }
+      }
+    }
+  }
 })
 
 test('farm animals have distinct duty factors and cattle transfer weight between shoulders and pelvis',()=>{
@@ -242,5 +283,135 @@ test('Warmblood spine and cannon travel stay close to the fitted walk and trot',
       assert.ok(rolls[96]>3.6&&rolls[256]<-3.6)
       assert.ok(rolls[32]<rolls[0]&&rolls[32]<rolls[80])
     }
+  }
+})
+
+test('equine hurdle transfers load one hoof at a time and clears the rail when seeking',()=>{
+  const keys=['horse','grey-horse','draft-horse','pony','foal','donkey','haflinger','friesian','mule','donkey-foal','pony-foal']
+  const a=new Vector3(),b=new Vector3(),c=new Vector3(),d=new Vector3()
+  for(const key of keys){
+    const model=models.get(key),{height:H,legs}=model.anchors
+    const sample=makeUngulate({model,activity:'jump'})
+    const duration=Math.sqrt(8*H*.293/9.81)
+    const printed=[false,false,false,false]
+    const prev=legs.map(()=>new Vector3())
+    const crossed=new Set(),release=[],land=[]
+    for(let i=-100;i<=165;i++){
+      const phase=i/100
+      // The host can seek to an unrelated clock time, including the
+      // automatic preview turn. Only jumpPhase controls the stations.
+      const p=sample({seconds:7.31+phase*duration,jumpPhase:phase,jumpSeconds:duration})
+      for(let j=0;j<4;j++){
+        const {position,planted,toe}=p.paws[j]
+        if(Math.abs(position.x)<H*.046){
+          assert.ok(Math.min(position.y,toe.y)>H*.51,key+' rail clearance')
+          crossed.add(j)
+        }
+        if(i>-100){
+          if(planted&&printed[j])assert.ok(position.distanceTo(prev[j])<1e-7,key+' print moved')
+          if(!planted&&printed[j])release.push(j)
+          if(planted&&!printed[j])land.push(j)
+        }
+        const k=18+j*4
+        for(let l=0;l<3;l++){
+          a.fromArray(legs[j][l])
+          b.fromArray(legs[j][l+1])
+          c.copy(a).applyMatrix4(p.skin[k+l])
+          d.copy(b).applyMatrix4(p.skin[k+l])
+          assert.ok(Math.abs(c.distanceTo(d)/a.distanceTo(b)-1)<.009,key+' segment length')
+        }
+        printed[j]=planted
+        prev[j].copy(position)
+      }
+    }
+    assert.equal(crossed.size,4)
+    assert.deepEqual(release,[0,1,2,3],key)
+    assert.deepEqual(land,[0,1,2,3],key)
+  }
+})
+
+test('livestock retain the measured diagonal support windows and camelids keep a lateral walk',()=>{
+  for(const [key,fore,hind,lag] of [
+    ['cow',.561,.585,.082],['calf',.561,.585,.082],['pig',.56,.56,.081],
+    ['goat',.508,.492,.057],['sheep',.482,.461,.023],
+    ['alpaca',.559,.549,.127],['llama',.559,.549,.084],
+  ]){
+    const sample=makeUngulate({model:models.get(key),activity:'trot'})
+    const counts=[0,0,0,0],walk=key==='alpaca'||key==='llama'
+    const times=walk?[lag,lag+.5,0,.5]:[.5,0,lag,lag+.5]
+    for(let i=0;i<1000;i++){
+      const p=sample({seconds:i/1000,stridePhase:(i+.5)/1000})
+      if(walk)assert.equal(p.action,'Fast walk')
+      p.paws.forEach((v,j)=>{
+        const phase=((i+.5)/1000+1-times[j])%1
+        assert.equal(v.toeDown,phase<(j<2?fore:hind),key+' '+j+' '+i)
+        if(v.toeDown)counts[j]++
+      })
+    }
+    assert.deepEqual(counts,[fore,fore,hind,hind].map(v=>Math.round(v*1000)))
+  }
+})
+
+test('the bovine gallop leaves room below the chest for the carpus and the stifle',()=>{
+  const a=new Vector3(),b=new Vector3()
+  for(const key of ['cow','calf','bull','jersey','water-buffalo','highland-calf']){
+    const model=models.get(key),sample=makeUngulate({model,activity:'gallop'})
+    for(let i=0;i<240;i++){
+      const {skin}=sample({seconds:i/240,stridePhase:i/240})
+      model.anchors.legs.forEach((leg,j)=>{
+        const k=j<2?1:0
+        a.fromArray(leg[k]).applyMatrix4(skin[18+4*j+k])
+        b.fromArray(leg[k+1]).applyMatrix4(skin[19+4*j+k])
+        const swing=Math.atan2(b.x-a.x,a.y-b.y)
+        assert.ok(swing<(j<2?1.563:1.216),key+' '+i+' '+j+' '+swing)
+      })
+    }
+  }
+})
+
+test('a fallow stot straightens every leg in flight, with one compression between flights',()=>{
+  for(const key of ['fallow-deer','fallow-doe']){
+    const model=models.get(key),{legs,height,chest,nose}=model.anchors
+    const sample=makeUngulate({model,activity:'pronk'})
+    const changes=[]
+    let before=true,low=Infinity,high=-Infinity
+    for(let i=0;i<320;i++){
+      const p=sample({seconds:i/480,stridePhase:(i+.5)/320,lookYaw:0})
+      const pin=(v,k)=>new Vector3(...v).applyMatrix4(p.skin[k])
+      const support=p.paws.some(v=>v.toeDown)
+      if(support!==before)changes.push(i)
+      before=support
+      const lift=(pin(nose,13).y-pin(chest,2).y)/height
+      low=Math.min(low,lift)
+      high=Math.max(high,lift)
+      for(let j=0;j<4;j++){
+        assert.ok(p.paws[j].position.y>=-1e-6)
+        if(i<166||i>232)continue
+        const a=legs[j].slice(0,4).map((v,n)=>pin(v,18+j*4+Math.min(n,2)))
+        const L=a[0].distanceTo(a[1])+a[1].distanceTo(a[2])+a[2].distanceTo(a[3])
+        assert.ok(a[0].distanceTo(a[3])>L*.938,key+' '+i+' '+j)
+      }
+    }
+    assert.ok(high-low>.15)
+    assert.equal(changes.length,1)
+  }
+})
+
+test('the pig jump loads each foreleg without folding the carpus up through the brisket',()=>{
+  for(const key of ['piglet','pig','miniature-pig','vietnamese-pig','wild-boar']){
+    const model=models.get(key),jump=makeUngulate({model,activity:'jump'})
+    const landing=Array(4)
+    for(let i=0;i<320;i++){
+      const t=.65+i/300,p=jump({seconds:t,lookYaw:0})
+      for(let j=0;j<4;j++){
+        if(t>1&&p.paws[j].toeDown)landing[j]??=t
+        if(j>=2)continue
+        const leg=model.anchors.legs[j]
+        const a=new Vector3(...leg[1]).applyMatrix4(p.skin[19+4*j])
+        const b=new Vector3(...leg[2]).applyMatrix4(p.skin[20+4*j])
+        assert.ok(a.y>b.y,key+' inverted forearm at '+t)
+      }
+    }
+    assert.ok(landing[0]<landing[1]&&landing[1]+.09<landing[2]&&landing[2]<landing[3],key)
   }
 })

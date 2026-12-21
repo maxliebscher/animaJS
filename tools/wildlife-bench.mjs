@@ -8,13 +8,15 @@ import {withBrowser,openStudy,output} from './browser.mjs'
 await withBrowser(async(browser,url)=>{
   const args=process.argv.slice(2)
   const sculpts=args.includes('--sculpts'),herd=sculpts||args.includes('--herd')
-  const suffix=sculpts?'-sculpts':herd?'-herd':''
+  const farm=args.includes('--farm')
+  assert.ok(!(farm&&herd),'Choose one of --farm, --herd or --sculpts')
+  const suffix=sculpts?'-sculpts':herd?'-herd':farm?'-farm':''
   const backends=args.filter(k=>!k.startsWith('--'))
   for(const backend of backends.length?backends:['gl','gpu']) {
     const {page,errors,warnings}=await openStudy(browser,url,backend,'clean&bench',1920,1080)
-    const result=await page.evaluate(async({herd,sculpts})=>{
+    const result=await page.evaluate(async({herd,sculpts,farm})=>{
       const T=await import('three')
-      const {makeAnimalView}=await import('./src/index.js')
+      const {makeAnimalView,farmAnimalKeys}=await import('./src/index.js')
       const {sculptKeys}=await import('./src/loader.js')
       const {addCloseDetail}=await import('./src/detail.js')
       const {createWildlife}=await import('./src/wildlife.js')
@@ -59,9 +61,24 @@ await withBrowser(async(browser,url)=>{
         Object.assign(animals[i],{key,x:lead?-.9:(col-1.5)*(1.56+row*.89),z:lead?-1.38:-3.24-2.95*row})
         Object.assign(animals[sculptKeys.length+i],{key,x:(col-1.5)*3.94,z:-13-3.52*row})
       }
+      // Keep the camera and population fixed. Reserve the first strip of
+      // pasture for a drive, with one of every other farm model beyond it.
+      const herds=[]
+      if(farm){
+        const dog='border-collie',members=['sheep','ram','merino','heath-sheep','blackhead-sheep','shorn-sheep']
+        const stock=[dog,...members]
+        const order=[...stock,...farmAnimalKeys.filter(k=>!stock.includes(k))]
+        for(const [i,key] of order.entries()){
+          const j=i-stock.length
+          const x=i===0?-5.1:j<0?-3.2+(i-1)%3*.92:(j%11-5)*2.65
+          const z=i===0?-5.7:j<0?-6+(i>3?1:0):-9.1-Math.floor(j/11)*3.1
+          Object.assign(animals[i],{id:key,key,x,z})
+        }
+        herds.push({dog,members,target:{x:4,z:-5.5},radius:2})
+      }
       const patches=Array.from({length:64},(_,i)=>({x:rand()*24-12,z:2-rand()*32,
         y:i%4===0?.34:0,kind:['flower','burrow','seed','grass'][i%4]}))
-      const world=createWildlife({seed:1982,site:{biome:'meadow',nearWater:true,moisture:.8,cover:.8},
+      const world=createWildlife({seed:1982,herds,site:{biome:farm?'farmland':'meadow',nearWater:true,moisture:.8,cover:.8},
         environmentAt:(x,z)=>z< -14?{biome:'river'}:null,limit:268,animals,patches,near:5,far:16,
         bounds:{minX:-18,maxX:18,minZ:-34,maxZ:4}})
       for(const key of new Set(animals.map(a=>a.key))) {
@@ -117,9 +134,9 @@ await withBrowser(async(browser,url)=>{
         return [key,values.length?{samples:values.length,min:values[0],median:values[values.length>>1],
           p95:values[Math.ceil(.95*values.length)-1],max:values.at(-1)}:null]
       }))
-      return {gpuName,stamps,herd,sculpts,width:renderer.domElement.width,height:renderer.domElement.height,
+      return {gpuName,stamps,herd,sculpts,farm,width:renderer.domElement.width,height:renderer.domElement.height,
         range,mismatch:observations.some(x=>x.missing||x.calls!==x.draws||x.triangles!==x.faces)}
-    },{herd,sculpts})
+    },{herd,sculpts,farm})
     await writeFile(join(output,'wildlife-bench-'+backend+suffix+'.json'),JSON.stringify({result,errors,warnings},null,2))
     console.log(backend+suffix,result.gpuName,result.width,result.height,JSON.stringify(result.range))
     assert.deepEqual(errors,[])

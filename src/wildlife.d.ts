@@ -8,6 +8,7 @@ export type WildlifeAttackStyle = 'bite' | 'peck' | 'dive' | 'pounce' | 'tongue'
 export type WildlifeEventType =
   | 'arrive' | 'birth' | 'depart' | 'starve' | 'pair' | 'nest' | 'alarm' | 'return'
   | 'emerge' | 'feed' | 'spot' | 'strike' | 'catch' | 'miss' | 'eat' | 'mature'
+  | 'bark' | 'suckle' | 'gathered'
 
 /** Behaviour and habitat parameters for one species in the regional simulator. */
 export interface WildlifeProfile<K extends WildlifeSpeciesKey = WildlifeSpeciesKey> {
@@ -166,6 +167,7 @@ export type WildlifeActorState =
   | 'settle' | 'bask' | 'court' | 'nest' | 'flee' | 'flush' | 'watch' | 'hidden' | 'return'
   | 'retire' | 'leave' | 'burrow' | 'withdraw' | 'freeze' | 'stalk' | 'pursue' | 'recover'
   | 'carry' | 'carried' | WildlifeAttackStyle
+  | 'nurse' | 'seek-milk' | 'suckle' | 'drive' | 'herd' | 'bark' | 'display' | 'ruminate' | 'roll' | 'wallow' | 'dust-bathe'
 
 export interface WildlifeHop {
   at: number
@@ -208,6 +210,9 @@ export interface WildlifeActor<K extends WildlifeSpeciesKey = WildlifeSpeciesKey
   returnY: number
   returnZ: number
   state: WildlifeActorState
+  /** Adult variant inherited from an eligible parent of a shared juvenile. */
+  adultKey?: WildlifeSpeciesKey
+  milkPoint?: WildlifePoint | null
   since: number
   until: number
   calmAt: number
@@ -287,6 +292,7 @@ export interface WildlifeEvent {
   other?: WildlifeSpeciesKey
   patch?: WildlifeId
   food?: string
+  count?: number
   source?: 'predator' | 'observer'
   style?: WildlifeAttackStyle
   reason?: 'cover' | 'hidden' | 'out of reach'
@@ -316,7 +322,24 @@ export interface WildlifeBounds {
 export type WildlifeSubject<K extends WildlifeSpeciesKey = WildlifeSpeciesKey> =
   Pick<WildlifeActor<K>, 'key'> & Partial<WildlifeActor<K>>
 
+export interface HerdOrder {
+  dog: WildlifeId
+  members: readonly WildlifeId[]
+  target: WildlifePoint
+  radius?: number
+}
+
+export interface HerdStatus {
+  readonly dog: WildlifeId
+  readonly target: Readonly<WildlifePoint>
+  readonly radius: number
+  readonly phase: 'collect' | 'drive' | 'hold'
+  readonly inside: number
+  readonly count: number
+}
+
 export interface WildlifeWorldOptions {
+  herds?: readonly HerdOrder[]
   seed?: number
   limit?: number
   population?: Partial<Record<WildlifeSpeciesKey, number>>
@@ -354,6 +377,9 @@ export interface WildlifeWorld {
   step(seconds: number, context?: WildlifeStepContext): WildlifeWorldStats
   spawn<K extends WildlifeSpeciesKey>(input: WildlifeSpawnOptions<K>): WildlifeActor<K> | null
   despawn(id: WildlifeId): boolean
+  /** Send a border collie around a flock or change its destination. */
+  herd(order: HerdOrder): HerdStatus
+  releaseHerd(dog: WildlifeId): boolean
   setSite(changes: Partial<HabitatSite>): void
   addPatch(input: WildlifePatchInput): WildlifePatch
   updatePatch(id: WildlifeId, changes: Partial<WildlifePatchInput>): WildlifePatch

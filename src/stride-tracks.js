@@ -124,6 +124,55 @@ export const trot={front:dogTrotF,hind:dogTrotH}
 export const dogRun={front:dogRunF,hind:dogRunH,back:dogBack,land:[0,.149,.734,.61]}
 export const catRun={front:catRunF,hind:catRunH,back:catBack,land:[0,.151,.593,.486]}
 
+// Marc Espejo, Pexels 11788445. Near fore and hind limbs are fitted
+// separately. Times within the camera sequence give phase only. The
+// 390 ms reference period is from Pratt & Loeb (1991). See docs/MOTION.md.
+// Thousandths of print travel, standing height and radians. Joint guides
+// describe the pad relative to the wrist or hock, proximal angle and
+// (fore only) sliding shoulder. Each limb starts at its own touchdown.
+const catTrotFore={
+  swing:[
+    [0,0,-2290],[55,58,-2830],[154,107,-2970],[267,107,-2978],
+    [381,100,-2823],[489,87,-2477],[593,78,-2122],[696,153,-1682],
+    [789,246,-967],[869,278,-504],[936,236,-428],[984,140,-482],
+    [1000,0,-226]
+  ],
+  joints:[
+    [678,-83,86],[288,-298,57],[41,-561,4],[-11,-669,-48],
+    [-113,-654,-81],[-518,-630,-97],[-923,-596,-105],[-721,-545,-107],
+    [77,-553,-98],[741,-604,-72],[838,-546,-32],[743,-352,8],
+    [923,-208,36],[1243,-201,52],[1315,-184,68],[1070,-85,85]
+  ]
+}
+
+const catTrotHind={
+  swing:[
+    [0,0,-1829],[46,59,-2207],[116,81,-2254],[204,86,-2119],
+    [302,84,-1928],[404,68,-1375],[518,32,-1183],[636,13,-1205],
+    [744,25,-1019],[835,59,-633],[908,68,-384],[961,35,-254],
+    [1000,0,-184]
+  ],
+  joints:[
+    [755,861],[702,849],[544,702],[272,521],
+    [-1,403],[-268,291],[-537,137],[-669,46],
+    [-578,111],[-404,254],[-255,369],[19,480],
+    [510,627],[948,743],[1035,778],[874,803]
+  ]
+}
+
+export const catTrot={
+  period:.39,
+  land:[0,.486,.406,.902],duty:[.35,.355,.417,.403],
+  limbs:[catTrotFore,catTrotFore,catTrotHind,catTrotHind],
+  // Span, hip rise and chest rise after removing the camera drift.
+  back:[
+    [12,-16,20],[-15,-22,1],[-36,-24,-15],[-39,-21,-19],
+    [-20,-12,-5],[10,2,23],[25,14,43],[8,17,34],
+    [-28,10,-5],[-53,1,-51],[-43,-1,-71],[-5,8,-52],
+    [36,18,-10],[57,19,27],[54,10,43],[36,-4,37]
+  ]
+}
+
 // Brown et al. (2018), Fig. 6, CC0. One hind limb's mean 3D walk.
 // Hip, stifle and tarsal flexion-extension, then hip abduction, in tenths
 // of a degree. Phase starts with contact of the hind paw in question.

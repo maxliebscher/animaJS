@@ -25,7 +25,7 @@ export function makeAnimalMotion(options={}) {
   const {model,phase=0}=options, key=model?.key
   if(!model?.parts || !Object.hasOwn(animalSpecies,key) || !Number.isFinite(phase)) throw new TypeError('Expected an animal model and a finite phase')
   const {pack,kind,motion}=animalSpecies[key]
-  if (pack==='riverbank'||pack==='burrows'&&motion==='amble') return makeBankMammal(options)
+  if (pack==='riverbank'||pack==='farmSmall'||pack==='burrows'&&motion==='amble') return makeBankMammal(options)
   if (pack==='mustelids') return makeMustelid(options)
   if (motion==='hoof') return makeUngulate(options)
   if (kind==='bird') return makeBird(options)

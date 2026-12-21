@@ -51,7 +51,7 @@ export function faceSurface(geometry,xMin,angle=0){
 
 // The eye opening meets the orbital skin along a dark waterline.
 // Only the inner part of the lid rides the blink control.
-export function socket(root,{x,y,r,sign,id,far,surface,iris=0x87502c,fur=0x594238,cat=false,pupilWidth=.242,round=.77,slant=-.105,deep=false,blendRim=false}) {
+export function socket(root,{x,y,r,sign,id,far,surface,iris=0x87502c,fur=0x594238,cat=false,pupilWidth=.242,round=.77,slant=-.105,deep=false,eyelids=false,blendRim=false,canine=false}) {
   const cols=far?7:deep?28:22,rows=far?2:deep?11:8
   const shade=rgb(iris),skin=rgb(fur)
   const X=(a,b)=>x+r*(a-b*slant)
@@ -67,15 +67,15 @@ export function socket(root,{x,y,r,sign,id,far,surface,iris=0x87502c,fur=0x59423
   }
   const lens=grid(root,rows,cols,(u,v,put)=>{
     const a=cos(tau*v)*u,b=sin(tau*v)*u*round
-    const h=deep?.049+(cat?.186:.244)*(1-u*u):.078+.315*(1-u*u)
+    const h=deep?.049+(canine?.167:cat?.186:.244)*(1-u*u):.078+.315*(1-u*u)
     const d=hypot(a-.067,b+.054)
-    const pupil=cat?hypot((a-b*slant-.043)/pupilWidth,(b+a*slant+.014)/.571):d/(deep?.393:.531)
+    const pupil=cat?hypot((a-b*slant-.043)/pupilWidth,(b+a*slant+.014)/.571):d/(canine?.416:deep?.393:.531)
     const glint=exp(-(((a-.212)/.126)**2+((b-.246)/.088)**2))
     const color=lid.clone().lerp(shade,deep?ease(.731,.489,d):ease(.814,.653,d))
     color.multiplyScalar((.772+.207*sin(87*v+6*u))*(1-(deep?.937:.667)*b))
     if(cat)color.lerp(lid,ease(.116,.791,b)*.571+.084*ease(.226,.668,d))
     color.lerp(black,ease(1.088,.734,pupil)*.994).lerp(black,ease(.876,1,u)*.758)
-      .lerp(sky,ease(.116,.559,b)*.154).lerp(sky,glint*.745)
+      .lerp(sky,ease(.116,.559,b)*(canine?.059:.154)).lerp(sky,glint*(canine?.534:.745))
     put(...opening(u,v,h),color)
   },sign>0).mesh
   lens.userData.bone=id
@@ -86,6 +86,11 @@ export function socket(root,{x,y,r,sign,id,far,surface,iris=0x87502c,fur=0x59423
     const color=(sin(tau*v)>0?upper:wet).clone().lerp(warm,ease(.22,.487,u)*.398)
       .lerp(skin,ease(deep?.046:.214,deep?.832:1,u))
     const p=opening(1+(blendRim?.424:deep?.413:.596)*u,v,h)
+    if(eyelids){
+      const surfaceTint=skin.clone()
+      surface(p[0],p[1],surfaceTint)
+      color.lerp(surfaceTint.lerp(skin,.339),ease(.012,.513,u)*.739)
+    }
     if(blendRim){
       // Fade the last two rings into the actual coat under the eyelid.
       // A single colour here leaves a hard disk around a mottled eye.
@@ -97,10 +102,10 @@ export function socket(root,{x,y,r,sign,id,far,surface,iris=0x87502c,fur=0x59423
     put(...p,color,.913+.097*sin(v*13))
   },sign>0).mesh
   rim.userData.bind=(_p,i,b,m)=>{
-    const t=Math.round(255*ease(0,1,Math.floor(i/cols)/5))
+    const t=Math.round(255*ease(0,1,Math.floor(i/cols)/5)**(eyelids?.798:1))
     b.push(id,4,0,0);m.push(255-t,t,0,0)
   }
-  oval(root,point(.208,.248,cat?.179:deep?.243:.369),[.093*r,.068*r,.048*r],0xe9f3f5,6).userData.bone=id
+  oval(root,point(.208,.248,canine?.165:cat?.179:deep?.243:.369),[.093*r,.068*r,.048*r],0xe9f3f5,6).userData.bone=id
   const tear=[point(.826,-.184,.113),point(1.074,-.068,.127),point(1.395,-.181,.037)]
   sweep(root,tear.map((p,i)=>[...p,[.112,.077,.013][i]*r]),6,4,0x44332f).mesh.userData.bone=4
 }

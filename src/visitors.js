@@ -1,5 +1,6 @@
 import { Vector2, Vector3 } from 'three'
 import { TAU, makeFrame, mod, offset, orient, smooth } from './frame.js'
+import { mothAim } from './insect-flight-tracks.js'
 
 // Each sampler owns its scratch space. A provider can be driven by a game
 // clock, a wind simulation, or a deterministic capture frame.
@@ -75,7 +76,8 @@ function makeNectarVisitor({ model, flower, home, phase = 0, period = 6.8 }, pro
       pose.bank = -0.14 * dart
     }
     if (wind) pose.position.addScaledVector(wind, 0.0028 * free * Math.sin(4.3 * t))
-    heading.copy(site.forward).addScaledVector(site.across, -side * free * 0.32 - (proboscis ? 0 : dart * 0.27))
+    const correction=proboscis?mothAim(t/1.28+phase/TAU)*ease:dart*.27
+    heading.copy(site.forward).addScaledVector(site.across,-side*free*.32-correction)
     const blend = smooth(0, 0.78, t - changed)
     pose.up.copy(site.up)
     if (blend !== 1) {

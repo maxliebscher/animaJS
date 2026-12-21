@@ -4,6 +4,7 @@ import {
 } from 'three'
 import {clamp,smooth,TAU} from './frame.js'
 import {animalSpecies} from './animals.js'
+import {hoofCoat} from './hoof-breeds.js'
 
 // Close views only. One small, mip-filtered pair of tiles per coat family
 // is shared by all breeds and instances. The colour and the normal come
@@ -116,12 +117,9 @@ function synthesize(mode) {
     normal:tile(new Uint8Array(normals.buffer),mode+' fibre normals')}
 }
 
-const silk=new Set(['bay','draft','grey','donkey','foal','pony','holstein','bull','fleck','dairy-calf','buffalo'])
-const wool=new Set(['sheep','wool-ram','lamb','llama','alpaca'])
 function profile(model) {
-  const {key,span,anchors:m}=model
-  const kind=wool.has(m.type)?'fleece':silk.has(m.type)||key.startsWith('siamese-')?'short':
-    key==='pig'||key==='piglet'||key==='saddleback-pig'?'hide':'fur'
+  const {key,span}=model
+  const kind=animalSpecies[key]?.motion==='hoof'?hoofCoat(model):key.startsWith('siamese-')?'short':'fur'
   const longhair=key.startsWith('persian-')||key.startsWith('norwegian-')
   const tileSize=longhair?.079:kind==='fleece'?.187:kind==='short'?.222:kind==='hide'?.164:.153
   const roughness=kind==='fleece'?.933:kind==='short'?.661:kind==='hide'?.721:.808

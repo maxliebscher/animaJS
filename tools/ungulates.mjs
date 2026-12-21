@@ -4,7 +4,7 @@ import {makeField,weightedGeometry,relaxWeights,blendSocketNormals} from './skin
 import {oval,sweep,grid,profile,pi,tau,ease,mix,sat,rgb} from './sculpt.mjs'
 import {crown} from './antlers.mjs'
 import {portrait,portraitField} from './portraits.mjs'
-import {breeds,conformation,stockTrunk,stockColor,farmExtras,fleece} from './livestock.mjs'
+import {breeds,conformation,stockTrunk,stockColor,farmExtras,fleece,stockPortrait,stockLocks,stockAppendages} from './livestock.mjs'
 
 const {sin,cos,abs,min,max,sqrt,hypot}=Math
 // Shoulder height (metres), limb length, body length/depth/width, neck
@@ -133,7 +133,9 @@ function trunk(root,s,legs) {
   if(shaggy&&!suid) f.link(3,[throat[0]+12,throat[1]-31,0],[nape[0]+13,nape[1]-22,0],(heavy?33:19)*r,20*r,12)
   if(suid) f.link(3,[86*b,57*d,0],face(4,21),18*r,11*r,10)
   }
-  const head=portraitField(f,s)
+  const head=portraitField(f,s.domestic?{...s,type:s.portraitType}:s)
+  if(s.domestic)stockPortrait(head,s)
+  if(s.type==='alpaca-cria')f.ball(4,s.face(-8,17),[20*s.skull,18*s.skull,23*s.skull],9)
   for(const [i,[a]] of legs.entries()){
     const fore=i<2,mass=suid?1.12:heavy?1.173:1
     const cap=14+i,x=a[0]-(fore?13:7)*b,z=a[2]
@@ -164,9 +166,41 @@ function trunk(root,s,legs) {
     geo=>paint(geo,s,head,true,true))
   if(!far)relaxWeights(g,34,(x,y)=>.768*ease(-s.leg*.602,-s.leg*.417,y)*ease(43,10,y)*ease(178,114,abs(x/s.body)),4)
   head.bind(g)
+  if(suid){
+    // The short neck and dewlap share a broad root. Blend along the
+    // neck instead of switching from the shoulder to the upper neck
+    // wherever the surface of the cheek first touches the chest.
+    const {position:p,_bones:id,_blend:weights}=g.attributes
+    for(let i=0;i<p.count;i++){
+      const X=p.getX(i),Y=p.getY(i)
+      const u=(X-throat[0])/(poll[0]-throat[0])
+      if(u<-.2)continue
+      const axial=X-poll[0],vertical=Y-poll[1]
+      const cheek=(axial*cos(skullTilt)+vertical*sin(skullTilt))/head.s.k
+      if(cheek>27&&id.getY(i)===13&&id.getZ(i)===9){
+        // Keep the mobile lip and jaw. The remainder moves with the
+        // skull, including points well below the cheek on a short face.
+        const n=4*i
+        weights.array[n]+=weights.array[n+3]
+        weights.array[n+3]=0
+        continue
+      }
+      const chin=(vertical*cos(skullTilt)-axial*sin(skullTilt))/head.s.k
+      const skull=max(ease(.61,1.14,u),ease(-34,18,cheek)*ease(-84,-42,chin))
+      const neck=ease(-.034,.718,u)
+      const crest=ease(.192,.899,u)
+      const a=Math.round(255*skull)
+      const c=Math.round((255-a)*neck)
+      const upper=Math.round(c*crest)
+      id.setXYZW(i,2,3,11,4)
+      weights.setXYZW(i,(255-a-c)/255,(c-upper)/255,upper/255,a/255)
+    }
+    relaxWeights(g,34,x=>.857*ease(throat[0]-45,throat[0]-20,x)*ease(throat[0]+24,throat[0]+4,x),far?1:6)
+  }
   paint(g,s,head,false,true)
-  if(s.wool||s.camel)fleece(g,s)
+  if(s.wool||s.camel||s.fleeceStyle)fleece(g,s)
   root.add(new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true})))
+  if(s.domestic)stockLocks(root,g,s)
   if(!far&&shaggy&&!s.wool) guardHairs(root,g,s)
   return {g,head:head.s}
 }
@@ -216,7 +250,28 @@ function limb(root,s,head,row,i,distance) {
   const g=f.mesh(far?4.7*c:1.886*c,far?144:suid?2014:2482,geo=>paint(geo,s,head,true))
   if(!far)relaxWeights(g,34,(x,y)=>.694*ease(-leg*.927,-leg*.612,y),4)
   const {position:p,_bones:ids,_blend:massByte}=g.attributes
-  if(equine||ox){
+  if(suid){
+    // A broad ham folds across the narrow lower leg. Make the transition
+    // continuous even when one corner picks up a trace of cannon weight.
+    for(let n=0;n<p.count;n++){
+      const x=p.getX(n),y=p.getY(n)
+      if(y<h[1]+.1*leg){
+        const shin=Math.round(255*ease(h[1]-.096*leg,h[1]+.096*leg,y))
+        const foot=Math.round(255*ease(j[1]+.031*leg,j[1]-.063*leg,y))
+        ids.setXYZW(n,id+1,id+2,id+3,0)
+        massByte.setXYZW(n,shin/255,(255-shin-foot)/255,foot/255,0)
+        continue
+      }
+      const rear=fore?0:ease(.06,.274,(k[0]-x)/leg)
+      const lower=ease(k[1]+leg*(fore?.112:.126),k[1]-leg*(fore?.13:.183),y+.038*leg*rear)
+      const upper=(1-lower)*ease(.049*leg,k[1]+.016*leg,y)*(1-.367*rear)
+      const solid=(1-lower-upper)*ease(-.12*leg,.225*leg,y)
+      const lo=Math.round(255*lower),up=Math.round(255*upper)
+      const anchor=min(255-lo-up,Math.round(255*solid))
+      ids.setXYZW(n,id,cap,hip,id+1)
+      massByte.setXYZW(n,up/255,(255-lo-up-anchor)/255,anchor/255,lo/255)
+    }
+  }else if(equine||ox){
     // Project the whole proximal sleeve onto the joint, including the
     // inside of the gaskin. Distance-field ownership alone changes too
     // abruptly where a thick thigh overlaps a narrow lower leg.
@@ -472,6 +527,7 @@ export function buildUngulate(key,far=false) {
   const {g,head}=trunk(root,s,legs)
   if(!s.equine)feet(root,s,legs)
   const {ears,eyes,nose,jaw}=portrait(root,head)
+  if(s.domestic)stockAppendages(root,s,head,ears)
   const tailChain=s.domestic?farmExtras(root,s,legs,g):null
   if(!s.domestic)tail(root,s)
   if(!s.domestic)crown(root,s)
@@ -483,6 +539,11 @@ export function buildUngulate(key,far=false) {
     feet:legs.map(l=>m([l[3][0]+5.91*s.calibre,-s.leg,l[3][2]]))}
   if(tailChain)anchors.tailChain=tailChain.map(m)
   if(s.equine)anchors.coronet=10.43*s.calibre*s.unit
+  if(s.domestic){
+    anchors.family=s.family
+    anchors.juvenile=s.young
+    anchors.barrel=[64*s.depth*s.unit,53*s.width*s.unit]
+  }
   anchors.skullTilt=s.skullTilt
   const t=s.type,tip=s.face(s.muzzle+9,0)[0],top=s.heavy?130:s.suid?105:s.poll[1]+
     ({stag:211,roe:104,fallow:165,elk:152,ibex:166,ram:81,chamois:102,caribou:194,sika:133,

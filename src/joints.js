@@ -55,7 +55,7 @@ export function solver(matrices) {
     return m.setPosition(shift.copy(a).applyMatrix4(m).negate().add(A))
   }
   const axis=new Vector3(),pole=new Vector3()
-  function elbow(a,b,c,A,C,B,front,side,rest,washing,sagittal=false) {
+  function elbow(a,b,c,A,C,B,front,side,rest,washing,sagittal=false,gather=0,marker=null,influence=0) {
     const ab=b.distanceTo(a),bc=c.distanceTo(b)
     axis.subVectors(C,A)
     const d=max(0.00001,axis.length())
@@ -69,6 +69,17 @@ export function solver(matrices) {
     // left/right bend side through that crossing, even when fully folded.
     if(sagittal) pole.set(front?axis.y:-axis.y,front?-axis.x:axis.x,side*.098)
       .projectOnPlane(axis).normalize()
+    // Closing a pair of feeding hands moves the elbows around the
+    // flanks. Keep the two pole directions on opposite sides of the chest.
+    if(gather) pole.lerp(ref.set(.16,-.76,side*1.14),gather).projectOnPlane(axis).normalize()
+    if(marker&&influence){
+      // Project a knee/elbow marker onto the bend plane. Reject the
+      // mirrored solution when the marker passes through the limb axis.
+      ref.subVectors(marker,A).projectOnPlane(axis)
+      ref.multiplyScalar(1/sqrt(ref.lengthSq()+.103*ab*ab))
+      const w=.5*influence*(1+pole.dot(ref))
+      pole.lerp(ref,w).normalize()
+    }
     if(washing) pole.set(-0.6,-1,0.21).projectOnPlane(axis).normalize()
     B.copy(A).addScaledVector(axis,along*d/extension).addScaledVector(pole,rise)
   }

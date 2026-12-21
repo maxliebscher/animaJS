@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {grid,sweep,oval,profile,mix,ease,sat,rgb,tau,pi} from './sculpt.mjs'
+import {hoofBreed} from '../src/hoof-breeds.js'
 
 const {sin,cos,hypot,min,max,exp,abs}=Math
 // Shoulder height and proportions in the shared ungulate design frame.
@@ -28,16 +29,38 @@ export const breeds={
   pig:           [.867,157,1.092,1.12,1.126,.942,1.135,1.241,1.078,1.156,'sow',0x9c6860,0xe4988c,0xf7c4a7,0x844842],
   'saddleback-pig':[.893,159,1.105,1.117,1.112,.967,1.143,1.223,1.067,1.187,'boar',0x211f20,0x413837,0xf5d9bb,0x281e20],
   piglet:        [.302,166,.933,.952,.986,.951,1.009,1.216,1.207,.995,'piglet',0xba7663,0xf2b399,0xffdcc2,0x78493c],
+  haflinger:     [1.435,202,1.10,1.11,1.13,.97,1.17,1.043,.97,1.22,'haflinger',0x783c21,0xbb7440,0xf0cd91,0x643a25],
+  friesian:      [1.638,213,1.104,1.11,1.12,1.09,1.21,1.067,1.023,1.21,'friesian',0x161719,0x302b29,0x675449,0x131316],
+  mule:          [1.401,218,1.062,1.01,1.003,.94,1.02,1.10,1.30,1.122,'mule',0x3e3028,0x745a42,0xc0ad8e,0x292522],
+  'donkey-foal': [.741,234,.88,.83,.80,.83,.87,1.026,1.32,.99,'donkey-foal',0x65574b,0x9a8b75,0xe6d7b8,0x40362e],
+  'pony-foal':   [.626,222,.91,.9,.9,.8,.91,1.042,1.10,1.068,'pony-foal',0x643820,0xa66b3e,0xf4ddba,0x3f291e],
+  'brown-swiss':[1.438,213,1.142,1.04,1.103,1.014,1.124,1.08,1.13,1.19,'swiss',0x63564b,0x9b8a73,0xdac6a0,0x302c28],
+  angus:        [1.335,189,1.19,1.16,1.28,.92,1.35,1.104,1.04,1.35,'angus',0x211c1a,0x3d3029,0x655142,0x171719],
+  galloway:     [1.268,177,1.146,1.17,1.27,.91,1.31,1.071,.98,1.3,'galloway',0x171819,0x383432,0xe9dfca,0x181719],
+  limousin:     [1.443,205,1.171,1.10,1.197,1.02,1.21,1.07,1.08,1.258,'limousin',0x88502c,0xbd7c42,0xe2bb7b,0x68442d],
+  jersey:       [1.201,214,1.089,.968,.965,1.063,.99,1.06,1.24,1.049,'jersey',0x765034,0xb99765,0xe5cf9d,0x30251e],
+  'simmental-calf':[.823,235,.95,.90,.88,.90,.92,1.104,1.17,1.092,'fleck-calf',0x8e4828,0xba7644,0xf5ead4,0x4a2d24],
+  'highland-calf':[.728,213,.915,1.029,1.10,.88,1.08,1.12,1.09,1.10,'highland-calf',0x823c1b,0xbd692d,0xe0a15b,0x5d301d],
+  'buffalo-calf':[.867,224,.955,.94,.98,.89,1.08,1.12,1.21,1.19,'buffalo-calf',0x34322f,0x625e55,0x928779,0x282728],
+  'heath-sheep':[.667,188,.983,1.035,1.086,.86,1.10,1.057,.94,1.031,'heath',0x62594d,0xaaa18d,0xd8ceb9,0x292723],
+  merino:       [.754,171,1.047,1.139,1.19,.87,1.23,1.10,.87,1.09,'merino',0xae9e80,0xe1d4b5,0xf4e7ca,0x776a51],
+  'blackhead-sheep':[.811,181,1.103,1.11,1.17,.92,1.16,1.086,.98,1.12,'blackhead',0xada18b,0xd4cab4,0xf1e4c9,0x282727],
+  'shorn-sheep':[.704,188,1.01,.92,.96,.90,.97,1.093,.94,1.01,'shorn',0xb7aa91,0xd4c4a4,0xe8dbc4,0x796c59],
+  'pygmy-goat':[.484,166,.98,1.16,1.17,.88,1.17,1.108,.88,1.08,'pygmy',0x565044,0x958a74,0xc1b599,0x2a2723],
+  'boer-goat':   [.791,179,1.116,1.12,1.19,.95,1.12,1.113,1.17,1.18,'boer-goat',0xcfc3ab,0xe8dfc9,0xf5ead4,0x794329],
+  'alpine-goat':[.832,207,1.014,1.02,.99,1.04,1.009,.99,1.09,1.00,'alpine-goat',0x513b2b,0xa67b4a,0xd6b17c,0x29221e],
+  mangalica:    [.782,151,1.124,1.18,1.17,.94,1.14,1.18,1.02,1.14,'mangalica',0x8e7757,0xc1aa80,0xe0ccab,0x4c4237],
+  'vietnamese-pig':[.487,119,1.081,1.27,1.23,.85,1.17,1.19,.96,1.15,'vietnamese',0x262525,0x4b4340,0x887568,0x202021],
+  'miniature-pig':[.421,142,.97,1.12,1.14,.90,1.03,1.24,1.02,1.09,'miniature-pig',0x91746b,0xd7a28d,0xf2c8a9,0x423a37],
+  'alpaca-cria':[.565,234,.859,.88,.89,.94,.91,1.108,1.14,1.00,'alpaca-cria',0x967454,0xd6b286,0xf6e4c9,0x6a4d39],
+  'llama-cria': [.679,241,.89,.87,.86,1.045,.78,1.069,1.33,1.01,'llama-cria',0x694831,0xa27b56,0xf5e4c9,0x3e2d23],
 }
 
 export function conformation(s){
   const {type:t,body:b,depth:d,width:w,length:l,leg,neck,skull}=s
-  const equine=['bay','grey','draft','pony','foal','donkey'].includes(t)
-  const ox=['holstein','dairy-calf','fleck','highland','bull','buffalo'].includes(t)
-  const wool=['sheep','lamb','wool-ram'].includes(t)
-  const camel=t==='llama'||t==='alpaca'
-  const young=['foal','lamb','kid','dairy-calf','piglet'].includes(t)
-  const suid=['boar','sow','piglet'].includes(t)
+  const breed=hoofBreed(t),equine=breed.family==='equine',ox=breed.family==='cattle'
+  const wool=breed.family==='sheep',camel=breed.family==='camelid'
+  const young=breed.young,suid=breed.family==='pig'
   const goat=!suid&&!ox&&!equine
   const chestX=(equine?111:ox?110:99)*b
   const hips=[-b*(equine?109:ox?108:102),equine?14:11,0],chest=[chestX,9,0]
@@ -45,17 +68,20 @@ export function conformation(s){
   const unit=s.height/(leg+shoulder)
   const poll=equine?[chestX+(young?92:110)*l,138*l,0]:
     ox?[chestX+(young?92:t==='holstein'?113:t==='fleck'?106:93)*l,(young?101:t==='bull'?62:t==='buffalo'?56:t==='highland'?72:78)*l,0]:
-      camel?[chestX+62*l,(t==='llama'?218:177)*l,0]:
+      camel?[chestX+62*l,(t==='llama'||t==='llama-cria'?218:177)*l,0]:
         suid?[chestX+72*l,young?19:3,0]:[chestX+97*l,(wool?91:118)*l,0]
-  const skullTilt=equine?(t==='donkey'?-.851:-.976):ox?(young?-.693:-.844):suid?(young?-.338:-.481):camel?-.244:wool?-.679:-.574
-  const muzzle=equine?young?98:107:ox?young?88:98:camel?71:goat?young?67:wool?78:84:young?78:90
+  const longEar=['donkey','mule','donkey-foal'].includes(t)
+  const skullTilt=equine?(longEar?-.851:-.976):ox?(young?-.693:-.844):suid?(t==='vietnamese'?-.25:young?-.338:-.481):camel?-.244:wool?-.679:-.574
+  const muzzle=equine?young?98:107:ox?young?88:98:camel?t==='llama-cria'?74:young?62:71:goat?young?67:wool?78:84:t==='vietnamese'?67:t==='miniature-pig'?74:young?78:90
   const throat=[chestX-(equine?24:12),equine?33:ox?17:suid?6:23,0]
   const nape=[mix(throat[0],poll[0],.477)-(equine||camel?11:6),mix(throat[1],poll[1],.492)+(equine?12:9),0]
   const tail=[-b*(equine?167:ox?161:suid?156:147),d*(equine?52:ox?49:41),0]
   return {...s,domestic:true,equine,ox,camel,goat,wool,young,suid,unit,hips,chest,poll,throat,nape,tail,skullTilt,muzzle,
-    pink:['holstein','fleck','dairy-calf','lamb','sheep','sow','piglet'].includes(t),
-    whiteFace:t==='fleck'||t==='dairy-calf',faceWidth:t==='draft'?1.09:t==='foal'?1.019:t==='llama'?1.05:camel?1.091:wool?1.136:ox?1.127:suid?1.131:1,
-    shaggy:wool||camel||t==='billy'||t==='highland',
+    portraitType:t==='friesian'?'friesian':breed.portrait,family:breed.family,longEar,
+    fleeceStyle:t==='shorn'?'shorn':t==='heath'?'locks':t==='merino'?'fine':t==='mangalica'?'curls':null,
+    pink:['holstein','fleck','dairy-calf','fleck-calf','lamb','sheep','sow','piglet','miniature-pig'].includes(t),
+    whiteFace:t==='fleck'||t==='dairy-calf'||t==='fleck-calf',faceWidth:t==='draft'||t==='haflinger'?1.09:t==='foal'?1.019:t==='vietnamese'?1.26:t==='jersey'?1.045:t==='llama-cria'?1.015:t==='alpaca-cria'?1.16:t==='llama'?1.05:camel?1.091:wool?1.136:ox?1.127:suid?1.131:1,
+    shaggy:wool&&t!=='shorn'||camel||t==='billy'||t==='highland'||t==='highland-calf'||t==='galloway'||t==='mangalica',
     face(x,y,z=0){
       return [poll[0]+skull*(x*cos(skullTilt)-y*sin(skullTilt)),poll[1]+skull*(y*cos(skullTilt)+x*sin(skullTilt)),z*skull]
     }}
@@ -129,6 +155,9 @@ function barrel(f,s) {
   }
 }
 
+const glandSize={holstein:1,fleck:1,highland:.861,swiss:1,jersey:.91,
+  angus:.57,galloway:.57,limousin:.57,buffalo:.57}
+
 export function stockTrunk(f,s) {
   const {body:b,width:w,depth:d,equine,ox,camel,young,wool,goat,type:t,neck:r,throat,nape,poll}=s
   if(s.suid){
@@ -143,6 +172,11 @@ export function stockTrunk(f,s) {
     f.link(3,[95*b,32*d,0],[poll[0]-11,poll[1]+13,0],28*r,17*r,15)
     f.ball(3,[s.chest[0]+21,-14*d,0],[49*b,41*d,41*w],13,-.032)
     f.link(11,[s.chest[0]+25,-28*d,0],s.face(13,-24),24*r,20*r,14)
+    if(t==='vietnamese'){
+      // Low pendulous abdomen and full jowls, rather than a scaled sow.
+      f.ball(1,[-9*b,-27*d,0],[103*b,60*d,49*w],13)
+      f.ball(3,[s.chest[0]+33,-17*d,0],[45*b,38*d,45*w],13,-.11)
+    }
     return
   }
   const heavy=t==='bull'||t==='buffalo'||t==='draft'
@@ -158,11 +192,15 @@ export function stockTrunk(f,s) {
     f.link(1,[-101*b,53*d,0],[43*b,50*d,0],(wool?20:15)*d,(wool?24:16)*d,13)
     f.ball(2,[73*b,46*d,0],[51*b,37*d,29*w],14,.171)
   }
-  // Under the throat, the jugular groove narrows towards the head.
-  if(s.ox&&['holstein','fleck','highland'].includes(t)){
+  // A mare has a low, shallow attachment between the thighs. Keep it
+  // continuous with the ventral line, including on an inverted roll.
+  if(equine&&!young&&t!=='mule'){
+    f.ball(0,[s.hips[0]+41,-29.1*d,0],[27*b,16.3*d,16.35*w],12.57,-.112)
+  }
+  if(s.ox&&glandSize[t]){
     // Define the gland within the same skin field as the abdomen.
     // The higher rear attachment runs up between the thighs.
-    const milk=t==='highland'?.861:1
+    const milk=glandSize[t]
     for(const sign of [-1,1]){
       f.ball(0,[-96*b,-55*d,sign*10*w],[36*b,40*d*milk,17*w],10,.137)
       f.link(0,[-119*b,-28*d,sign*10*w],[-108*b,-70*d,sign*11*w],13*w,21*w*milk,11)
@@ -199,6 +237,11 @@ export function stockTrunk(f,s) {
       f.ball(0,[-104*b,5*d,0],[61*b,69*d,55*w],17)
       f.ball(2,[77*b,2*d,0],[72*b,76*d,53*w],19)
       f.link(3,[span,-21,0],nape,41*r,39*r,13)
+    }
+    if(t==='merino'){
+      // The dense fleece fills the brisket and its characteristic neck folds.
+      f.ball(3,[span+18,44*s.length,0],[38*r,58*r,37*r],10,-.31)
+      for(let j=0;j<3;j++)f.ball(3,[span+19+11*j,19+21*j,0],[21*r,13*r,32*r],7,-.31)
     }
   }
 }
@@ -242,6 +285,19 @@ export function stockColor(s,col,x,y,z,ny,trunk=false) {
       col.lerp(deep,.611*max(ease(9,1,abs(x-85))*ease(12,61,y),ease(10,3,v)*ease(17,70,y)))
       col.lerp(buff,.543*belly)
     }
+    if(t==='haflinger'){
+      col.lerp(buff,.085*belly+.16*ease(37,76,y))
+      col.lerp(deep,.23*lower)
+    }
+    if(t==='friesian')col.copy(side).lerp(back,.38+.44*backMix).multiplyScalar(.91+.086*noise+.047*rump)
+    if(t==='mule'||t==='donkey-foal'){
+      const cross=max(ease(9,1,abs(x-85))*ease(12,61,y),ease(10,3,v)*ease(17,70,y))
+      col.lerp(deep,.64*cross+.42*lower).lerp(buff,.65*belly)
+    }
+    if(t==='pony-foal'){
+      col.lerp(pearl,.89*ease(.08,-.32,pattern(x,y,z)+.67*sin(.034*x)))
+      col.lerp(buff,.71*ease(-105,-201,y*s.depth+noise*5))
+    }
     const blackLegs=t==='bay'||t==='foal'||t==='grey'
     col.lerp(deep,lower*(t==='foal'?.471:blackLegs?.972:.38))
     if(t==='foal')col.lerp(buff,.789*ease(-112,-201,y*s.depth+noise*5))
@@ -261,6 +317,18 @@ export function stockColor(s,col,x,y,z,ny,trunk=false) {
       if(s.whiteFace)col.lerp(white,ease(142,207,x))
     }else if(t==='highland')col.lerp(buff,ease(-21,62,y)*(.411+.114*noise))
     else col.lerp(deep,.36*ease(3,114,x))
+    if(t==='fleck-calf'){
+      const mark=max(ease(.207,.058,pattern(x,y,z)-.372*belly),lower*.98)
+      col.lerp(white,mark*.974)
+    }
+    if(t==='galloway'){
+      const centre=-17+.16*y+4*sin(.077*y+.041*z)
+      col.lerp(white,ease(60,47,abs(x-centre))*.965)
+    }
+    if(t==='swiss')col.lerp(buff,.18*belly+.22*ease(13,2,v)*ease(20,65,y)).lerp(deep,.26*lower)
+    if(t==='jersey')col.lerp(buff,.39*belly).lerp(deep,.49*ease(31,71,y)*ease(91,42,v)+.66*lower)
+    if(t==='limousin')col.lerp(buff,.37*belly+.23*ease(-47,-130,y))
+    if(t==='highland-calf')col.lerp(buff,.31*ease(-21,62,y)).multiplyScalar(1+.037*noise)
     if(trunk&&(t==='holstein'||t==='fleck'||t==='highland')){
       const front=ease(-47,-69,x),rear=ease(-148,-121,x),fold=ease(39,26,v/s.width)
       const skin=front*rear*fold*ease(-39,-65,y-.313*(x+97))
@@ -272,12 +340,21 @@ export function stockColor(s,col,x,y,z,ny,trunk=false) {
       col.lerp(buff,ease(68,59,abs(x-centre)))
     }else col.lerp(buff,ease(22,-72,y)*.596)
     col.lerp(deep,ease(157,239,x)*.401)
+    if(t==='mangalica')col.lerp(buff,.23*belly+.14*ease(34,66,y)).lerp(deep,.35*lower)
+    if(t==='miniature-pig')col.lerp(deep,.93*ease(.36,.79,pattern(x,y,z)+.29*sin(.032*x+.06*z)))
   }else if(wool||camel) {
     const wave=sin(1.421*x+.437*z+.887*y)*cos(.434*x+1.073*y)
     col.lerp(buff,.216+.187*wave)
     if(t==='llama')col.lerp(white,ease(.28,-.18,pattern(.81*x,y,z)))
+    if(t==='llama-cria'){
+      col.lerp(white,.87*ease(.08,-.28,pattern(.66*x,.76*y,z)+.23))
+      col.lerp(back,.48*ease(20,54,y)*ease(47,93,x))
+    }
     if(t==='wool-ram')col.lerp(deep,ease(62,107,x)*.366)
     col.lerp(deep,.532*lower)
+    if(t==='heath')col.lerp(deep,.79*lower+.49*ease(63,112,x)).lerp(buff,.17*ease(12,-54,y))
+    if(t==='blackhead')col.lerp(deep,.98*lower)
+    if(t==='shorn')col.lerp(buff,.2*belly).multiplyScalar(1+.024*sin(.139*x+.126*y))
   }else{
     if(t==='billy'||t==='kid'){
       col.lerp(jet,.816*ease(19,2,v)*ease(29,66,y))
@@ -285,8 +362,71 @@ export function stockColor(s,col,x,y,z,ny,trunk=false) {
       col.lerp(deep,.833*lower)
       if(t==='kid')col.lerp(white,.814*ease(.12,-.141,pattern(x,y,z)))
     }
+    if(t==='pygmy')col.lerp(deep,.84*lower+.77*ease(16,3,v)*ease(20,66,y)).lerp(buff,.3*belly)
+    if(t==='boer-goat')col.lerp(white,.51).lerp(deep,.89*ease(101,157,x))
+    if(t==='alpine-goat')col.lerp(deep,.94*lower+.84*ease(13,3,v)*ease(7,62,y)).lerp(buff,.29*belly)
   }
   return col.multiplyScalar((1+.058*noise)*(1-.166*ease(-.11,-.917,ny)))
+}
+
+// Reuse the common dental/eye anatomy, then author the breed's facial coat.
+// Both the implicit head surface and the small lids/nostrils use this shade.
+export function stockPortrait(head,s){
+  if(s.type===s.portraitType)return
+  const hs=head.s,base=hs.shade,fieldTone=head.tone
+  const [back,side,buff,deep]=s.palette,t=s.type
+  const region=(x,y,u,v,a,b)=>exp(-(((x-u)/a)**2+((y-v)/b)**2))
+  function shade(x,y,z){
+    const c=base(x,y,z),edge=abs(z),pad=ease(75,91,x)*ease(-17,-5,y)
+    const grain=1+.031*sin(x*2.9+z*1.7+y*3.1)
+    if(['heath','blackhead','galloway','angus'].includes(t)){
+      c.copy(side).lerp(deep,.38+.39*ease(58,91,x)).multiplyScalar(grain)
+      if(t==='heath'||t==='blackhead')c.lerp(jet,.55)
+      c.lerp(jet,.59*pad)
+    }
+    if(t==='swiss'||t==='jersey'||t==='limousin'){
+      const muzzle=ease(58,83,x)*ease(-23,4,y)
+      c.copy(side).lerp(back,.38+.28*ease(-5,18,y)).lerp(buff,.6*muzzle)
+      c.lerp(deep,.65*region(x,y,hs.eyeX,hs.eyeY,hs.eyeSize*1.4,hs.eyeSize))
+      if(t==='jersey')c.lerp(deep,.49*ease(15,4,edge)*ease(-3,19,y))
+      c.lerp(t==='limousin'?rgb(0x9b6b50):jet,.96*pad)
+      c.lerp(buff,.36*region(x,y,hs.eyeX,hs.eyeY,hs.eyeSize*2.6,hs.eyeSize*2)*(1-region(x,y,hs.eyeX,hs.eyeY,hs.eyeSize*1.45,hs.eyeSize)))
+      c.multiplyScalar(grain)
+    }
+    if(t==='boer-goat'){
+      const red=rgb(0x8e482c),dark=rgb(0x5d3225)
+      c.copy(red).lerp(dark,.45*ease(-6,19,y)+.39*pad)
+      const blaze=ease(6,1.8,edge+1.6*sin(.171*x))*ease(13,25,x)*ease(92,75,x)*ease(0,13,y)
+      c.lerp(white,.88*blaze).multiplyScalar(grain)
+    }
+    if(t==='alpine-goat'){
+      c.copy(side).lerp(deep,.77*ease(13,2.1,edge)*ease(0,17,y)+.67*pad)
+      const stripe=region(x,y,34,11-.065*x,33,4.7)*ease(9,17,edge)
+      c.lerp(buff,.75*stripe).multiplyScalar(grain)
+    }
+    if(t==='pygmy')c.lerp(deep,.53*ease(14,3,edge)*ease(0,18,y)).lerp(buff,.24*ease(-5,-28,y))
+    if(t==='highland-calf')c.lerp(buff,.21*ease(-8,23,y))
+    if(t==='pony-foal')c.lerp(buff,.27*ease(-3,-25,y))
+    if(t==='mangalica')c.lerp(buff,.24*ease(-3,-28,y)).lerp(deep,.33*pad)
+    if(t==='llama-cria'){
+      c.lerp(back,.68*ease(4,17,y)*ease(68,39,x)).lerp(white,.74*ease(-3,-22,y))
+      c.lerp(deep,.54*pad)
+    }
+    return c
+  }
+  hs.shade=shade
+  // Keep the donkey's ear construction. Other novel breeds need no
+  // legacy colour-specific appendage (for example the long billy beard).
+  if(!s.longEar)hs.type=s.type
+  head.tone=(c,X,Y,Z)=>{
+    fieldTone(c,X,Y,Z)
+    const dx=X-s.poll[0],dy=Y-s.poll[1],k=hs.k,ca=cos(s.skullTilt),sa=sin(s.skullTilt)
+    const x=(dx*ca+dy*sa)/k,y=(dy*ca-dx*sa)/k,z=Z/k
+    if(x< -22||x>103||y< -58||y>49)return c
+    const row=hs.shapeAt(x),width=hs.width(x,y,row)
+    const mask=ease(-20,17,x)*ease(row[1]-13,row[1]+3,y)*ease(row[2]+13,row[2]-3,y)*ease(width+11,width-1,abs(z))
+    return mask>0?c.lerp(shade(x,y,z),mask):c
+  }
 }
 
 // Uneven locks follow the body down to the edge of the blanket. Warp
@@ -294,8 +434,9 @@ export function stockColor(s,col,x,y,z,ny,trunk=false) {
 export function fleece(g,s) {
   const {position:p,normal:n,color:c}=g.attributes
   const hash=(i,j,k)=>((Math.imul(i,257887921)^Math.imul(j,112430801)^Math.imul(k,1846752577))>>>0)/4294967296
-  const wool=s.wool,area=wool?1:.778
-  const scale=s.far?1/34:1/(wool?16.1:18.9)
+  const wool=s.wool,style=s.fleeceStyle
+  const area=style==='shorn'?.055:style==='locks'?1.31:style==='fine'?.75:style==='curls'?.73:s.type==='llama-cria'?.43:s.type==='alpaca-cria'?.97:wool?1:.778
+  const scale=s.far?1/34:1/(style==='locks'?21.1:style==='fine'?11.7:style==='curls'?12.4:wool?16.1:18.9)
   const q=new T.Vector3(),v=q.clone()
   for(let i=0;i<p.count;i++) {
     q.fromBufferAttribute(p,i)
@@ -323,6 +464,96 @@ export function fleece(g,s) {
     c.setXYZ(i,c.getX(i)*gain,c.getY(i)*gain,c.getZ(i)*gain)
   }
   g.computeVertexNormals()
+}
+
+// Sparse, tapered locks carry the silhouette. They inherit the four
+// weights of the sampled coat vertex and remain part of the one draw.
+export function stockLocks(root,g,s){
+  if(s.far)return
+  const t=s.type,curly=t==='mangalica',long=t==='highland-calf'||t==='galloway'||t==='heath'
+  if(!curly&&!long)return
+  const {position:p,normal:n,color:c,_bones:ids,_blend:mass}=g.attributes
+  const vertices=[],colors=[],normals=[],bones=[],weights=[],indices=[]
+  let seed=21733
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const q=new T.Vector3(),normal=q.clone(),flow=q.clone(),across=q.clone(),at=q.clone()
+  const stride=curly?max(1,Math.floor(p.count/1350)):max(1,Math.floor(p.count/1140))
+  for(let i=0;i<p.count;i+=stride){
+    q.fromBufferAttribute(p,i);normal.fromBufferAttribute(n,i)
+    if(q.y<-.31*s.leg||q.x>s.poll[0]+5||abs(q.z)<5&&normal.y<-.3)continue
+    const forehead=q.x>s.nape[0]
+    if(forehead&&t!=='highland-calf'&&t!=='galloway')continue
+    const length=(curly?8.7:t==='heath'?18.3:t==='galloway'?12.4:20.1)*(.51+.76*random())
+    const width=(curly?1.31:1.04)*(.46+random()),start=vertices.length/3,rows=curly?5:3
+    flow.set(-.19,-1,.12*(random()-.5)).addScaledVector(normal,.17).normalize()
+    across.crossVectors(flow,normal).normalize()
+    if(across.lengthSq()<.1)across.set(0,0,1)
+    const phase=random()*tau,gain=.74+.49*random()
+    for(let j=0;j<=rows;j++){
+      const u=j/rows,w=width*(1-u)**.68+.021
+      at.copy(q).addScaledVector(flow,length*u).addScaledVector(normal,curly?2.16*sin(u*tau+phase)-2.16*sin(phase):length*.123*sin(pi*u))
+      if(curly)at.addScaledVector(across,1.91*(cos(u*tau+phase)-cos(phase)))
+      for(const sign of [-1,1]){
+        vertices.push(at.x+across.x*w*sign,at.y+across.y*w*sign,at.z+across.z*w*sign)
+        normals.push(normal.x,normal.y,normal.z)
+        const tint=gain*(.77+.23*u)
+        colors.push(c.getX(i)*tint,c.getY(i)*tint,c.getZ(i)*tint)
+        for(let k=0;k<4;k++){bones.push(ids.array[4*i+k]);weights.push(mass.array[4*i+k])}
+      }
+      if(j<rows){const a=start+2*j;indices.push(a,a+1,a+2,a+2,a+1,a+3)}
+    }
+  }
+  const out=new T.BufferGeometry()
+  out.setIndex(indices)
+  for(const [name,data] of [['position',vertices],['normal',normals],['color',colors]])out.setAttribute(name,new T.Float32BufferAttribute(data,3))
+  out.setAttribute('_bones',new T.Uint8BufferAttribute(bones,4))
+  out.setAttribute('_blend',new T.Uint8BufferAttribute(weights,4,true))
+  root.add(new T.Mesh(out,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})))
+}
+
+export function stockAppendages(root,s,head,ears){
+  if(s.type===s.portraitType)return
+  const t=s.type,ink=['heath','blackhead','galloway','angus'].includes(t)
+  const red=t==='boer-goat'
+  for(const mesh of root.children){
+    const id=mesh.userData.bone
+    if(id!==5&&id!==6)continue
+    const {position:p,color:c}=mesh.geometry.attributes
+    if(c&&(ink||red))for(let i=0;i<c.count;i++){
+      const tone=ink?s.palette[3]:rgb(0x85472e),amount=ink?.84:.77
+      c.setXYZ(i,mix(c.getX(i),tone.r,amount),mix(c.getY(i),tone.g,amount),mix(c.getZ(i),tone.b,amount))
+    }
+    if(s.wool){
+      const sign=id===5?-1:1,base=ears[id-5]
+      const height=59*s.ear*head.k
+      for(let i=0;i<p.count;i++){
+        const u=sat(abs(p.getZ(i)-base[2])/(height*1.092))
+        p.setXYZ(i,base[0]+(p.getX(i)-base[0])*1.13,
+          base[1]+(p.getY(i)-base[1])*1.19+u*5,
+          base[2]+(p.getZ(i)-base[2])*1.43+sign*7*u)
+      }
+      mesh.geometry.computeVertexNormals()
+    }
+    if(t==='llama-cria'){
+      const sign=id===5?-1:1,base=ears[id-5]
+      const height=49*s.ear*head.k
+      for(let i=0;i<p.count;i++){
+        const u=sat((p.getY(i)-base[1])/height)
+        p.setXYZ(i,p.getX(i)-13*u*u,p.getY(i),p.getZ(i)+sign*(11*sin(pi*u)-10*u*u))
+      }
+      mesh.geometry.computeVertexNormals()
+    }
+  }
+  if(t==='highland-calf'){
+    // The soft fringe partly veils the eye sockets without hiding the muzzle.
+    const n=s.far?9:61
+    for(let i=0;i<n;i++){
+      const a=i/(n-1),z=(a-.5)*47,l=24+14*sin(i*7.31)**2
+      const path=[[-7,19,z,1.6],[5,26,z*1.1,2.1],[19,19,z*1.19,1.8],
+        [24,5-l*.29,z*1.12,1.4],[31,-l*.63,z*.96,.029]].map(([x,y,z,r])=>[...s.face(x,y,z),r])
+      strand(root,path,s.palette[1].clone().lerp(s.palette[2],.37+.24*sin(i*3.1)),s.far?3:7,i%2,4)
+    }
+  }
 }
 
 function strand(root,path,hue,n,side,bone,bend=.32) {
@@ -357,37 +588,73 @@ function strand(root,path,hue,n,side,bone,bend=.32) {
 
 // Independently pigmented guide locks overlap the solid crest. They are
 // geometry at authoring time only, bound to the same cervical chain.
-function mane(root,s,random,color,crest) {
+function mane(root,s,random,color,crest,skin) {
   const {far,poll,nape,throat,neck:r,type,young}=s
-  const draped=type==='draft'||type==='pony'
-  const donkey=type==='donkey'
+  const draped=['draft','pony','haflinger','friesian'].includes(type)
+  const donkey=s.longEar
   const corner=throat[0]-(draped?56:33)
   const length=poll[0]-corner
+  const fitted=['haflinger','friesian','mule','donkey-foal','pony-foal'].includes(type)
+  const neckTop=[[corner,69*s.depth],[s.chest[0]-18,84*s.depth],
+    [nape[0],nape[1]+27*r],[poll[0],poll[1]+15*r]]
   const topAt=x=>{
     let top=-Infinity
-    for(let i=-5;i<=5;i++)top=max(top,crest.get(Math.round(x)+i)??-Infinity)
+    for(let i=-5;i<=5;i++)top=max(top,crest.get(Math.round(x)+i)?.height??-Infinity)
+    if(fitted){
+      let j=0
+      while(j<neckTop.length-2&&x>neckTop[j+1][0])j++
+      const a=neckTop[j],b=neckTop[j+1]
+      const expected=mix(a[1],b[1],sat((x-a[0])/(b[0]-a[0])))
+      return Number.isFinite(top)?min(top,expected+9*r):expected
+    }
     return Number.isFinite(top)?top:poll[1]
   }
-  const b=type==='draft'?11:young?4:6.7
+  const b=type==='draft'||type==='friesian'?11:young?4:6.7
   const guide=Array.from({length:10},(_,i)=>{
     const u=i/9,x=corner+length*u,h=topAt(x)
-    return [x,h+b*.04,0,b*(.32+.872*sin(pi*u)**.65)]
+    return [x,h-b*.251,0,b*(.19+.57*sin(pi*u)**.65)]
   })
-  const bind=(m,x)=>{
-    const w=Math.round(255*ease(nape[0]-23,nape[0]+22,x))
-    m.userData.bind=(p,i,bones,mass)=>{bones.push(3,11,0,0);mass.push(255-w,w,0,0)}
+  // Bind a whole lock at the root. Sample the neighbouring skin weights
+  // on the ridge, where the chest, withers and cervical joints meet.
+  // Cache by authoring unit so the tassels share their root blend.
+  const bindings=new Map()
+  function bind(x,bones,mass){
+    const u=Math.round(x)
+    let pair=bindings.get(u)
+    if(!pair){
+      const weights=new Map(),radius=far?17:8
+      for(let j=-radius;j<=radius;j++){
+        const match=crest.get(u+j)
+        if(!match)continue
+        const gain=(1-Math.abs(j)/(radius+1))**2
+        for(let l=0;l<4;l++){
+          const idx=4*match.vertex+l,bone=skin._bones.array[idx],w=skin._blend.array[idx]
+          if(w)weights.set(bone,(weights.get(bone)??0)+w*gain)
+        }
+      }
+      if(!weights.size)weights.set(x<throat[0]?2:x<nape[0]?3:11,1)
+      const ranked=[...weights].sort((a,b)=>b[1]-a[1]).slice(0,4)
+      const total=ranked.reduce((sum,row)=>sum+row[1],0)
+      const ids=[0,0,0,0],bytes=[0,0,0,0]
+      for(let j=0;j<ranked.length;j++){
+        ids[j]=ranked[j][0]
+        bytes[j]=Math.round(255*ranked[j][1]/total)
+      }
+      bytes[0]+=255-bytes.reduce((a,b)=>a+b)
+      pair={ids,bytes}
+      bindings.set(u,pair)
+    }
+    bones.push(...pair.ids)
+    mass.push(...pair.bytes)
   }
-  const spine=sweep(root,guide,far?9:22,far?4:8,color).mesh
-  spine.userData.bind=(p,i,bones,mass)=>{
-    const w=Math.round(255*ease(nape[0]-23,nape[0]+22,p.x))
-    bones.push(3,11,0,0);mass.push(255-w,w,0,0)
-  }
+  const spine=sweep(root,guide,far?9:26,far?4:8,color).mesh
+  spine.userData.bind=(p,i,bones,mass)=>bind(p.x,bones,mass)
   if(far)return
   const total=draped?259:236
   for(let i=0;i<total;i++){
     const u=(i+random())/total,x=corner+length*u,y=topAt(x)
     const sign=random()>.167?1:-1
-    const l=(young?12:donkey?15:draped?74:49)*(.42+.33*cos(u*18)+random()*.722)
+    const l=(young?12:donkey?15:type==='friesian'?98:draped?74:49)*(.42+.33*cos(u*18)+random()*.722)
     const h=(.318+.871*random())*b
     const w=.173+random()**2.13*1.953
     const z=sign*(3+3*random()),drop=r*(1.074-.456*u)
@@ -398,7 +665,7 @@ function mane(root,s,random,color,crest) {
        [x-11+fan,y-8*drop,sign*26*drop,w*.871],[x-l*.314+fan,y-l*.714,sign*35.9*drop,w*.543],
        [x-l*.528+fan,y-l,sign*(36+random()*7)*drop,.019]]
     const m=strand(root,p,tone,donkey?4:9,true,3,.29)
-    bind(m,x)
+    m.userData.bind=(p,i,bones,mass)=>bind(x,bones,mass)
   }
   const L=s.muzzle
   for(let i=0;i<52;i++){
@@ -415,7 +682,7 @@ function horseFeet(root,s,legs) {
   const {calibre:c,leg,type,far}=s
   for(let i=0;i<4;i++){
     const [x,y,z]=legs[i][3],id=21+4*i
-    const stone=rgb(type==='draft'||type==='foal'||type==='bay'&&i>1?0x9b7758:0x403936)
+    const stone=rgb(type==='draft'||type==='foal'||type==='haflinger'||type==='pony-foal'||type==='bay'&&i>1?0x9b7758:0x403936)
     const shoe=grid(root,far?3:9,far?7:15,(u,v,put)=>{
       const a=v*tau
       const [h,r,offset]=profile([[14.7,.1,.79],[13.74,.61,2.12],[11.3,.77,3.74],
@@ -428,6 +695,17 @@ function horseFeet(root,s,legs) {
     shoe.userData.bone=id
     if(!far)oval(root,[x+1.57*c,y-4.566*c,z],[7.12*c,5.45*c,7.413*c],
       i>1&&type==='bay'||type==='draft'?pearl:s.palette[3],11,[0,0,-.213]).userData.bone=id-1
+    if(type==='friesian'){
+      // Feathering has a tapered overhanging edge, not a second hoof.
+      const locks=far?7:24
+      for(let j=0;j<locks;j++){
+        const a=tau*j/locks,drop=7+4*sin(j*2.319)**2
+        const points=[[x-1.6*c,-leg+33*c,z,2.4*c],
+          [x+(7*cos(a)-1)*c,-leg+22*c,z+8*sin(a)*c,3.2*c],
+          [x+(10.3*cos(a)-2)*c,-leg+drop*c,z+11.7*sin(a)*c,.051]]
+        strand(root,points,s.palette[3],far?2:4,j%2,id-1)
+      }
+    }
   }
 }
 
@@ -435,11 +713,11 @@ function horseFeet(root,s,legs) {
 // and flick across the haunches without swinging like a rigid plank.
 function horseTail(root,s,random,color){
   const [x,y]=s.tail,{far,type,young}=s
-  const size=type==='donkey'?.67:young?.478:type==='pony'?.893:.879
+  const size=s.longEar?.67:young?.478:type==='pony'?.893:type==='friesian'?.94:.879
   const len=(s.leg+y)*size
   const guides=[[x+19,y+6,0,7],[x-3,y,0,10],[x-17,y-.103*len,0,11],
     [x-22,y-.334*len,0,12.71],[x-21,y-.713*len,0,10.8],[x-24,y-.934*len,0,7.98],[x-27,y-len,0,.24]]
-  if(type==='donkey')for(let i=1;i<4;i++)guides[i][3]*=.32
+  if(s.longEar)for(let i=1;i<4;i++)guides[i][3]*=.32
   const controls=[0,.25,.5,.75,1].map(u=>[x-24*ease(0,.27,u),y-u*len,0])
   function bind(mesh){
     mesh.userData.bind=(p,i,b,m)=>{
@@ -463,31 +741,36 @@ function horseTail(root,s,random,color){
 
 function horns(root,s) {
   const {type:t,ox,camel,wool,goat,far,face,poll}=s
-  if(camel||t==='lamb'||t==='sheep'||t==='kid'||t==='dairy-calf'||t==='holstein')return
+  if(camel||['lamb','sheep','kid','dairy-calf','holstein','angus','galloway','limousin','fleck-calf','merino','blackhead','shorn'].includes(t))return
   const r=t==='bull'?11:t==='highland'?10:ox?9:7
   for(const sign of [-1,1]){
     const [x,y,z]=face(6,ox?12:16,sign*(ox?17:11))
-    const path=t==='wool-ram'?Array.from({length:17},(_,j)=>{
+    const spiral=t==='wool-ram'||t==='heath'
+    const path=spiral?Array.from({length:17},(_,j)=>{
       const u=j/16,a=1.073+5.539*u,h=53-18*u
       return [-21+h*cos(a),-34+h*sin(a),54*u,16.6*(1-u)**.56+.214]
     }):t==='highland'?[[0,-6,0,10],[-4,9,16,10],[-6,18,59,7.3],[1,23,84,5.1],[14,42,99,2.77],[16,57,105,.24]]:
       t==='buffalo'?[[0,-6,0,r],[-21,3,22,12],[-59,7,43,9.3],[-104,16,62,7.9],[-118,41,57,4.23],[-114,58,48,.23]]:
       ox?[[0,-7,-3,r],[1,4,13,r],[-1,18,32,r*.624],[11,28,37,r*.413],[24,39,34,.146]]:
       [[0,-6,0,r],[0,11,4,r],[-9,31,9,r*.859],[-29,50,16,r*.693],[-57,63,22,r*.437],[-76,67,24,.216]]
-    const scale=t==='dairy'?.612:1
+    const scale=t==='dairy'?.612:t==='heath'?.52:t==='pygmy'?.49:t==='boer-goat'?.69:t==='alpine-goat'?.65:
+      t==='highland-calf'?.115:t==='buffalo-calf'?.16:t==='jersey'?.49:t==='swiss'?.76:1
     const color=t==='buffalo'||t==='billy'?rgb(0x5d4938):rgb(0xe1c79b)
-    const shape=path.map(([dx,dy,dz,r])=>[x+dx*scale,y+dy*scale,z+sign*dz*scale,r])
-    sweep(root,shape,far?7:t==='wool-ram'?35:17,far?5:10,(u,v)=>color.clone().lerp(jet,ease(.748,1,u)*.843)
+    const radiusScale=s.type===s.portraitType?1:max(.22,scale)
+    const shape=path.map(([dx,dy,dz,r])=>[x+dx*scale,y+dy*scale,z+sign*dz*scale,r*radiusScale])
+    sweep(root,shape,far?7:spiral?35:17,far?5:10,(u,v)=>color.clone().lerp(jet,ease(.748,1,u)*.843)
       .multiplyScalar(.961+.147*sin(tau*v*4+.397)+.116*cos(u*71))).mesh.userData.bone=12
-    if(!far)oval(root,[x,y,z],[r*1.17,r*1.581,r*1.33],s.palette[0],9).userData.bone=4
+    if(!far)oval(root,[x,y,z],[r*1.17*radiusScale,r*1.581*radiusScale,r*1.33*radiusScale],s.palette[0],9).userData.bone=4
   }
 }
 
 function udder(root,s){
-  if(!['holstein','fleck','highland','dairy'].includes(s.type))return
+  const mare=s.equine&&!s.young&&s.type!=='mule'
+  if(!mare&&!glandSize[s.type]&&!['dairy','boer-goat','alpine-goat','pygmy','alpaca','llama',
+    'sheep','heath','merino','blackhead','shorn'].includes(s.type))return
   if(s.ox) {
     if(s.far)return
-    const milk=s.type==='highland'?.861:1
+    const milk=glandSize[s.type]
     for(const sign of [-1,1]) for(const dir of [-1,1]){
       const x=-96+dir*13.4,y=-58-(dir<0?35:32)*milk,z=sign*(dir<0?10:13)
       const teat=grid(root,7,9,(u,v,put)=>{
@@ -499,8 +782,19 @@ function udder(root,s){
     }
     return
   }
+  if(mare){
+    if(!s.far)for(const sign of [-1,1]){
+      const x=s.hips[0]+41,tone=s.palette[3].clone().lerp(rgb(0x98675d),.423)
+      grid(root,6,9,(u,v,put)=>{
+        const r=(3.52-1.11*u)*ease(1,.714,u)
+        put(x+r*cos(tau*v),-(38.4+14.25*u)*s.depth,sign*(6.3+1.17*u)+r*sin(tau*v),tone,.84+.139*sin(pi*u))
+      }).mesh.userData.bone=0
+    }
+    return
+  }
   for(const sign of [-1,1]){
-    const x=s.hips[0]+36,y=-49*s.depth,w=11.2
+    const x=s.hips[0]+(s.wool?49:44),y=-(s.wool?60:s.camel?61:54)*s.depth
+    const w=s.wool?13.4:s.camel?9.8:11.2
     oval(root,[x,y,sign*w*.554],[w*1.744,w*1.479,w],0xbc8569,s.far?5:14,[0,0,.24]).userData.bone=0
     if(!s.far)oval(root,[x,y-w*1.278,sign*w*.769],[2.76,7.57,2.73],0xb5796c,8,[sign*-.09,0,0]).userData.bone=0
   }
@@ -560,14 +854,16 @@ export function farmExtras(root,s,legs,g){
   let seed=38117
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   if(s.equine){
-    const color=s.type==='draft'?rgb(0xe4c893):s.type==='grey'?rgb(0x837f77):rgb(0x241e1c)
+    const color=s.type==='draft'?rgb(0xe4c893):s.type==='haflinger'?rgb(0xe9d2a2):s.type==='grey'?rgb(0x837f77):rgb(0x241e1c)
     const crest=new Map(),p=g.attributes.position
     for(let i=0;i<p.count;i++){
       const x=Math.round(p.getX(i))
-      if(abs(p.getZ(i))<14)crest.set(x,max(crest.get(x)??-Infinity,p.getY(i)))
+      if(abs(p.getZ(i))<14&&p.getY(i)>(crest.get(x)?.height??-Infinity))
+        crest.set(x,{height:p.getY(i),vertex:i})
     }
     horseFeet(root,s,legs)
-    mane(root,s,random,color,crest)
+    udder(root,s)
+    mane(root,s,random,color,crest,g.attributes)
     return horseTail(root,s,random,color)
   }
   if(s.ox||s.goat)horns(root,s)

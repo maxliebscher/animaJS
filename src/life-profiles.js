@@ -10,7 +10,7 @@ const flies='house-fly common-midge common-mosquito'
 const small=flies+' garden-ant common-earwig earwig'
 const insects=small+' ladybird firebug great-green rose-chafer'
 const wings=flies+' hoverfly small-white meadow-brown common-blue'
-const burrowers='common-vole wood-mouse common-shrew'
+const burrowers='common-vole wood-mouse common-shrew house-mouse'
 const frogs='common-frog tree-frog marsh-frog'
 const lizards='sand-lizard wall-lizard'
 const snails='roman-snail red-slug'
@@ -188,7 +188,7 @@ assign('kestrel buzzard red-kite',raptor,{aloft:true,prey:burrowers+' '+lizards+
 assign('tawny-owl barn-owl eagle-owl',raptor,{prey:burrowers+' '+frogs+' '+songbirds,
   nursery:'cavity nest roof',stealth:0.218})
 assign('peregrine sparrowhawk',raptor,{prey:songbirds+' feral-pigeon wood-pigeon collared-dove',attack:'snatch',dash:5.15,aloft:true})
-assign('grey-heron great-egret white-stork crane',bird,{prey:fish+' '+frogs+' '+burrowers+' earthworm grass-snake',
+assign('grey-heron great-egret white-stork crane',bird,{wades:true,prey:fish+' '+frogs+' '+burrowers+' earthworm grass-snake',
   vision:4.318,dash:2.742,reach:0.261,hit:0.104,food:'larvae',refuge:'reed water tree',nursery:'nest reed tree'})
 assign('kingfisher common-tern cormorant black-headed-gull',raptor,{prey:fish+' '+flies,food:'larvae',reach:0.062,
   aloft:true,refuge:'branch water stone',nursery:'nest burrow reed',vision:5.808,air:1.24})
@@ -201,25 +201,19 @@ assign('great-crested-grebe',duck,{prey:fish+' '+insects,food:'larvae',reach:0.1
 // The same movement and social rules work on a managed patch. Each
 // species keeps its own reach, body clearance and food preferences.
 const paddock={...browsers,alarm:1.59,refuge:'barn shade tree',nursery:'barn grass',food:'grass hay grain',social:4.29}
-assign('horse grey-horse draft-horse pony',paddock,{family:'horse',young:'foal',speed:1.37,dash:8.48,clearance:.734,reach:1.32})
+assign('horse grey-horse draft-horse',paddock,{family:'horse',young:'foal',speed:1.37,dash:8.48,clearance:.734,reach:1.32})
 assign('foal',paddock,{family:'horse',juvenile:true,mother:'horse',adultFemale:'horse',adultMale:'horse',reach:.68,clearance:.381})
-assign('donkey',paddock,{speed:1.025,dash:4.4,reach:.93,clearance:.61})
 family({...paddock,speed:.841,dash:4.13,reach:1.176,clearance:.818},'bull','cow','calf',
   {reach:.548,clearance:.369,speed:.698},[1,12])
-assign('highland-cow simmental-cow',paddock,{family:'bull',sex:'f',young:'calf',speed:.874,dash:4.21,reach:1.185,clearance:.787})
-assign('water-buffalo',paddock,{speed:.78,dash:4.52,reach:1.267,clearance:.871,food:'reed grass hay'})
 family({...paddock,alarm:2.08,speed:.663,dash:3.37,reach:.53,social:2.09,clearance:.39},'ram','sheep','lamb',
   {reach:.276,clearance:.217},[8,1])
 family({...paddock,speed:.735,dash:3.96,food:'leaf shoot grass hay',reach:.548,social:2.21,clearance:.336},
   'billy-goat','goat','goat-kid',{reach:.255,clearance:.18},[8,2])
-assign('alpaca llama',paddock,{speed:.893,dash:4.97,reach:.871,social:2.97,clearance:.479})
 assign('pig saddleback-pig',paddock,{family:'pig',young:'piglet',speed:.643,dash:3.15,reach:.82,clearance:.467,
   food:'root grain fruit soil acorn',prey:'earthworm'})
 assign('piglet',paddock,{family:'pig',juvenile:true,mother:'pig',adultMale:'pig',adultFemale:'pig',speed:.457,dash:2.318,
   reach:.27,social:1.2,clearance:.141,food:'grain root fruit'})
-assign('domestic-rabbit lop-rabbit',mouse,{speed:.326,dash:1.85,alarm:1.17,food:'grass hay leaf root',reach:.146,
-  social:.716,clearance:.142,refuge:'barn burrow grass',nursery:'barn burrow'})
-assign('border-collie shepherd-dog dachshund',mouse,{speed:.812,dash:4.416,vision:7.8,alarm:.442,food:'bowl',
+assign('border-collie shepherd-dog dachshund',mouse,{family:'farm-dog',young:'puppy',speed:.812,dash:4.416,vision:7.8,alarm:1.72,food:'bowl',
   refuge:'barn shade tree',nursery:'barn',reach:.36,clearance:.298})
 assign('kitten',mouse,{speed:.449,dash:1.609,food:'bowl',prey:flies,social:.685,juvenile:true,
   mother:'domestic-cat',family:'domestic-cat',adultMale:'domestic-cat',adultFemale:'domestic-cat',reach:.147,clearance:.1})
@@ -236,8 +230,74 @@ for(const [adult,baby,speed,dash,kidSpeed,kidDash,reach,room] of [
 }
 family({...galliform,food:'grain seed fruit',refuge:'barn hedge',nursery:'nest barn',alarm:1.39},
   'rooster','hen','chick',{speed:.27,dash:.773,air:0,escape:'hide',clearance:.063,reach:.064},[2,10])
-assign('turkey guinea-fowl',galliform,{speed:.397,alarm:1.48,food:'grain fruit seed',refuge:'barn hedge'})
-assign('domestic-duck domestic-goose',duck,{food:'grain grass algae',alarm:.95,social:1.69})
+
+// Domestic young use the corresponding rig at birth. A shared juvenile
+// (for example a lamb) remembers the breed of the parent it follows.
+assign('haflinger friesian',paddock,{family:'horse',young:'foal',speed:1.27,dash:8.1,clearance:.709,reach:1.28})
+assign('pony',paddock,{family:'pony',young:'pony-foal',speed:.874,dash:5.7,clearance:.52,reach:.85})
+assign('mule',paddock,{family:'mule',speed:1.14,dash:6.25,clearance:.67,reach:1.11})
+assign('donkey',paddock,{family:'donkey',young:'donkey-foal',speed:1.025,dash:4.4,reach:.93,clearance:.61})
+assign('water-buffalo',paddock,{family:'water-buffalo',young:'buffalo-calf',speed:.78,dash:4.52,reach:1.267,clearance:.871,food:'reed grass hay'})
+assign('highland-cow',paddock,{family:'bull',sex:'f',young:'highland-calf',speed:.827,dash:4.09,reach:1.087,clearance:.78})
+assign('simmental-cow',paddock,{family:'bull',sex:'f',young:'simmental-calf',speed:.874,dash:4.21,reach:1.185,clearance:.787})
+assign('brown-swiss angus galloway limousin jersey',paddock,
+  {family:'bull',sex:'f',young:'calf',speed:.853,dash:4.18,reach:1.12,clearance:.795,breedFrom:1,breedTo:12})
+assign('heath-sheep merino blackhead-sheep shorn-sheep',paddock,
+  {family:'ram',sex:'f',young:'lamb',alarm:2.08,speed:.676,dash:3.37,reach:.53,social:2.67,clearance:.384,breedFrom:8,breedTo:1})
+assign('pygmy-goat boer-goat alpine-goat',paddock,
+  {family:'billy-goat',sex:'f',young:'goat-kid',speed:.724,dash:3.57,food:'leaf shoot grass hay',reach:.491,social:2.16,clearance:.315,breedFrom:8,breedTo:2})
+assign('alpaca',paddock,{family:'alpaca',young:'alpaca-cria',speed:.822,dash:4.7,reach:.774,social:2.97,clearance:.451})
+assign('llama',paddock,{family:'llama',young:'llama-cria',speed:.893,dash:4.97,reach:.871,social:2.97,clearance:.479})
+for(const [young,adult,speed,dash,reach,clearance] of [
+  ['donkey-foal','donkey',.765,3.8,.51,.29],['pony-foal','pony',.745,3.6,.431,.237],
+  ['highland-calf','highland-cow',.681,3.38,.491,.338],['simmental-calf','simmental-cow',.719,3.84,.566,.383],
+  ['buffalo-calf','water-buffalo',.682,3.32,.568,.381],
+  ['alpaca-cria','alpaca',.561,3.41,.34,.199],['llama-cria','llama',.63,3.58,.42,.24]
+]){
+  const family=profiles[adult].family
+  assign(young,paddock,{family,speed,dash,reach,clearance,juvenile:true,mother:adult,
+    adultMale:family==='bull'?'bull':adult,adultFemale:adult})
+}
+assign('mangalica vietnamese-pig miniature-pig',paddock,{family:'pig',young:'piglet',speed:.523,dash:2.65,reach:.599,clearance:.357,
+  food:'root grain fruit soil acorn',prey:'earthworm'})
+assign('domestic-rabbit lop-rabbit german-giant dwarf-rabbit',mouse,{family:'domestic-rabbit',young:'domestic-rabbit-kit',
+  speed:.326,dash:1.85,alarm:1.17,food:'grass hay leaf root',reach:.146,social:.716,clearance:.142,refuge:'barn burrow grass',nursery:'barn burrow'})
+assign('domestic-rabbit-kit',mouse,{family:'domestic-rabbit',juvenile:true,mother:'domestic-rabbit',
+  adultFemale:'domestic-rabbit',adultMale:'domestic-rabbit',speed:.196,dash:.912,reach:.081,social:.69,
+  clearance:.063,food:'grass hay leaf',refuge:'barn burrow grass'})
+assign('guinea-pig',mouse,{speed:.219,dash:.727,vision:1.24,food:'grass hay leaf fruit',refuge:'barn grass shelter',
+  nursery:'barn shelter',reach:.083,clearance:.098,social:.71,escape:'freeze'})
+assign('house-mouse',mouse,{speed:.179,dash:.941,food:'grain seed fruit',refuge:'barn shelter hedge wood',nursery:'barn nest',reach:.038})
+assign('brown-rat',mouse,{speed:.294,dash:1.44,vision:1.96,food:'grain bowl fruit root',prey:'earthworm',refuge:'burrow barn wood reed',
+  reach:.093,alarm:1.12,social:.633,clearance:.113})
+assign('black-rat',mouse,{speed:.337,dash:1.56,vision:2.15,food:'grain fruit nut',refuge:'barn wood hedge',nursery:'barn cavity',reach:.08,
+  alarm:1.18,social:.541,clearance:.104})
+assign('farm-terrier',mouse,{family:'farm-dog',young:'puppy',speed:.657,dash:3.74,vision:5.48,alarm:1.87,
+  food:'bowl',refuge:'barn shade tree',nursery:'barn',reach:.251,clearance:.205,social:2.1,attack:'pounce',
+  prey:'brown-rat black-rat house-mouse common-vole',hit:.12,stealth:.51})
+assign('bernese-mountain-dog farm-dog labrador',mouse,{family:'farm-dog',young:'puppy',speed:.811,dash:4.3,vision:7.8,
+  alarm:2.43,food:'bowl',refuge:'barn shade tree',nursery:'barn',reach:.34,clearance:.311,social:2.4})
+assign('puppy',mouse,{family:'farm-dog',juvenile:true,mother:'farm-dog',adultFemale:'farm-dog',adultMale:'farm-dog',
+  speed:.471,dash:1.87,vision:3.6,alarm:.63,food:'bowl',refuge:'barn shade',reach:.147,clearance:.156,social:1.52})
+assign('black-cat white-cat calico-cat',mouse,{family:'domestic-cat',young:'kitten',speed:.504,dash:2.07,vision:5.47,alarm:.638,food:'bowl',
+  clearance:.218,prey:burrowers+' black-rat '+lizards+' '+songbirds,refuge:'barn porch hedge wood',nursery:'barn shelter',attack:'pounce',reach:.168,hit:.112,stealth:.33})
+const barnBird={...galliform,speed:.397,alarm:1.48,food:'grain fruit seed',refuge:'barn hedge',nursery:'nest barn'}
+family(barnBird,'turkey','turkey-hen','turkey-poult',{speed:.295,dash:.855,air:0,escape:'hide',clearance:.086,reach:.083},[3,8])
+assign('guinea-fowl',barnBird,{family:'guinea-fowl',young:'guinea-keet'})
+assign('guinea-keet',barnBird,{family:'guinea-fowl',juvenile:true,mother:'guinea-fowl',adultMale:'guinea-fowl',adultFemale:'guinea-fowl',
+  air:0,escape:'hide',speed:.254,dash:.71,clearance:.057,reach:.061})
+assign('domestic-pigeon',bird,{food:'grain seed fruit',prey:'',social:1.36,nursery:'nest roof barn',refuge:'roof barn tree'})
+assign('domestic-quail',barnBird,{speed:.275,dash:1.97,air:.54,reach:.079,clearance:.09})
+assign('indian-peacock',barnBird,{family:'indian-peacock',sex:'m',speed:.583,reach:.27,clearance:.442})
+assign('peahen',barnBird,{family:'indian-peacock',sex:'f',speed:.506,reach:.237,clearance:.294})
+const pondFowl={...duck,food:'grain grass algae',alarm:.95,social:1.69,clearance:.21}
+family(pondFowl,'domestic-drake','domestic-duck','duckling',
+  {speed:.37,dash:.861,air:0,escape:'hide',clearance:.071,reach:.057,social:1.32},[3,9])
+assign('runner-duck',pondFowl,{family:'domestic-drake',young:'duckling',speed:.556})
+assign('muscovy-duck',pondFowl,{family:'muscovy-duck',speed:.489,reach:.271,clearance:.284})
+assign('domestic-goose',pondFowl,{family:'domestic-goose',young:'gosling',reach:.301,clearance:.33})
+assign('gosling',pondFowl,{family:'domestic-goose',juvenile:true,mother:'domestic-goose',adultMale:'domestic-goose',adultFemale:'domestic-goose',
+  speed:.408,dash:1.08,air:0,escape:'hide',clearance:.09,reach:.072,social:1.71})
 
 for(const key of regionalAnimalKeys) {
   if(!profiles[key]) throw new RangeError('Missing regional behaviour '+key)

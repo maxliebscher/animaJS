@@ -39,8 +39,8 @@ test('an explicitly spawned juvenile starts young and only matures when due',()=
 })
 
 test('an unlinked young animal finds the right parent across farm breeds',()=>{
-  for(const [key,younger] of [['grey-horse','foal'],['draft-horse','foal'],['pony','foal'],
-    ['simmental-cow','calf'],['highland-cow','calf'],['saddleback-pig','piglet']]) {
+  for(const [key,younger] of [['grey-horse','foal'],['draft-horse','foal'],['pony','pony-foal'],['donkey','donkey-foal'],
+    ['simmental-cow','simmental-calf'],['highland-cow','highland-calf'],['water-buffalo','buffalo-calf'],['saddleback-pig','piglet']]) {
     const world=createWildlife({site:{biome:'farmland'},animals:[
       animal('goat',.35,0,{sex:'f'}),animal(key,1,0,{sex:'f'}),animal(younger,0,0,{age:.46})
     ]})

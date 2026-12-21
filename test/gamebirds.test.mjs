@@ -7,7 +7,7 @@ import { makeSurface } from '../src/frame.js'
 import { gamebirdKeys, gamebirdLaunchStroke, makeGamebirdFlightPath } from '../src/gamebirds.js'
 import { buildBird } from '../tools/birds.mjs'
 
-const keys=[...gamebirdKeys].filter(k=>animalSpecies[k].pack!=='poultry')
+const keys=[...gamebirdKeys].filter(k=>['gamebirds','farmland'].includes(animalSpecies[k].pack))
 const packKeys=['pheasant-hen','grey-partridge','common-quail','capercaillie',
   'black-grouse','hazel-grouse','rock-ptarmigan']
 const rigKeys=[...packKeys,'pheasant']
@@ -19,7 +19,7 @@ function specimen(key,far=false) {
     geo.setAttribute('position',new Float32BufferAttribute([
       -0.02,-0.11,-0.01, 0.015,-0.13,0, 0.04,-0.12,0.01,
     ],3))
-    return {part:joint.name,pivot:joint.position.clone(),geo}
+    return {part:joint.name,copies:joint.userData.copies??1,pivot:joint.position.clone(),geo}
   })
   return {key,span:built.span,foot:built.foot,anchors:built.anchors,parts,built}
 }
@@ -47,7 +47,9 @@ function matricesFinite(pose) {
 }
 
 test('seven new gamebirds and the farmland cock have distinct, bounded models',()=>{
-  assert.deepEqual([...gamebirdKeys].filter(k=>!keys.includes(k)).sort(),['chick','guinea-fowl','hen','rooster','turkey'])
+  assert.deepEqual([...gamebirdKeys].filter(k=>!keys.includes(k)).sort(),[
+    'chick','domestic-pigeon','domestic-quail','guinea-fowl','guinea-keet','hen','indian-peacock',
+    'peahen','rooster','turkey','turkey-hen','turkey-poult'])
   assert.deepEqual(keys.slice().sort(),rigKeys.slice().sort())
   assert.deepEqual(keys.filter(key=>animalSpecies[key].pack==='gamebirds').sort(),packKeys.sort())
   for(const key of keys) {
@@ -260,4 +262,35 @@ test('flush path closes and remains inside the requested local radius',()=>{
   }
   assert.ok(max<=0.72+1e-10)
   assert.throws(()=>makeGamebirdFlightPath({span:0.34,radius:8}),RangeError)
+})
+
+test('grouse display hinges the fan and lowers the folded wing about the shoulder',()=>{
+  const up=m=>new Vector3(0,1,0).transformDirection(m)
+  const fanAngle=x=>up(x.fan[0]).angleTo(up(x.fan.at(-1)))
+  for(const key of ['black-grouse','capercaillie'])for(const far of [false,true]) {
+    const model=specimen(key,far)
+    const sample=makeBird({model,ground:makeSurface(),activity:'ground'})
+    const at=(actionTime,gait='display')=>sample({seconds:140+actionTime,actionTime,gait})
+    const part=k=>model.parts.find(p=>p.part===k)
+    const start=at(0).transforms
+    assert.ok(start.mantle&&!start.armR&&fanAngle(start)<.67)
+    const held=at(4.12),x=held.transforms
+    assert.ok(held.display>.77&&fanAngle(x)>1.67)
+    assert.equal(x.fan.length,key==='black-grouse'?11:17)
+    assert.ok(x.mantle&&!x.armR&&!x.handR,'no duplicate flight surfaces')
+    if(key==='black-grouse')assert.equal(x.sickle.length,4)
+    for(const m of [...x.fan,...(x.sickle??[])]) {
+      assert.ok(Math.abs(m.determinant()-1)<1e-8,'rectrix must retain its width')
+      assert.ok(part('fan').pivot.clone().applyMatrix4(x.body).distanceTo(new Vector3().setFromMatrixPosition(m))<1e-8)
+    }
+    const pivot=part('armR').pivot.clone()
+    const drop=up(x.mantle).angleTo(up(x.body))
+    assert.ok(drop>.29&&drop<.53,'the wing points down without unfolding')
+    const newJoint=pivot.clone().applyMatrix4(x.mantle)
+    assert.ok(Math.hypot(newJoint.x-pivot.applyMatrix4(x.body).x,newJoint.y-pivot.y)<1e-8)
+    const walking=at(4.17,'walk')
+    assert.ok(walking.transforms.mantle&&!walking.transforms.handL)
+    assert.equal(walking.display,0)
+    assert.ok(fanAngle(at(11.98).transforms)<.67)
+  }
 })

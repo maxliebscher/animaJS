@@ -7,6 +7,7 @@ import { Group, Matrix4, PerspectiveCamera, Vector3 } from 'three'
 import { animalPacks,animalSpecies,insectPacks,animalPackFiles,animalLibrary,disposeAnimalLibrary,birdKeys,
   makeAnimalGroup,makeAnimalMotion,makeAnimalView,makeSurface } from '../src/index.js'
 import { makeKestrelHunt, makeVoleHunt, voleHunters } from '../src/hunt.js'
+import { makeBird } from '../src/birds.js'
 import { makeFrame,orient } from '../src/frame.js'
 import { carnivoreActions,makeCarnivore } from '../src/carnivores.js'
 import { addCloseDetail } from '../src/detail.js'
@@ -75,7 +76,7 @@ test('the two glow-worms keep distinct flight, light organs and night signals',(
   assert.ok(fly({seconds:.1,hour:23}).transforms.silkwingL.determinant()>.99)
 })
 
-test('all 263 distant models work from a single GLB with no detailed slots or camera dependency',async()=>{
+test('all 315 distant models work from a single GLB with no detailed slots or camera dependency',async()=>{
   const ground=makeSurface(),home=ground.sample(0,0,0),socket=()=>home,parent=new Group()
   let count=0
   for(const pack of Object.keys(animalPacks)) {
@@ -110,18 +111,18 @@ test('all 263 distant models work from a single GLB with no detailed slots or ca
     disposeAnimalLibrary(distant)
   }
   assert.equal(parent.children.length,0)
-  assert.equal(count,263)
+  assert.equal(count,315)
 })
 
-test('263 animal models in 42 lazy packs, with a matching high and low mesh for each new animal',()=>{
+test('315 animal models in 52 lazy packs, with a matching high and low mesh for each new animal',()=>{
   const keys=Object.keys(animalSpecies)
-  assert.equal(keys.length,263)
-  assert.equal(Object.keys(animalPacks).length,42)
-  assert.equal(Object.keys(packs).length,31)
-  assert.equal(birdKeys.length,70)
-  assert.equal(models.size,179)
+  assert.equal(keys.length,315)
+  assert.equal(Object.keys(animalPacks).length,52)
+  assert.equal(Object.keys(packs).length,41)
+  assert.equal(birdKeys.length,82)
+  assert.equal(models.size,231)
   const count=kind=>keys.filter(key=>animalSpecies[key].kind===kind).length
-  assert.deepEqual(['insect','annelid','amphibian','mammal','bird','reptile','mollusc','fish'].map(count),[88,1,5,89,70,6,2,2])
+  assert.deepEqual(['insect','annelid','amphibian','mammal','bird','reptile','mollusc','fish'].map(count),[88,1,5,129,82,6,2,2])
   assert.doesNotMatch(JSON.stringify(animalSpecies),/spider|spinne|araneae|arachnid/i)
   for(const key of keys) {
     const {pack}=animalSpecies[key]
@@ -176,7 +177,9 @@ const snapshot=p=>JSON.stringify([p.position,p.up,p.forward,p.bank,p.pitch,p.sta
 test('articulated poses are seekable at 30, 60 and 120 Hz, on upright and inverted charts',()=>{
   for(const ground of charts) for(const [key,model] of models){
     const opts={model,ground,water:ground,perch:()=>ground.frame}
-    for(const activity of model.kind==='bird'?[animalSpecies[key].habitat,'flight']:[undefined]){
+    const young=['duckling','gosling','chick','turkey-poult','guinea-keet'].includes(key)
+    if(young)assert.throws(()=>makeAnimalMotion({...opts,activity:'flight'}),/cannot fly/)
+    for(const activity of model.kind==='bird'?[animalSpecies[key].habitat,young?'forage':'flight']:[undefined]){
       const motion=makeAnimalMotion({...opts,activity})
       const reference=new Map()
       for(const hz of [30,60,120]) {
@@ -452,7 +455,7 @@ test('planted and lifted bird toes clear the actual ground and bed at either det
       }
     }
   }
-  assert.equal(count,25*2*3*24*2)
+  assert.equal(count,32*2*3*24*2)
 })
 
 test('waders opt into a bed without changing water-only wading or other activities',()=>{
@@ -469,6 +472,50 @@ test('waders opt into a bed without changing water-only wading or other activiti
   makeAnimalMotion({model,activity:'flight',ground,bed})({seconds:0})
   makeAnimalMotion({model:models.get('mallard'),water,bed})({seconds:0})
   assert.throws(()=>makeAnimalMotion({model,water,bed:{}}),/bed/)
+})
+
+test('long wings retain their measured return spans on both meshes',()=>{
+  const ground=makeSurface(),p=new Vector3(),tip=new Vector3()
+  for(const [key,downstroke,ratio] of [
+    ['house-martin',.34,.33],['barn-swallow',.534,.301],['swift',.531,.779],
+  ]) {
+    const m=models.get(key)
+    for(const model of [m,m.distant]){
+      const wingControl={glide:0,stroke:0}
+      const sample=makeBird({model,ground,wingControl,activity:'flight'})
+      const row=model.parts.find(p=>p.part==='handR'),pos=row.geo.attributes.position
+      tip.set(0,0,0)
+      for(let j=0;j<pos.count;j++)if(p.fromBufferAttribute(pos,j).z>tip.z)tip.copy(p)
+      function span(u) {
+        wingControl.stroke=(u+.25)*Math.PI*2
+        const {handR,handL}=sample({seconds:0}).transforms
+        const z=p.copy(tip).applyMatrix4(handR).z
+        const other=p.set(tip.x,tip.y,-tip.z).applyMatrix4(handL).z
+        assert.ok(z>.088*model.span&&Math.abs(z+other)<1e-8)
+        return z-other
+      }
+      const power=span(downstroke/2),returning=span((1+downstroke)/2)
+      assert.ok(Math.abs(returning/power-ratio)<.013,key+' span ratio')
+      for(let i=0;i<64;i++)span(i/64)
+    }
+  }
+})
+
+test('owl glides retain the species-specific rise at the moving wrist and tip',()=>{
+  for(const [key,wrist,tip] of [['barn-owl',.0155,.0163],['tawny-owl',.0104,.0198]]) {
+    const model=models.get(key),wingControl={glide:1,stroke:0}
+    const sample=makeBird({model,wingControl,activity:'flight',ground:makeSurface()})
+    const hand=model.parts.find(p=>p.part==='handR'),pos=hand.geo.attributes.position
+    const end=new Vector3(),p=new Vector3()
+    for(let i=0;i<pos.count;i++)if(p.fromBufferAttribute(pos,i).z>end.z)end.copy(p)
+    const {armR,handR,head}=sample({seconds:0}).transforms
+    const y=armR.elements[13]
+    assert.ok(Math.abs(handR.elements[13]-y-wrist)<.002)
+    assert.ok(Math.abs(end.applyMatrix4(handR).y-y-tip)<.002)
+    assert.ok(head.elements[12]>model.anchors.head[0]&&head.elements[13]<y)
+    wingControl.unfold=0
+    assert.ok(new Vector3(...model.anchors.head).distanceTo(p.setFromMatrixPosition(sample({seconds:0}).transforms.head))<1e-8)
+  }
 })
 
 test('the three raptors brake above ground and depart in a continuous forward arc',()=>{
@@ -518,7 +565,7 @@ test('the cat and fox plant individual paws, jump under gravity and land forepaw
       const landed=[],up=ground.frame.up,points=[]
       for(let i=0;i<760;i++) {
         const seconds=i/200,pose=sample({seconds})
-        if(pose.rise>.045)points.push(pose.rise)
+        if(pose.rise>1e-8)points.push(pose.rise)
         for(const [j,paw] of pose.paws.entries()) {
           const height=paw.position.dot(up),prev=last[j]
           assert.ok(height> -1e-6,key+' '+activity+' paw sunk at '+seconds)
@@ -535,6 +582,7 @@ test('the cat and fox plant individual paws, jump under gravity and land forepaw
         assert.equal(landed.length,4)
         assert.ok(landed[0][0]<2&&landed[1][0]<2)
         assert.ok(landed[2][1]-landed[0][1]>.079)
+        if(key==='domestic-cat')assert.ok(Math.abs(Math.max(...points)+.234*models.get(key).foot)<.0001)
         assert.ok(points.length>32)
         for(let i=2;i<points.length;i++){
           const acceleration=(points[i]-2*points[i-1]+points[i-2])*200**2
@@ -591,6 +639,25 @@ test('close detail is opt-in, shared, selected by span and costs no extra calls 
       if(p.mat!==model.parts[i].mat)p.mat.dispose()
     }
   }
+  assert.equal(parent.children.length,0)
+})
+
+test('distant starlings keep the legs and flock in two bounded palettes',()=>{
+  const parent=new Group(), model=models.get('starling').distant, ground=makeSurface()
+  const flock=makeAnimalGroup(parent,model,18,{batchFar:true})
+  const pose=makeAnimalMotion({model,ground,activity:'flight'})
+  const palettes=flock.root.children.filter(o=>o.isSkinnedMesh)
+  assert.equal(palettes.length,2)
+  assert.ok(palettes.every(o=>o.skeleton.bones.length<=240))
+  for(const n of [18,0,1,16,18]){
+    flock.reset()
+    for(let i=0;i<n;i++)flock.place(pose({seconds:i*.071}))
+    const stats=flock.finish()
+    assert.equal(stats.calls,n?2:0)
+    assert.equal(stats.triangles,n*1134)
+    assert.equal(palettes.filter(o=>o.visible).length,stats.calls)
+  }
+  flock.dispose()
   assert.equal(parent.children.length,0)
 })
 
@@ -674,6 +741,145 @@ test('the Roman snail carries one rigid globose shell seated on its mantle in bo
       center.set(0,0,0)
       for(let j=5;j<=9;j++)center.add(point.copy(seat).applyMatrix4(pose.skin[j]))
       assert.ok(center.multiplyScalar(.2).distanceTo(point.copy(seat).applyMatrix4(shell))<1e-7)
+    }
+  }
+})
+
+test('near primaries share vertex weights at the wrist, clear the ground and keep the far batch rigid',()=>{
+  const model=models.get('domestic-pigeon'),ground=makeSurface(),parent=new Group()
+  const batch=makeAnimalGroup(parent,model,2,{batchFar:true})
+  const sample=makeAnimalMotion({model,ground,activity:'flush'})
+  parent.position.set(-.37,.08,.23)
+  parent.rotation.z=.116
+  const pose=sample({seconds:0})
+  batch.reset();batch.place(pose);batch.finish()
+  const wingPackets=()=>{
+    const active=[]
+    batch.root.traverse(o=>{if(o.isSkinnedMesh&&o.name.includes('/wing/'))active.push(o)})
+    return active
+  }
+  assert.equal(wingPackets().length,0,'no wing buffers while a bird is grounded')
+  const q=new Vector3(),v=new Vector3(),basis=makeFrame()
+  for(let f=0;f<=144;f++){
+    const t=f<80?.91+f/82:14.12+(f-80)/82
+    const p=sample({seconds:t})
+    if(!p.transforms.handR)continue
+    batch.reset();batch.place(p);batch.finish()
+    parent.updateMatrixWorld(true)
+    const [mesh]=wingPackets()
+    assert.ok(mesh?.visible)
+    const g=mesh.geometry,w=g.attributes.skinWeight,j=g.attributes.skinIndex
+    const count=g.attributes.position.count/2
+    if(!f){
+      let mixed=0
+      for(let i=0;i<count;i++){
+        assert.ok(Math.abs(w.getX(i)+w.getY(i)-1)<1e-6)
+        assert.ok(j.getY(i)===j.getX(i)+1&&j.getY(i)<4)
+        if(w.getY(i)>.1&&w.getY(i)<.9)mixed++
+      }
+      assert.ok(mixed>count*.15,'coverts and flight feathers flex through the wrist')
+    }
+    assert.equal(g.drawRange.count,g.index.count/2,'no unused wing copies submitted')
+    orient(basis,p.up,p.forward,p.bank,p.pitch)
+    for(let i=0;i<count;i+=23){
+      mesh.getVertexPosition(i,q).applyMatrix4(mesh.matrixWorld)
+      assert.ok(q.y>-.0002,'wing below floor at '+t)
+      v.subVectors(q,p.position)
+      assert.ok(v.dot(basis.across)*(j.getX(i)?1:-1)>-.01,'primaries crossed the midline at '+t)
+    }
+  }
+  const p=sample({seconds:3})
+  batch.reset({eye:new Vector3(0,0,50),visible:()=>true,nearSpans:2})
+  batch.place(p)
+  assert.equal(batch.finish().far,1)
+  assert.ok(wingPackets().every(o=>!o.visible))
+  batch.dispose()
+  assert.equal(parent.children.length,0)
+})
+
+test('webbed feet fan under load, trail on recovery and change direction at the ankle',()=>{
+  const joint=new Vector3(),toe=new Vector3(),tip=new Vector3()
+  const water=makeSurface(),first=new Vector3(),last=new Vector3()
+  const keys=birdKeys.filter(k=>models.get(k).anchors.webbed)
+  assert.equal(keys.length,13)
+  for(const key of keys){
+    const pair=models.get(key)
+    const length=animalSpecies[key].length,period=Math.sqrt(length/.17)/3.78
+    for(const model of [pair,pair.distant]){
+      const a=model.anchors
+      const swim=makeAnimalMotion({model,water,activity:'swim'})
+      let open=0,narrow=1,back=0
+      for(let j=0;j<=96;j++){
+        const {transforms:m}=swim({seconds:period*j/96})
+        for(let i=0;i<2;i++){
+          const pad=m.feet[i],width=pad.determinant(),d=(j+i*48)%96
+          assert.ok(width>.152&&width<1.002)
+          toe.fromArray(a.ball).applyMatrix4(pad)
+          joint.fromArray(a.hock).applyMatrix4(m.tibia[i])
+          assert.ok(joint.distanceTo(tip.setFromMatrixPosition(m.shank[i]))<1e-8)
+          joint.fromArray(a.ball).sub(tip.fromArray(a.hock)).applyMatrix4(m.shank[i])
+          assert.ok(joint.distanceTo(toe)<1e-8,key+' detached web')
+          const blade=tip.fromArray(a.paddleTip).applyMatrix4(pad).sub(toe)
+          if(d===20)open=width
+          if(d===80)narrow=width
+          if(d===50)back=Math.max(back,-blade.x/blade.length())
+          if(!i){
+            if(j===0)first.copy(toe)
+            else assert.ok(last.distanceTo(toe)<length*.029,key+' toe jump')
+            last.copy(toe)
+          }
+        }
+      }
+      assert.ok(open>2.7*narrow&&back>.94,key+' blade did not fold')
+      assert.ok(last.distanceTo(first)<1e-9)
+    }
+  }
+})
+
+test('long toes hold position and yaw through stance, then fold up in free flight',()=>{
+  const joint=new Vector3(),toe=new Vector3(),tip=new Vector3(),point=new Vector3()
+  const ground=makeSurface({up:new Vector3(1,-2,.6)})
+  const keys=birdKeys.filter(k=>models.get(k).anchors.digit)
+  assert.ok(keys.length>=50)
+  function check(m,a,i,key){
+    joint.fromArray(a.hock).applyMatrix4(m.tibia[i])
+    assert.ok(joint.distanceTo(tip.setFromMatrixPosition(m.shank[i]))<1e-8,key+' hock')
+    joint.fromArray(a.ball).sub(tip.fromArray(a.hock)).applyMatrix4(m.shank[i])
+    toe.fromArray(a.ball).applyMatrix4(m.feet[i])
+    assert.ok(joint.distanceTo(toe)<1e-8,key+' pad')
+    assert.ok(Math.abs(m.feet[i].determinant()-1)<1e-6,key+' deformed toes')
+    tip.fromArray(a.digit).applyMatrix4(m.feet[i])
+  }
+  for(const key of keys){
+    const pair=models.get(key)
+    for(const model of [pair,pair.distant]){
+      const a=model.anchors
+      const fly=makeAnimalMotion({model,ground,activity:'flight'})
+      const m=fly({seconds:2.6}).transforms
+      if(m.trailing){
+        assert.ok(!m.feet&&!m.tibia&&!m.shank,key+' duplicate legs')
+      }else for(let i=0;i<2;i++){
+        check(m,a,i,key)
+        assert.ok(tip.x<toe.x&&toe.x<a.feet[0],key+' hanging digits')
+        assert.ok(tip.y>a.feet[1]-.12*a.width[1],key+' low in flight')
+      }
+      if(!['skylark','white-wagtail','feral-pigeon','white-stork','grey-heron','carrion-crow'].includes(key))continue
+      const walk=makeAnimalMotion({model,ground,water:ground,bed:ground,phase:.858,activity:animalSpecies[key].habitat})
+      const last=[new Vector3(),new Vector3()],held=[0,0],planted=[false,false]
+      for(let j=0;j<=384;j++){
+        const p=walk({seconds:j/96})
+        for(let i=0;i<2;i++){
+          check(p.transforms,a,i,key)
+          point.copy(p.position).addScaledVector(p.forward,tip.x).addScaledVector(p.up,tip.y).addScaledVector(p.across,tip.z)
+          if(p.support[i]&&planted[i]) {
+            assert.ok(point.distanceTo(last[i])<1e-7,key+' slid on turn')
+            held[i]++
+          }
+          planted[i]=p.support[i]
+          last[i].copy(point)
+        }
+      }
+      assert.ok(held.every(n=>n>152&&n<323),key+' support ratio')
     }
   }
 })

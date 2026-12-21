@@ -1,5 +1,5 @@
-// Starting conditions only. No encounter sets a target, a hit, a route,
-// a departure time or a winner. Hosts can place the same patches in tiles.
+// Starting conditions only. The stock dog gets a destination. Routes,
+// reactions and outcomes are calculated by the same world as the host.
 const animal=(key,x,z,extra={})=>({key,x,z,hunger:0.18,heading:0,energy:0.9,...extra})
 const hungry=(key,x,z,y=0,extra={})=>animal(key,x,z,{hunger:0.91,y,restFor:1.75,...extra})
 const patch=(kind,x,z,y=0,cover=0.56,extra={})=>({kind,x,z,y,cover,...extra})
@@ -224,7 +224,110 @@ export const encounters={
     actors:[grazer('domestic-cat',-.364,.026,.188,{sex:'f'}),young('kitten',-.773,.284,.649),
       young('kitten',-.923,-.043,.514)],
     patches:[patch('bowl',.61,.21),patch('bowl',-1.79,-.56),patch('hedge',2.138,-.78,0,.92),patch('barn',-1.96,-.24)]
-  }
+  },
+  sheepdog:{
+    title:'Bring the flock in',focus:'border-collie',biome:'farmland',hour:18.3,rate:1,needRate:.4,
+    spread:8.6,lens:7.34,tilt:.284,az:-.071,clock:5.19,
+    note:'The collie works around six sheep. Send them back across the field with Reverse drive, or approach the flock to scatter it.',
+    actors:[animal('border-collie',.84,1.55,{heading:2.55}),...['merino','sheep','heath-sheep','merino','blackhead-sheep','shorn-sheep']
+      .map((key,i)=>animal(key,-2.03-(i%2)*1.3,(Math.floor(i/2)-1)*1.14,
+        {heading:2.1+.77*sinus(i),sex:'f'}))],
+    herds:[{dog:1,members:[2,3,4,5,6,7],target:{x:4,z:0},radius:1.75}],
+    patches:[patch('marker',4,-1.92),patch('marker',4,1.92),patch('marker',-4,-1.92),patch('marker',-4,1.92)]
+  },
+  milktime:{
+    title:'Milk at the flank',focus:'simmental-cow',biome:'farmland',hour:10,rate:.86,needRate:1,
+    spread:5.68,lens:4.17,tilt:.102,az:-.248,clock:3.72,
+    note:'A hungry Fleckvieh calf approaches from the side. Follow the calf to see its hunger drop. A disturbance breaks contact.',
+    actors:[animal('simmental-cow',.04,-.35,{sex:'f',restFor:8}),
+      animal('simmental-calf',-.604,1.081,{age:.168,sex:'f',heading:-1.171,hunger:.72,leader:1})],
+    patches:[patch('grass',1.64,.32),patch('hay',-1.81,-.95),patch('shade',3.76,-1.53)]
+  },
+  grazing:{
+    title:'Chewing the cud',focus:'jersey',biome:'farmland',hour:14,rate:.89,needRate:.645,
+    spread:7.5,lens:3.77,tilt:.085,az:.75,clock:4.32,
+    note:'Watch the Jersey tear off a mouthful, pause and begin to chew. The jaw moves sideways and pauses between strokes.',
+    actors:[animal('jersey',0,0,{sex:'f',hunger:.51}),animal('galloway',-1.82,-2.49,{heading:.106,hunger:.558}),
+      animal('brown-swiss',1.48,-3.17,{heading:.86,hunger:.497})],
+    patches:[patch('grass',1.02,0),patch('grass',-.889,-2.38),patch('grass',2.103,-2.42),patch('hay',4.72,-.74)]
+  },
+  lambs:{
+    title:'The lambing paddock',focus:'merino',biome:'farmland',hour:10,rate:.87,needRate:1,
+    spread:4.19,lens:2.52,tilt:.115,az:-.257,clock:3.47,
+    note:'The ewe stays still while her lamb feeds. A goat and kid use a separate family bond on the far side of the pasture.',
+    actors:[animal('merino',0,-.116,{restFor:8,sex:'f'}),animal('lamb',-.476,.74,{age:.217,hunger:.62,heading:-1.17,leader:1}),
+      animal('boer-goat',-2.37,-1.34,{heading:.48,sex:'f',restFor:9}),animal('goat-kid',-2.81,-.693,{heading:-1.196,age:.246,hunger:.574,leader:3})],
+    patches:[patch('grass',1.2,.43),patch('hay',-1.653,-1.19),patch('barn',-3.1,-.75)]
+  },
+  wallow:{
+    title:'A muddy hollow',focus:'mangalica',biome:'farmland',hour:14,rate:1,needRate:.71,
+    spread:4.94,lens:3.27,tilt:.21,az:.244,clock:6.16,
+    note:'The woolly pig looks for mud, folds its legs and rubs one side in the hollow. Other pigs wait for a free patch.',
+    actors:[animal('mangalica',-.469,.046),animal('vietnamese-pig',1.31,-1.85,{heading:2.81,hunger:.619}),young('piglet',-1.281,-.66,.58)],
+    patches:[patch('mud',.031,.072,0,.03,{radius:1.083}),patch('root',.28,-1.72),patch('grain',2.24,-1.72)]
+  },
+  rolling:{
+    title:'Sand bath',focus:'haflinger',biome:'farmland',hour:10,rate:1,needRate:.81,
+    spread:6.42,lens:5.26,tilt:.173,az:.282,clock:6.47,
+    note:'A Haflinger finds dry sand. Its knees fold before the shoulder drops and the barrel turns. Try rain to interrupt the bath.',
+    actors:[animal('haflinger',-.63,.013),animal('mule',2.41,-2.036,{heading:2.94,hunger:.62})],
+    patches:[patch('sand',0,0,0,.04,{radius:1.591}),patch('hay',1.67,-2.3),patch('shade',-2.931,-.73)]
+  },
+  dust:{
+    title:'In the dust',focus:'hen',biome:'farmland',hour:14,rate:.9,
+    spread:2.46,lens:1.677,tilt:.311,az:.37,clock:4.83,
+    note:'A hen scratches a dry hollow, ruffles her feathers and shakes clear. Rain closes the dust bath until the ground dries.',
+    actors:[animal('hen',-.081,.057),grazer('domestic-quail',.477,-.262,2.4),grazer('guinea-fowl',-.671,-.44,.221)],
+    patches:[patch('dust',-.022,.049,0,.21,{radius:.388}),patch('seed',.439,-.239),patch('grain',-.472,-.334),patch('barn',-1.736,-.71)]
+  },
+  ducklings:{
+    title:'Single file to the pond',focus:'runner-duck',biome:'farmland',hour:10,water:true,nearWater:true,rate:.77,
+    spread:3.856,lens:2.544,tilt:.187,az:.451,clock:3.792,
+    note:'The runner duck leads four ducklings down the bank. Watch the feet change from stepping to paddling as the water deepens.',
+    actors:[grazer('runner-duck',-.534,-.389,-.67,{sex:'f',restFor:.36}),
+      ...Array.from({length:4},(_,i)=>young('duckling',-1.018-.235*i,-.133+.135*i,.34+i*.028,1,-.63))],
+    patches:[patch('algae',1.281,-1.67),patch('reed',2.29,-1.24,0,.97)],
+    bounds:{minX:-3.32,maxX:3.32,minZ:-2.3,maxZ:.96}
+  },
+  goslings:{
+    title:'At the reed bed',focus:'domestic-goose',biome:'farmland',hour:10,water:true,nearWater:true,rate:.78,
+    spread:4.213,lens:2.912,tilt:.176,az:.337,clock:2.36,
+    note:'A goose leads her goslings along the reed bed. The young follow one another, each at its own pace.',
+    actors:[grazer('domestic-goose',-.52,-1.54,.02,{sex:'f'}),young('gosling',-1.089,-1.442,.35),
+      young('gosling',-1.421,-1.641,.386),young('gosling',-1.706,-1.508,.407)],
+    patches:[patch('algae',1.63,-1.49),patch('reed',-2.44,-1.41,0,.94),patch('reed',2.53,-1.14,0,.94)],
+    bounds:{minX:-3.9,maxX:3.9,minZ:-2.43,maxZ:-1.27}
+  },
+  train:{
+    title:'A peacock courts',focus:'indian-peacock',biome:'farmland',hour:10,rate:.936,
+    spread:4.56,lens:4.66,tilt:.054,az:.283,clock:5.31,
+    note:'A nearby peahen prompts the male to raise and fan his train. Orbit the pair to see the short tail supporting the display.',
+    actors:[animal('indian-peacock',0,-.62,{heading:1.112}),animal('peahen',1.066,.993,{heading:-2.18,restFor:13})],
+    patches:[patch('seed',-1.27,-.859),patch('grass',-1.71,-.63),patch('hedge',2.62,-1.17)]
+  },
+  watchdog:{
+    title:'On watch',focus:'bernese-mountain-dog',biome:'farmland',hour:18.3,rate:.79,
+    spread:4.39,lens:3.073,tilt:.13,az:.54,clock:.54,
+    note:'Approach the Bernese mountain dog to trigger its warning bark and ear movement. Step back to let it settle.',
+    actors:[animal('bernese-mountain-dog',-.404,.029,{heading:.231,hunger:.693}),young('puppy',-1.37,.459,.494)],
+    patches:[patch('bowl',.46,.242),patch('bowl',-1.82,-.616),patch('barn',-2.564,-.85)]
+  },
+  rabbitry:{
+    title:'By the hutch',focus:'german-giant',biome:'farmland',hour:10,rate:.63,
+    spread:2.816,lens:1.572,tilt:.198,az:.231,clock:1.67,
+    note:'The kit stays close to the giant rabbit while a dwarf rabbit and a guinea pig forage nearby.',
+    actors:[grazer('german-giant',-.231,.06,0,{sex:'f'}),young('domestic-rabbit-kit',-.619,.205,.48),
+      grazer('dwarf-rabbit',.348,-.63,2.817),grazer('guinea-pig',-.476,-.541,.347)],
+    patches:[patch('leaf',.167,.06),patch('grass',.29,-.52),patch('leaf',-.174,-.482),patch('burrow',1.31,-.71,0,.9)]
+  },
+  granary:{
+    title:'After dark at the barn',focus:'calico-cat',biome:'farmland',hour:21.46,rate:.648,
+    spread:2.27,lens:1.769,tilt:.142,az:.344,clock:2.83,
+    note:'A calico picks up the movement of a house mouse near spilled grain. Switch to daylight to change which animals are active.',
+    actors:[hungry('calico-cat',-.52,.03,0,{heading:.081,restFor:1.36}),animal('house-mouse',.36,.091,{restFor:2.1}),
+      animal('brown-rat',-.74,-.61,{heading:.211,hunger:.72})],
+    patches:[patch('grain',.373,.053),patch('grain',-.397,-.588),patch('barn',1.442,-.112,0,.87),patch('burrow',-1.44,-.64,0,.847)]
+  },
 }
 function sinus(i){return Math.sin(2.399*i)}
 export function setupFor(id,overrides={}) {
@@ -232,6 +335,7 @@ export function setupFor(id,overrides={}) {
   const r=d.spread
   return {seed:d.seed??1982,needRate:d.needRate??1.93,limit:d.limit??38,
     animals:d.actors,patches:d.patches,bounds:d.bounds??{minX:-r,maxX:r,minZ:-r*0.46,maxZ:r*0.43},
+    herds:d.herds,
     site:{...now,biome:d.biome,nearWater:d.nearWater??false,moisture:d.moisture,
       hour:d.hour??now.hour,weather:d.weather??now.weather,season:d.season??now.season,...overrides},
     population:d.population??{},immigration:d.immigration??9}

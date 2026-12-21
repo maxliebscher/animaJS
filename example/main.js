@@ -1,5 +1,5 @@
 import { makeStudy, labels, core, crepuscular, availableSculpts, sculptSource } from './scene.js'
-import { animalPacks as packs, animalSpecies as speciesIndex, regionalAnimalKeys } from '../src/animals.js'
+import { animalPacks as packs, animalSpecies as speciesIndex, regionalAnimalKeys, farmAnimalKeys } from '../src/animals.js'
 import { clamp } from '../src/frame.js'
 import { biomes, selectAnimals } from '../src/ecology.js'
 import { hunting, fieldSite, preferredSite } from './sites.js'
@@ -77,7 +77,7 @@ async function start() {
   const rows = Math.ceil(speciesKeys.length / 7)
   $('more').querySelector('span').textContent=speciesKeys.length
   const categories={sculpts:key=>availableSculpts.includes(key),regional:key=>regionalAnimalKeys.includes(key),birds:key=>speciesIndex[key].kind==='bird',
-    farm:key=>['equines','cattle','flock','farmyard','companions','poultry','cats'].includes(speciesIndex[key].pack)||key==='domestic-cat',
+    farm:key=>farmAnimalKeys.includes(key),
     nearby:key=>localKeys.includes(key),'all-mammals':key=>speciesIndex[key].kind==='mammal',
     invertebrates:key=>['insect','annelid','mollusc'].includes(speciesIndex[key].kind)}
   let captionKey = null, loading = false, selection = 0
@@ -147,7 +147,9 @@ async function start() {
   if ([...$('packs').options].some(o => o.value === params.get('catalog'))) $('packs').value = params.get('catalog')
   filter()
   function caption(species) {
-    if (species === captionKey) return
+    // Closing a filtered gallery can render one more frame of the
+    // old model before its replacement loads. Keep the chosen sequence.
+    if (cursor!==null || species === captionKey) return
     captionKey = species
     const [name, latin] = labels[species]
     $('title').textContent = name
@@ -201,9 +203,16 @@ async function start() {
     const destination=({kestrel:'kestrel',buzzard:'kestrel','barn-owl':'kestrel','domestic-cat':'cat','red-fox':'fox',
       'common-vole':'nest','barn-swallow':'swallow','common-pipistrelle':'dusk',hedgehog:'night','glow-worm':'night','lesser-glow-worm':'night',
       'roe-deer':'wolf','roe-doe':'wolf','roe-fawn':'wolf',otter:'otter',chamois:'ridge','alpine-ibex':'ridge',
-      'alpine-marmot':'ridge',pheasant:'flush','domestic-duck':'lodge','domestic-goose':'lodge'})[species]??
+      'alpine-marmot':'ridge',pheasant:'flush','domestic-duck':'ducklings','domestic-goose':'goslings',gosling:'goslings',
+      'border-collie':'sheepdog',sheep:'sheepdog',merino:'lambs',lamb:'lambs','goat-kid':'lambs','boer-goat':'lambs',
+      'simmental-cow':'milktime','simmental-calf':'milktime',jersey:'grazing','indian-peacock':'train',peahen:'train',
+      'house-mouse':'granary','brown-rat':'granary','black-rat':'granary','calico-cat':'granary','guinea-pig':'rabbitry',
+      'domestic-rabbit':'rabbitry','lop-rabbit':'rabbitry','shepherd-dog':'watchdog',dachshund:'watchdog',
+      'domestic-quail':'dust','guinea-fowl':'dust',hen:'dust'})[species]??
       ({deer:'deer',boars:'boar',highlands:'ridge',predators:'wolf',mustelids:'sett',gamebirds:'flush',riverbank:'lodge',
-        equines:'stable',flock:'pasture',cattle:'pasture',poultry:'yard',companions:'kittens',cats:'kittens',farmyard:'yard'})[entry.pack]??
+        equines:'stable',flock:'pasture',cattle:'pasture',poultry:'yard',companions:'kittens',cats:'kittens',farmyard:'wallow',
+        workingDogs:'watchdog',barnCats:'granary',rabbitry:'rabbitry',farmBirds:'yard',farmWater:'ducklings',pasture:'sheepdog',
+        dairy:'grazing',paddock:'rolling',smallholding:'wallow'})[entry.pack]??
       ({amphibian:'frog',fish:'stream',reptile:'bask',mollusc:'night'})[entry.kind]??'rain'
     $('fieldLink').href='?living='+destination+'&backend='+settings.backend+(settings.sculpt?'&sculpt=1':'')
     const available=actions(species)
@@ -211,7 +220,7 @@ async function start() {
     $('gaits').hidden=!available.length
     if(available.length) {
       if(menu.dataset.animal!==species){
-        menu.replaceChildren(...available.map(key=>new Option(activityLabel(key),key)))
+        menu.replaceChildren(...available.map(key=>new Option(activityLabel(key,species),key)))
         menu.dataset.animal=species
       }
       menu.value=available.includes(settings.activity)?settings.activity:available[0]

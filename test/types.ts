@@ -6,6 +6,7 @@ import {
   animalPacks,
   animalSpecies,
   birdKeys,
+  farmAnimalKeys,
   centralEuropeanKeys,
   disposeAnimalLibrary,
   disposeInsectLibrary,
@@ -426,12 +427,25 @@ const allAnimalPackKeys = [
   'waterbirds', 'twilight', 'freshwater', 'gastropods', 'carnivores', 'woodlandEdge', 'reptiles',
   'deer', 'boars', 'highlands', 'mustelids', 'predators', 'burrows', 'riverbank', 'gamebirds',
   'equines', 'cattle', 'flock', 'farmyard', 'companions', 'cats', 'poultry',
+  'farmWater', 'farmBirds', 'paddock', 'dairy', 'pasture', 'smallholding', 'workingDogs', 'barnCats', 'rabbitry', 'farmSmall',
 ] as const satisfies readonly AnimalPackKey[]
 type AllAnimalPacksAreListed = Expect<Equal<typeof allAnimalPackKeys[number], AnimalPackKey>>
 
 const birdPackByKey = {
   rooster: 'poultry', hen: 'poultry', chick: 'poultry', turkey: 'poultry',
   'guinea-fowl': 'poultry', 'domestic-duck': 'poultry', 'domestic-goose': 'poultry',
+  'runner-duck': 'farmWater',
+  'muscovy-duck': 'farmWater',
+  'domestic-drake': 'farmWater',
+  'duckling': 'farmWater',
+  'gosling': 'farmWater',
+  'turkey-hen': 'farmBirds',
+  'turkey-poult': 'farmBirds',
+  'guinea-keet': 'farmBirds',
+  'domestic-quail': 'farmBirds',
+  'domestic-pigeon': 'farmBirds',
+  'indian-peacock': 'farmBirds',
+  'peahen': 'farmBirds',
   robin: 'hedges', blackbird: 'hedges', 'blue-tit': 'hedges', 'great-tit': 'hedges',
   'house-sparrow': 'hedges', wren: 'hedges', goldfinch: 'hedges', chaffinch: 'hedges',
   yellowhammer: 'farmland', skylark: 'farmland', 'white-wagtail': 'farmland', starling: 'farmland',
@@ -563,6 +577,46 @@ const addedAnimalSpecies = {
   'norwegian-forest-kitten': ['cats', 'mammal', 'stride'],
   'siamese-cat': ['cats', 'mammal', 'stride'],
   'siamese-kitten': ['cats', 'mammal', 'stride'],
+  'haflinger': ['paddock', 'mammal', 'hoof'],
+  'friesian': ['paddock', 'mammal', 'hoof'],
+  'mule': ['paddock', 'mammal', 'hoof'],
+  'donkey-foal': ['paddock', 'mammal', 'hoof'],
+  'pony-foal': ['paddock', 'mammal', 'hoof'],
+  'brown-swiss': ['dairy', 'mammal', 'hoof'],
+  'angus': ['dairy', 'mammal', 'hoof'],
+  'galloway': ['dairy', 'mammal', 'hoof'],
+  'limousin': ['dairy', 'mammal', 'hoof'],
+  'jersey': ['dairy', 'mammal', 'hoof'],
+  'simmental-calf': ['dairy', 'mammal', 'hoof'],
+  'highland-calf': ['dairy', 'mammal', 'hoof'],
+  'buffalo-calf': ['dairy', 'mammal', 'hoof'],
+  'heath-sheep': ['pasture', 'mammal', 'hoof'],
+  'merino': ['pasture', 'mammal', 'hoof'],
+  'blackhead-sheep': ['pasture', 'mammal', 'hoof'],
+  'shorn-sheep': ['pasture', 'mammal', 'hoof'],
+  'pygmy-goat': ['pasture', 'mammal', 'hoof'],
+  'boer-goat': ['pasture', 'mammal', 'hoof'],
+  'alpine-goat': ['pasture', 'mammal', 'hoof'],
+  'mangalica': ['smallholding', 'mammal', 'hoof'],
+  'vietnamese-pig': ['smallholding', 'mammal', 'hoof'],
+  'miniature-pig': ['smallholding', 'mammal', 'hoof'],
+  'alpaca-cria': ['smallholding', 'mammal', 'hoof'],
+  'llama-cria': ['smallholding', 'mammal', 'hoof'],
+  'bernese-mountain-dog': ['workingDogs', 'mammal', 'stride'],
+  'farm-dog': ['workingDogs', 'mammal', 'stride'],
+  'farm-terrier': ['workingDogs', 'mammal', 'stride'],
+  'labrador': ['workingDogs', 'mammal', 'stride'],
+  'puppy': ['workingDogs', 'mammal', 'stride'],
+  'black-cat': ['barnCats', 'mammal', 'stride'],
+  'white-cat': ['barnCats', 'mammal', 'stride'],
+  'calico-cat': ['barnCats', 'mammal', 'stride'],
+  'german-giant': ['rabbitry', 'mammal', 'bound'],
+  'dwarf-rabbit': ['rabbitry', 'mammal', 'bound'],
+  'domestic-rabbit-kit': ['rabbitry', 'mammal', 'bound'],
+  'house-mouse': ['farmSmall', 'mammal', 'amble'],
+  'brown-rat': ['farmSmall', 'mammal', 'amble'],
+  'black-rat': ['farmSmall', 'mammal', 'amble'],
+  'guinea-pig': ['farmSmall', 'mammal', 'amble'],
 } as const satisfies {
   [K in AddedAnimalKey]: readonly [
     AnimalSpeciesPack<K>,
@@ -586,15 +640,25 @@ type OldPheasantGamebirdActivities = Expect<Equal<BirdActivityFor<'pheasant'>, B
 type NewPheasantGamebirdActivities = Expect<Equal<BirdActivityFor<'pheasant-hen'>, BirdGamebirdActivity>>
 type DeerHoofActionsAreNarrow = Expect<Equal<AnimalMotionActivityFor<'red-deer'>,
   HoofActivity | 'roar'>>
-type DogCanPant = Expect<Equal<CarnivoreActivityFor<'border-collie'>, CarnivoreGait | 'pant'>>
-type ShepherdDogCanPant = Expect<Equal<CarnivoreActivityFor<'shepherd-dog'>, CarnivoreGait | 'pant'>>
-type DachshundCanPant = Expect<Equal<CarnivoreActivityFor<'dachshund'>, CarnivoreGait | 'pant'>>
-type WolfCanPant = Expect<Equal<CarnivoreActivityFor<'wolf'>, CarnivoreGait | 'pant'>>
+type DogCanPant = Expect<Equal<CarnivoreActivityFor<'border-collie'>, CarnivoreGait | 'rise' | 'pant' | 'bark' | 'herd'>>
+type ShepherdDogCanPant = Expect<Equal<CarnivoreActivityFor<'shepherd-dog'>, CarnivoreGait | 'rise' | 'pant' | 'bark'>>
+type DachshundCanPant = Expect<Equal<CarnivoreActivityFor<'dachshund'>, CarnivoreGait | 'rise' | 'pant' | 'bark'>>
+type DucklingsStayGrounded = Expect<Equal<Extract<BirdActivityFor<'duckling'>,'flight' | 'flush'>,never>>
+type DisplayPeacock = Expect<Equal<Extract<BirdActivityFor<'indian-peacock'>,'display'>,'display'>>
+type MerinoChews = Expect<Equal<AnimalMotionActivityFor<'merino'>, HoofActivity | 'ruminate' | 'rise'>>
+type MerinoCannotRoll = Expect<Equal<Extract<AnimalMotionActivityFor<'merino'>, 'roll'>, never>>
+type FarmFilterHasDog = Expect<Equal<Extract<typeof farmAnimalKeys[number], 'farm-dog' | 'wolf'>, 'farm-dog'>>
+type WolfCanPant = Expect<Equal<CarnivoreActivityFor<'wolf'>, CarnivoreGait | 'rise' | 'pant'>>
 type BrownBearCanRear = Expect<Equal<CarnivoreActivityFor<'brown-bear'>, CarnivoreGait | 'rear'>>
-type FoxHasBaseCarnivoreActions = Expect<Equal<CarnivoreActivityFor<'red-fox'>, CarnivoreGait>>
-type WildcatCannotUseDogAction = Expect<Equal<AnimalMotionActivityFor<'wildcat'>, CarnivoreGait>>
+type FoxCanPounce = Expect<Equal<CarnivoreActivityFor<'red-fox'>, CarnivoreGait | 'pounce' | 'rise'>>
+type WildcatCannotUseDogAction = Expect<Equal<AnimalMotionActivityFor<'wildcat'>, CarnivoreGait | 'pounce' | 'rise'>>
+type RaccoonStaysOnBaseGaits = Expect<Equal<CarnivoreActivityFor<'raccoon'>, CarnivoreGait>>
+type MouseDiveForKitten = Expect<Equal<Extract<AnimalMotionActivityFor<'persian-kitten'>, 'pounce'>, 'pounce'>>
+type DogCannotMouseDive = Expect<Equal<Extract<AnimalMotionActivityFor<'labrador'>, 'pounce'>, never>>
 type RabbitHoppersKeepBoundActions = Expect<Equal<AnimalMotionActivityFor<'domestic-rabbit'>,
   WoodlandBoundActivity>>
+type RabbitSteps = Expect<Equal<Extract<AnimalMotionActivityFor<'lop-rabbit'>, 'walk'>, 'walk'>>
+type SquirrelDoesNotWalk = Expect<Equal<Extract<AnimalMotionActivityFor<'red-squirrel'>, 'walk'>, never>>
 type RiverbankRodentsKeepPaddleActions = Expect<Equal<AnimalMotionActivityFor<'water-vole'>, PaddleActivity>>
 type RedDeerModelOptionStaysExact = Expect<Equal<AnimalMotionOptions<'red-deer'>['model'], AnimalModel<'red-deer'>>>
 type FallowPronkIsSpeciesSpecific = Expect<Equal<AnimalMotionActivityFor<'fallow-deer'>,
@@ -895,6 +959,8 @@ const world = createWildlife({
   profiles: { 'red-fox': { dash: 3.2, prey: ['common-vole'] } },
 })
 const typedWorld: WildlifeWorld = world
+world.herd({dog: 'Meg', members: [1,2], target: {x: 2, z: 1}}).phase satisfies 'collect' | 'drive' | 'hold'
+world.releaseHerd('Meg') satisfies boolean
 const foxActor = world.spawn({ id: 'fox-2', key: 'red-fox', sex: 'f' })
 const ledFawn = world.spawn({ id: 'roe-fawn-2', key: 'roe-fawn', leader: 'roe-doe-2' })
 ledFawn?.leader satisfies WildlifeId | undefined

@@ -395,12 +395,23 @@ test('a dry-off shake rolls from head to tail, damps and settles on planted paws
     assert.ok(peak > 0.25 && peak < 0.5, key + ' head roll ' + peak)
     assert.ok(peakOf(hip) > 0.06 && peakOf(hip) < 0.5 * peak, key + ' hips roll less than the head')
     assert.ok(peakOf(tail) > 0.1, key + ' tail whips')
-    assert.ok(Math.max(...head.slice(1).map((x, i) => Math.abs(x - head[i]))) < 0.12, key + ' rolls continuously')
+    const rate = {badger:5.331,'pine-marten':8.257,'stone-marten':8.07,polecat:8.559,
+      stoat:17.432,'least-weasel':22.144,otter:5.928}[key]
+    const crossings = []
+    for(let i=1;i<head.length;i++){
+      const lo=head[i-1],hi=head[i]
+      if(lo<0&&hi>=0&&hi-lo>.002)crossings.push((i-1-lo/(hi-lo))/hz)
+    }
+    assert.ok(crossings.length>=4,key+' repeats through the measured band')
+    const measured=(crossings.length-1)/(crossings.at(-1)-crossings[0])
+    assert.ok(Math.abs(measured/rate-1)<.019,key+' shaking at '+measured)
+    // The maximum angular step scales with the frequency and sample interval.
+    assert.ok(Math.max(...head.slice(1).map((x,i)=>Math.abs(x-head[i])))<.55*2*Math.PI*rate/hz,key+' rolls continuously')
 
     const start = onset(head), sign = Math.sign(head[start])
     assert.ok(onset(rib) > start && onset(hip) > onset(rib), key + ' roll reaches shoulders, then hips')
-    assert.ok(onset(hip) - start > 0.08 * hz, key + ' hips trail the head')
-    assert.ok(onset(tail) - onset(hip) > 0.05 * hz, key + ' tail trails the hips')
+    assert.ok(onset(hip) - start > 0.49 * hz / rate, key + ' hips trail the head')
+    assert.ok(onset(tail) - onset(hip) > 0.31 * hz / rate, key + ' tail trails the hips')
     const windUp = Math.max(...head.slice(0, start).map(x => -sign * x))
     assert.ok(windUp > 0.03 && windUp < 0.3 * peak, key + ' winds up against the first swing')
 
@@ -412,6 +423,7 @@ test('a dry-off shake rolls from head to tail, damps and settles on planted paws
     const still = head.findLastIndex(x => Math.abs(x) > 1e-4) + 2
     assert.ok(peakOf(ear.slice(still)) > 0.01, key + ' ears ring out after the skull stops')
     assert.ok(peakOf(head.filter((_, i) => i % 8 === 0)) > 0.75 * peak, key + ' reads at 30 Hz')
+    assert.ok(peakOf(head.filter((_, i) => i % 4 === 0)) > 0.79 * peak, key + ' reads at 60 Hz')
     bouts[key] = last - first
 
     const sought = shake({ seconds: 0.9, gait: 'shake', heading: 0.6 }).skin.map(m => m.toArray())
@@ -429,5 +441,63 @@ test('a dry-off shake rolls from head to tail, damps and settles on planted paws
     assert.ok(a.paws.every(p => !p.planted), 'an afloat otter claims no ground contact')
     assert.ok(gap(a.skin, b.skin) < 1e-12 && Math.abs(a.position.y - b.position.y) < 1e-12,
       'an afloat otter keeps paddling instead of shaking')
+  }
+})
+
+test('otter power, coast and recovery use two different limb patterns and rigid tail links',()=>{
+  const model=modelFor('otter'),a=model.anchors
+  const sample=makeMustelid({model,activity:'swim'})
+  for(const submerged of [0,1]){
+    let split=0,bend=0,glide=0
+    for(let i=0;i<120;i++){
+      const p=sample({seconds:i*.936/120,submerged}),s=p.skin
+      const back=j=>new Vector3(...a.legs[j][3]).applyMatrix4(s[21+4*j]).x
+      split=Math.max(split,Math.abs(back(2)-back(3)))
+      const root=new Vector3(...a.tail).applyMatrix4(s[0])
+      const end=new Vector3(...a.tail)
+      for(let k=0;k<8;k++){
+        if(k)assert.ok(end.clone().applyMatrix4(s[9+k]).distanceTo(end.clone().applyMatrix4(s[10+k]))<1e-8)
+        end.x-=a.tailLength/8
+      }
+      end.applyMatrix4(s[17]).sub(root)
+      bend=Math.max(bend,Math.abs(end.y))
+      if(i===60)glide=end.length()
+    }
+    if(submerged){
+      assert.ok(split<1e-7&&glide>a.tailLength*.999&&bend>.089)
+    }else assert.ok(split>.066&&bend<.066)
+  }
+})
+
+test('a moving lower lip opens independently of the nose in both otter meshes',()=>{
+  for(const far of [false,true]){
+    const model=modelFor('otter',far),a=model.anchors
+    const sample=makeMustelid({model,activity:'swim'})
+    const p=sample({seconds:.72,bite:1})
+    const upper=new Vector3(...a.lip).applyMatrix4(p.skin[4])
+    const lower=new Vector3(...a.lip).applyMatrix4(p.skin[9])
+    assert.ok(upper.y-lower.y>.025)
+    const closed=sample({seconds:.72,bite:0})
+    assert.ok(new Vector3(...a.lip).applyMatrix4(closed.skin[9]).distanceTo(upper)<1e-7)
+  }
+})
+
+test('badger neck heave stays within the observed walking and trotting bands',()=>{
+  const model=modelFor('badger'),a=model.anchors
+  for(const [activity,g,frequency] of [['walk',.336,2.98],['trot',.792,3.64]]){
+    const sample=makeMustelid({model,activity})
+    const heights=[],hz=120
+    let total=0,peaks=0
+    for(let i=0;i<hz*6;i++){
+      const p=sample({seconds:i/hz})
+      heights.push(p.position.y+new Vector3(...a.neck).applyMatrix4(p.skin[3]).y)
+      if(i>1){
+        const [u,v,w]=heights.slice(i-2)
+        total+=Math.abs(u-2*v+w)
+        if(v>u&&v>w)peaks++
+      }
+    }
+    assert.ok(Math.abs(total*hz*hz/(9.81*(heights.length-2))-g)<.05)
+    assert.ok(Math.abs(peaks/6-frequency)<.18)
   }
 })

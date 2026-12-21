@@ -1,5 +1,6 @@
 import { Vector2, Vector3 } from 'three'
 import { TAU, clamp, makeFrame, mod, offset, orient, smooth } from './frame.js'
+import { beePitch } from './insect-flight-tracks.js'
 
 const still = new Vector3()
 const lerp = (a, b, t) => a + (b - a) * t
@@ -106,7 +107,8 @@ export function makeBumblebee({ model, flower, home, phase = 0, period = 8 } = {
     // Keep beating throughout the return arc. Brake after actual touchdown.
     const beating = lerp(startBeat, 1, smooth(0, 0.09, since))
     pose.flight = lerp(beating, flap, smooth(1.15, 1.43, since))
-    pose.pitch = lerp(startPitch, (0.11 + 0.035 * Math.sin(4.1 * t)) * airborne, blend)
+    const launch = model.key === 'bumblebee' && available ? beePitch((u-.705)*period/.437) : 0
+    pose.pitch = lerp(startPitch, (0.11 + 0.035 * Math.sin(4.1 * t)) * airborne + 0.42 * launch, blend)
     pose.bank = lerp(startBank, 0.12 * side * airborne, blend)
     pose.landed = available && perched === 1 && blend === 1
     pose.state = !available ? 'escape' : pose.landed ? 'landed' : u < 0.5 ? 'approach' : 'takeoff'

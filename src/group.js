@@ -1,6 +1,9 @@
 import { Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three'
 import { makeSkinGroup } from './skin.js'
+import { birdWings } from './bird-wings.js'
+import { waderSkin } from './bird-strike.js'
 import { clamp, makeFrame, orient, TAU } from './frame.js'
+import { flightTrace, wingMotion } from './insect-flight-tracks.js'
 import { fieldLegWriter, legGeometry, legWriter, makeLimbTransform, probeGeometry } from './legs.js'
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1)
@@ -77,8 +80,11 @@ export function makeInsectGroup(parent, model, capacity, batchFar=false) {
   const low = model.distant ? makeParts(root, model.distant, capacity, true) : null
   const close = model.close ? makeParts(root,model.close,capacity,false) : null
   const parts = high.rows.concat(low?.rows ?? [], close?.rows ?? [])
+  const wings = model.kind==='bird'&&!farOnly ? birdWings(root,model,capacity,high,close) : null
+  let neck=null,neckFar=null
   const body = makeFrame(), inverse = new Matrix4(), basis = new Matrix4(), local = new Matrix4()
   const hinge = new Quaternion(), temp = new Quaternion(), size = new Vector3()
+  const trace = flightTrace(model), foreWing = new Vector3(), hindWing = new Vector3()
   const writeLegs = model.joints ? fieldLegWriter(model) : model.key === 'ground-beetle' ? legWriter() : null
   const limb = !model.joints && model.feet?.length ? makeLimbTransform() : null
   const stats = { visible: 0, near: 0, close: 0, far: 0, culled: 0, triangles: 0, calls: 0 }
@@ -95,6 +101,9 @@ export function makeInsectGroup(parent, model, capacity, batchFar=false) {
     if (!(root.matrixWorld.determinant() > 0)) throw new RangeError('Mirrored or singular parent')
     inverse.copy(root.matrixWorld).invert()
     for (const p of parts) p.mesh.count = 0
+    wings?.reset()
+    neck?.reset()
+    neckFar?.reset()
     open = true
   }
 
@@ -143,8 +152,19 @@ export function makeInsectGroup(parent, model, capacity, batchFar=false) {
     const fine = close && !far && (!view||d2<(view.closeSpans*model.span)**2)
     const rows = far ? low.rows : fine ? close.rows : high.rows
     if(fine) stats.close++
+    const blended = wings && !far && wings.place(pose)
+    const bend = pose.neckSkin && (far
+      ? (neckFar??=waderSkin(root,model.distant,capacity,low))
+      : (neck??=waderSkin(root,model,capacity,high)))?.place(pose)
     const [hz, arc, delay, fold] = pose.stroke ?? strokes[model.key] ?? defaultStroke
+    const clock = t * TAU * hz + phi
+    if (trace && f) {
+      wingMotion(foreWing, trace, clock, false)
+      wingMotion(hindWing, trace, clock, true, delay)
+    }
     for (const p of rows) {
+      if (blended && p.wing) continue
+      if (bend && p.part==='neck') continue
       const transform=pose.transforms?.[p.part]
       if (transform===null) continue
       if (transform!==undefined) {
@@ -171,12 +191,14 @@ export function makeInsectGroup(parent, model, capacity, batchFar=false) {
       } else if (p.paddle) {
         local.makeRotationY(p.paddle * (0.25 * Math.sin(15 * t + phi) - 0.08)).setPosition(p.pivot)
       } else if (p.side) {
-        const beat = t * TAU * hz + phi - (p.role === 'hind' ? delay : 0)
+        const hind = p.role === 'hind', beat = clock - (hind ? delay : 0)
+        const guide = trace && f ? (hind ? hindWing : foreWing) : null
+        const rise = guide ? guide.x : Math.sin(beat)
         const stroke = pose.stroke
-          ? (pose.wingAngle ?? 0) + f * arc * Math.sin(beat)
-          : f * (0.13 + arc * Math.sin(beat)) + (1 - f) * (fold ? 0.18 : -0.055)
+          ? (pose.wingAngle ?? 0) + f * arc * rise
+          : f * (0.13 + arc * rise) + (1 - f) * (fold ? 0.18 : -0.055)
         const closed = model.key === 'damselfly' || model.key === 'caddisfly'
-        const sweep = f * (0.073 * Math.cos(beat) - (p.role === 'hind' ? 0.06 : 0))
+        const sweep = f * ((guide ? guide.y : 0.073 * Math.cos(beat)) - (hind ? 0.06 : 0))
           - (1 - f) * fold
         hinge.setFromAxisAngle(X, -p.side * stroke)
         if (pose.stroke) {
@@ -191,7 +213,8 @@ export function makeInsectGroup(parent, model, capacity, batchFar=false) {
           const spread = model.key === 'hawk-moth' ? (p.role === 'hind' ? 0.18 : 0.56) * f : 0
           hinge.multiply(temp.setFromAxisAngle(Y, p.side * (sweep + spread)))
         }
-        hinge.multiply(temp.setFromAxisAngle(Z, f * (pose.stroke ? 0.09 : 0.17) * Math.cos(beat)))
+        const twist = guide ? guide.z : (pose.stroke ? 0.09 : 0.17) * Math.cos(beat)
+        hinge.multiply(temp.setFromAxisAngle(Z, f * twist))
         local.makeRotationFromQuaternion(hinge).setPosition(p.pivot)
       } else {
         local.makeTranslation(p.pivot.x, p.pivot.y, p.pivot.z)
@@ -227,6 +250,9 @@ export function makeInsectGroup(parent, model, capacity, batchFar=false) {
       stats.calls++
       stats.triangles += triangles * mesh.count
     }
+    wings?.finish(stats)
+    neck?.finish(stats)
+    neckFar?.finish(stats)
     root.visible = stats.visible > 0
     return stats
   }
@@ -236,6 +262,9 @@ export function makeInsectGroup(parent, model, capacity, batchFar=false) {
     disposed = true
     open = false
     root.removeFromParent()
+    wings?.dispose()
+    neck?.dispose()
+    neckFar?.dispose()
     for (const p of parts) p.mesh.dispose()
     for (const lod of [high, low, close]) for (const resource of lod?.owned ?? []) resource.dispose()
     root.clear()

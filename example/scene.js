@@ -10,7 +10,8 @@ import { clamp, mod, orient, smooth, offset } from '../src/frame.js'
 import { makePlot, freePlot, canopy } from './habitat.js'
 import { makeWake, makeReflection } from './wake.js'
 import { makeGlade } from './glade.js'
-import { gamebirdKeys } from '../src/gamebirds.js'
+import { gamebirdKeys, yardSwimmers } from '../src/gamebirds.js'
+import { farmAnimalKeys } from '../src/animals.js'
 import { aviary, birdFlight } from './aviary.js'
 import { makeVoleHunt } from '../src/hunt.js'
 import { hunting, fieldSite, suitability } from './sites.js'
@@ -19,8 +20,9 @@ export const labels = Object.fromEntries(Object.values(insectSpecies).map(s => [
 export const core = Object.keys(labels).slice(0, 3)
 export const crepuscular = key => ['caddisfly', 'firefly', 'silk-moth', 'dobsonfly', 'mosquito','edible-dormouse','glow-worm','lesser-glow-worm',
   'tawny-owl','barn-owl','eagle-owl','wood-mouse','common-mosquito','common-pipistrelle','hedgehog'].includes(key)
-const onRange=key=>gamebirdKeys.has(key)||['deer','boars','highlands','predators','burrows','mustelids','riverbank','woodlandEdge',
-  'equines','cattle','flock','farmyard','companions','cats'].includes(insectSpecies[key].pack)
+const farmMammals=new Set(farmAnimalKeys.filter(k=>insectSpecies[k].kind==='mammal'&&k!=='domestic-cat'))
+const onRange=key=>gamebirdKeys.has(key)||farmMammals.has(key)||
+  ['deer','boars','highlands','predators','burrows','mustelids','riverbank','woodlandEdge'].includes(insectSpecies[key].pack)
 const embeddedPacks = null
 export const availableSculpts = embeddedPacks ? [] : sculptKeys
 export const sculptSource = embeddedPacks ? null : new URL('../extras/sculpts/', import.meta.url)
@@ -269,6 +271,24 @@ function makeCameraRig(camera) {
       az=.434+spread*.169
       el=.167+.099*spread
       aim.addScaledVector(pose.up,model.span*.019*spread)
+      if(species==='indian-peacock'&&spread===0){
+        const show=settings.activity==='display'
+        // Fit the whole train through opening and folding without zooming
+        // in step with the feathers. In a walk it trails behind the body.
+        if(show){
+          distance*=1.33*Math.max(1,1.66/camera.aspect)
+          aim.addScaledVector(pose.up,-.064*model.fit)
+          az=1.439
+        }else{
+          aim.addScaledVector(pose.forward,-.31*model.fit).addScaledVector(pose.up,-.257*model.fit)
+          distance*=1.14
+        }
+      }else if(settings.activity==='dust-bathe'){
+        distance=Math.max(distance*1.35,model.span*1.97)
+        aim.addScaledVector(pose.up,-.09*model.fit)
+        el=.327
+      }else if(species==='runner-duck')distance*=1.243
+      else if(yardSwimmers.has(species))distance*=1.073
     }
     if(range&&macro&&!bird){
       forward.copy(pose.forward)
@@ -276,6 +296,7 @@ function makeCameraRig(camera) {
       el=model.motion==='hoof'?.112:.158
       az=.397
       distance=model.fit*(settings.clean?2.287:2.564)
+      if(action==='roll'||action==='wallow')distance*=1.152
       if(model.motion==='hoof'){
         const low=action==='graze'||action==='root'
         const horns=['stag','roe','fallow','sika','ibex','caribou','elk'].includes(model.anchors.type)
@@ -722,7 +743,7 @@ export async function makeStudy(canvas, settings) {
     }
   }
 
-  const useGlade=()=>onRange(settings.species)||insectSpecies[settings.species].pack==='poultry'&&
+  const useGlade=()=>onRange(settings.species)||yardSwimmers.has(settings.species)&&
     ['walk','ground','forage','alert'].includes(settings.activity)
   const meadow=()=>useGlade()?'glade/'+(settings.activity==='swim'||!settings.activity&&insectSpecies[settings.species].motion==='paddle'?'swim':'land'):hunting(settings)?'hunt':
     ['carnivores','reptiles','woodlandEdge','gastropods'].includes(insectSpecies[settings.species].pack)?'clearing':false

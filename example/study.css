@@ -75,7 +75,20 @@ h1 { margin: 14px 0 6px -3px; font: 400 clamp(50px, 5.4vw, 94px)/1.07 Georgia, s
 #gait option { color: #fff; background: #22332b }
 .clean #gaits { display:none }
 @media (max-width: 760px) { #gaits { top:67px } }
-@media (max-height: 530px) and (orientation: landscape) { #gaits { top:52px } }
+@media (max-height: 530px) and (orientation: landscape) {
+  #gaits { left:var(--pad); right:auto; top:52px }
+  #gait { min-width:0; padding-inline:1px; font-size:12px }
+  #gaits button { flex:0 0 27px }
+}
+@media (min-width:560px) and (max-height:530px) and (orientation:landscape) {
+  #gaits { top:8px; max-width:calc(50vw - var(--pad) - 124px) }
+}
+@media (min-width:560px) and (max-width:735px) and (max-height:530px) and (orientation:landscape) {
+  #viewer:has(#gaits:not([hidden])) .brand { visibility:hidden }
+}
+@media (min-width:736px) and (max-height:530px) and (orientation:landscape) {
+  #gaits { left:calc(var(--pad) + 46px); max-width:calc(50vw - var(--pad) - 176px) }
+}
 #activities { position: absolute; z-index: 2; top: clamp(84px, 10.1vh, 114px); right: var(--pad) }
 #activities button { font-size: 13px; padding: 7px 14px }
 .clean #activities { display:none }
@@ -155,7 +168,10 @@ dialog pre { font-size: 12px; line-height: 1.6; white-space: pre-wrap }
 #more { padding: 0 12px }
 #more svg { width: 21px; height: 21px; display: block }
 #more span { font-size: 13px; color: var(--amber) }
-.long-name { font-size: clamp(32px, 4vw, 75px) }
+.long-name { font-size: clamp(32px, 4vw, 75px); text-wrap: balance }
+@media (min-width: 871px) {
+  .caption { max-width: calc(100vw - 2*var(--pad) - 428px) }
+}
 @media (max-width: 1120px) {
   footer, .transport { gap: 12px }
   .species { gap: 4px }
@@ -239,7 +255,7 @@ dialog pre { font-size: 12px; line-height: 1.6; white-space: pre-wrap }
   .tools, .species { gap: 2px }
   .brand span,.brand small,.species svg,.lens svg,#replay { display: none }
   .caption, .lens { bottom: 12px; left: auto; right: var(--pad) }
-  .caption { left: var(--pad); right: auto }
+  .caption { left: var(--pad); right: auto; max-width: calc(100vw - 2*var(--pad) - 279px) }
   h1 { font-size: 30px; margin: 5px 0 }
   h1.long-name { font-size: clamp(20px, 3.8vw, 30px) }
   #latin,.kicker { font-size: 12px }
@@ -252,7 +268,6 @@ dialog pre { font-size: 12px; line-height: 1.6; white-space: pre-wrap }
   #panel { top: 54px; max-height: calc(100% - 60px) }
 }
 @media (max-width: 660px) and (max-height: 530px) and (orientation: landscape) {
-  .caption { max-width: calc(100vw - 308px) }
   .species button { font-size: 12px; padding-inline: 3px }
   #more span { display: none }
   .transport { width: 43%; gap: 7px }

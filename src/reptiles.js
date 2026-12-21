@@ -9,7 +9,9 @@ const style={
   'slow-worm':[.043,.044,.52,3.71],
   'grass-snake':[.266,.071,.962,4.59],
   'smooth-snake':[.139,.066,.829,3.86],
-  adder:[.128,.054,.913,4.04]
+  // Calibrated against the segmented 13-frame midline series from
+  // the adder clip in docs/MOTION.md. Mean and peak offsets are .026 and .095 body lengths.
+  adder:[.128,.054,.39,4.04]
 }
 const v=a=>new Vector3(...a)
 const angular=a=>atan2(sin(a),cos(a))
@@ -20,6 +22,23 @@ const working=(t,active)=>{
   const trailing=max(0,u-active+ramp)
   return lap*(active-ramp)+(u>=active?active-ramp:
     u-.5*ramp+(leading*leading-trailing*trailing)/(2*ramp))
+}
+// Small, frame-guided pose tracks keep the head independent of the body wave.
+// The wall-lizard keys follow the side/front alternation visible at 1 s
+// samples of the Ljubljana wall lizard (58–64 s). An 8 s loop repeats
+// the observed scan timing with a restrained, mirrored turn.
+const wallHeadTrack=[[0,-.27],[.65,.18],[1,.38],[2,.34],[2.75,.05],[3.3,-.28],
+  [4,-.32],[4.65,.13],[5.1,.38],[6,.34],[6.75,.05],[7.3,-.25],[8,-.27]]
+// The slow-worm briefly lifts its head and forward neck in the 10–16 s
+// section of the recording in docs/MOTION.md, then lowers them before moving on.
+const slowHeadTrack=[[0,0],[7,0],[9,.15],[10,.47],[12,.78],[14,.76],[16,.42],[18,.04],[22,0],[24,0]]
+function sampleTrack(points,time,period) {
+  const u=mod(time,period)
+  for(let i=1;i<points.length;i++) {
+    const a=points[i-1],b=points[i]
+    if(u<=b[0])return a[1]+(b[1]-a[1])*smooth(a[0],b[0],u)
+  }
+  return points.at(-1)[1]
 }
 
 export function makeReptile({model,ground,path,phase=0}={}) {
@@ -98,14 +117,22 @@ export function makeReptile({model,ground,path,phase=0}={}) {
     const moving=pace>.0007
     const progress=path?(input.pathDistance??time*speed):travel(time)
     const cycle=progress/step
-    const breath=.5+.5*sin(TAU*time*.476+phase)
-    const scan=sin(time*1.56+phase)*.103+.061*sin(time*2.85)
+    // The clips show long still periods between head movements. Their frame
+    // cadence does not resolve chest expansion reliably, so respiration stays
+    // a low-amplitude proxy at the slower visible timescale.
+    const breath=.5+.5*sin(TAU*time*(lizard?.17:slow?.12:.105)+phase)
+    const breathing=2*breath-1
+    const phaseTurn=phase/TAU*(lizard?8:24)
+    const scan=lizard?
+      sampleTrack(wallHeadTrack,time+phaseTurn,8)*(model.key==='sand-lizard'?.72:1):
+      sin(TAU*time/14+phase)*.078+.035*sin(TAU*time/7.8+phase*.57)
     const alert=clamp(input.alarm??0)
     const watch=1-weight
     const look=scan*(.273+.87*watch)*(1-.9*alert)
-    const lift=smooth(.036,.395,watch)*(.051+.068*breath)
+    const headLift=slow?.235*sampleTrack(slowHeadTrack,time+phaseTurn,24):0
+    const lift=smooth(.036,.395,watch)*(.051+.068*breath)+headLift+.11*alert
     const nudge=clamp(input.bite??0)
-    const nod=lift+.026*sin(3.14*time+phase)-.243*nudge
+    const nod=lift+.018*breathing-.243*nudge
     pose.seconds=time;pose.breath=breath;pose.headLook=look;pose.stride=weight
     pose.state=moving?lizard?'walking':'slithering':'resting'
     pose.action=moving?lizard?'Scuttling':'Slithering':'Pausing'
@@ -151,7 +178,7 @@ export function makeReptile({model,ground,path,phase=0}={}) {
     for(let i=0;i<n;i++) {
       const r=rest[i],p=pivots[i]
       const middle=lizard?smooth(-.041,.014,r.x):.34
-      const rise=middle*(lizard?.00107:.00053)*(breath-.149)+
+      const rise=middle*(lizard?.00107:.00053)*breathing+
         smooth(neck-span*.117,neck,r.x)*lift*(lizard?.017:.023)
       onGround(p.x,p.z,r.y+rise,p)
     }
@@ -167,7 +194,7 @@ export function makeReptile({model,ground,path,phase=0}={}) {
       const a=pivots[max(0,i-1)],b=pivots[i+1],a0=rest[max(0,i-1)],b0=rest[i+1]
       const tilt=atan2(b.y-a.y,hypot(b.x-a.x,b.z-a.z))-atan2(b0.y-a0.y,b0.x-a0.x)
       const turn=atan2(b.z-a.z,b.x-a.x)
-      delta(i,r,p,0,-turn,tilt,scale.set(1,1+.019*breath,1+.031*breath))
+      delta(i,r,p,0,-turn,tilt,scale.set(1,1+.008*breathing,1+.014*breathing))
     }
 
     const skull=skin[headBone]

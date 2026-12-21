@@ -176,6 +176,7 @@ export function flora(surface,random,scale,water,curved,field) {
     const a=TAU*random(),r=i<2910?random()**.59*1.55:sqrt(random())*5.88
     const x=r*cos(a),z=r*sin(a),d=sin(x*6.37+1.068*sin(z*9))+cos(z*10.91+x*2)
     if(water&&(field?z<-.72-.08*cos(x*2.35):r<1.92+.19*cos(a*3.1)))continue
+    if(field?.bare?.(x*scale,z*scale))continue
     if(d<-.792&&random()>.289)continue
     const bank=smooth(3.43,5.55,r)
     const clump=(.734+.13*d+random()*.55)

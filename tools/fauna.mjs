@@ -16,6 +16,7 @@ const license=await readFile('LICENSE','utf8')
 // All new models are authored in metres. Flatten nested shapes under each
 // joint, retaining the local pivot and per-vertex linear colours.
 const skin=new T.MeshStandardMaterial({name:'plumage',vertexColors:true,side:T.DoubleSide,roughness:0.79})
+const down=new T.MeshStandardMaterial({name:'down',vertexColors:true,side:T.DoubleSide,roughness:.974})
 const gloss=new T.MeshStandardMaterial({name:'wet cuticle',vertexColors:true,side:T.DoubleSide,roughness:0.39})
 const eye=new T.MeshStandardMaterial({name:'cornea',vertexColors:true,side:T.DoubleSide,roughness:0.19})
 const silk=new T.MeshStandardMaterial({name:'gauze',vertexColors:true,transparent:true,opacity:0.62,
@@ -66,12 +67,13 @@ function merge(joint) {
 
 async function makeScene(entry,far) {
   const {key,kind,motion,pack}=entry
-  const build=pack==='poultry'?(await import('./poultry.mjs')).buildPoultry:
+  const build=pack==='poultry'||pack==='farmWater'||pack==='farmBirds'?(await import('./poultry.mjs')).buildPoultry:
     kind==='bird'?(await import('./birds.mjs')).buildBird:
     motion==='hoof'?(await import('./ungulates.mjs')).buildUngulate:
     pack==='mustelids'?(await import('./mustelids.mjs')).buildMustelid:
     motion==='stride'?(await import('./carnivores.mjs')).buildCarnivore:
-    pack==='farmyard'?(await import('./woodland.mjs')).buildWoodland:
+    pack==='farmyard'||pack==='rabbitry'?(await import('./woodland.mjs')).buildWoodland:
+    pack==='farmSmall'?(await import('./riverbank.mjs')).buildBankMammal:
     pack==='riverbank'||pack==='burrows'&&motion==='amble'?(await import('./riverbank.mjs')).buildBankMammal:
     pack==='burrows'?(await import('./woodland.mjs')).buildWoodland:
     pack==='gastropods'?(await import('./gastropods.mjs')).buildGastropod:
@@ -99,7 +101,8 @@ async function makeScene(entry,far) {
     const {name:part,position:p,userData:{copies=1}}=joint
     assert.ok(part && joint.quaternion.w===1 && joint.scale.equals(new T.Vector3(1,1,1)),key+'/'+part)
     const mesh=new T.Mesh(merge(joint),part.startsWith('eye')?eye:part.startsWith('silkwing')?silk:part==='lantern'?light:
-      key==='earthworm'||kind==='amphibian'||kind==='fish'||kind==='mollusc'&&part!=='shell'?gloss:skin)
+      key==='earthworm'||kind==='amphibian'||kind==='fish'||kind==='mollusc'&&part!=='shell'?gloss:
+      kind==='bird'&&anchors.young&&['body','head','neck','mantle'].includes(part)?down:skin)
     mesh.position.copy(p)
     mesh.name=key+'-'+part
     mesh.userData={part,copies}

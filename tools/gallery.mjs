@@ -193,6 +193,9 @@ await withBrowser(async (browser, url) => {
       'persian-kitten':.587,'norwegian-forest-kitten':.41,'siamese-kitten':.517,
       'shepherd-dog':.419,kitten:.65,'grey-horse':.23,'wild-boar':.254,otter:.41,badger:.31,
       roach:.74,stickleback:.344,'red-slug':.87,'roman-snail':.229,
+      'indian-peacock':4.83,'runner-duck':.091,'domestic-pigeon':.126,'turkey-hen':.371,'guinea-keet':.128,
+      haflinger:.39,friesian:.298,'bernese-mountain-dog':.52,labrador:.209,'farm-terrier':.733,puppy:.536,
+      'dwarf-rabbit':.6,'domestic-rabbit-kit':.306,'german-giant':.082,'black-cat':.694,'calico-cat':.528,
     }
     const poses={
       'red-squirrel':'alert','brown-hare':'bound','wild-rabbit':'idle',hedgehog:'walk',
@@ -205,6 +208,9 @@ await withBrowser(async (browser, url) => {
       'brown-bear':'walk','red-deer':'walk','wild-boar':'root', 'fallow-deer':'walk',
       capercaillie:'alert',turkey:'alert',rooster:'walk','black-grouse':'alert',
       'domestic-duck':'walk','domestic-goose':'walk',cow:'walk',calf:'walk','grey-horse':'trot',
+      'indian-peacock':'display','runner-duck':'walk','turkey-hen':'alert',duckling:'walk',gosling:'walk',
+      'dwarf-rabbit':'idle','domestic-rabbit-kit':'idle','german-giant':'idle','house-mouse':'alert',
+      'black-cat':'sit','calico-cat':'sit','white-cat':'walk',puppy:'sit','farm-dog':'walk',friesian:'trot',
     }
     const onLeaf=['leaf','roost','stalk','sway','leap','jump','sally','reed','roof']
     const onEarth=['walk','spring','tucked','trail','scurry']
@@ -224,8 +230,8 @@ await withBrowser(async (browser, url) => {
         const flying=side&&['swallow','swift','martin','gull','kite','soar','tern'].includes(entry.profile)
         const perched=side&&!flying&&entry.habitat==='perch'
         const swimmer=side&&!poses[key]&&['swim','wade'].includes(entry.habitat)
-        const pale=['domestic-goose','domestic-duck','grey-horse','mountain-hare','rock-ptarmigan','sheep','lamb','barn-owl','great-egret','white-stork','mute-swan','small-white','orange-tip','brimstone'].includes(key)
-        const dark=['black-grouse','capercaillie','badger','wild-boar','brown-bear','water-buffalo','blackbird','swift','jackdaw','carrion-crow','european-mole','alpine-salamander','starling','coot','moorhen'].includes(key)
+        const pale=['white-cat','duckling','gosling','dwarf-rabbit','domestic-goose','domestic-duck','grey-horse','mountain-hare','rock-ptarmigan','sheep','lamb','barn-owl','great-egret','white-stork','mute-swan','small-white','orange-tip','brimstone'].includes(key)
+        const dark=['black-cat','friesian','angus','black-rat','black-grouse','capercaillie','badger','wild-boar','brown-bear','water-buffalo','blackbird','swift','jackdaw','carrion-crow','european-mole','alpine-salamander','starling','coot','moorhen'].includes(key)
         const {motion}=entry
         const folded=['common-blue','brimstone','comma'].includes(key)
         const airborne=pack==='twilight'||model.kind==='fish'
@@ -257,7 +263,8 @@ await withBrowser(async (browser, url) => {
         batch.root.matrix.makeBasis(pose.forward,pose.up,new T.Vector3().crossVectors(pose.forward,pose.up))
           .setPosition(pose.position).invert()
         batch.root.matrixWorldNeedsUpdate=true
-        if (side) camera.position.set(entry.profile==='owl'?3.76:flying?1.54:key==='mute-swan'?0.183:
+        if(key==='indian-peacock')camera.position.set(1,.129,.19)
+        else if (side) camera.position.set(entry.profile==='owl'?3.76:flying?1.54:key==='mute-swan'?0.183:
           0.26+0.59*Math.abs(Math.sin(t*7.923+entry.length*29.31)),
           flying?2.44:swimmer?0.298:0.192,flying?0.91:1.0).multiplyScalar(4)
         else if (motion==='hawking') camera.position.set(1.38,1.29,.49)

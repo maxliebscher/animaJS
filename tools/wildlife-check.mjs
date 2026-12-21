@@ -11,7 +11,10 @@ const tests={
   bloom:[1.36,'feed'],bask:[2.56,'catch'],night:[3.23,'catch'],stream:[1.92,'group'],
   deer:[3.92,'feed'],boar:[4.11,'feed'],wolf:[1.27,'spot'],ridge:[4.12,'feed'],sett:[1.55,'catch'],
   flush:[2.13,'feed'],lodge:[4.8,'feed'],otter:[2.21,'catch'],
-  stable:[4.35,'feed'],pasture:[4.79,'feed'],yard:[1.56,'feed'],kittens:[3.45,'feed']
+  stable:[4.35,'feed'],pasture:[4.79,'feed'],yard:[1.56,'feed'],kittens:[3.45,'feed'],
+  sheepdog:[5.19,'herd'],milktime:[3.72,'nurse'],grazing:[4.32,'ruminate'],lambs:[3.47,'nurse'],
+  wallow:[5.26,'wallow'],rolling:[4.483,'roll'],dust:[4.83,'dust-bathe'],ducklings:[4.72,'feed'],
+  goslings:[2.36,'forage'],train:[5.31,'display'],watchdog:[1.63,'feed'],rabbitry:[1.67,'feed'],granary:[2.83,'miss']
 }
 const records=[]
 await withBrowser(async(browser,url)=>{
@@ -48,7 +51,7 @@ await withBrowser(async(browser,url)=>{
     const numbers=[]
     assert.equal(await page.locator('#habitat option').count(),Object.keys(tests).length)
     for(const [id,[time,expected]] of Object.entries(tests)) {
-      if(offline&&!['rain','cat','kestrel','stream','deer','stable','flush','lodge','yard'].includes(id))continue
+      if(offline&&!['rain','cat','kestrel','stream','deer','stable','flush','lodge','yard','sheepdog','milktime','ducklings','train','rolling','dust'].includes(id))continue
       if(id!=='rain')await choose(id)
       await seek(time)
       const study=await info()
@@ -56,7 +59,29 @@ await withBrowser(async(browser,url)=>{
       assert.equal(study.focus,encounters[id].focus)
       assert.equal(study.missing,0,id)
       assert.ok(study.visible>0&&study.calls>0&&study.triangles>0,JSON.stringify(study))
-      assert.ok(expected==='group'?study.state===expected:await event(expected),JSON.stringify(study))
+      const expectEvent=['catch','spot','birth','feed','miss'].includes(expected)
+      assert.ok(expectEvent?await event(expected):study.state===expected,JSON.stringify(study))
+      if(id==='sheepdog'){
+        await seek(14)
+        assert.ok(await event('gathered'))
+        await page.click('#shift')
+        await seek(33)
+        const inside=await page.evaluate(()=>window.living.world.actors.slice(1).every(a=>Math.hypot(a.x+4,a.z)<1.76))
+        assert.ok(inside,'collie reverses the drive')
+      }
+      if(id==='watchdog'){
+        await page.click('#approach')
+        await seek(time+.52)
+        assert.ok(await event('bark'))
+        await page.click('#approach')
+      }
+      if(id==='ducklings'||id==='goslings'){
+        const afloat=await page.evaluate(()=>window.living.layer.poses.get(1)?.afloat)
+        assert.equal(afloat,true)
+      }
+      if(id==='lambs'||id==='milktime'){
+        assert.equal(await page.evaluate(()=>window.living.world.get(2).state),'suckle')
+      }
       await page.click('[data-field=overview]')
       assert.equal(await page.evaluate(()=>window.living.settings.wide),true)
       await page.click('[data-field=follow]')

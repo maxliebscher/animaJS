@@ -1,11 +1,13 @@
 import { Matrix4, Quaternion, Vector2, Vector3 } from 'three'
 import { clamp, makeFrame, makeSurface, mod, orient, smooth, TAU } from './frame.js'
+import { scull, sticklePitch, swimBend } from './freshwater-tracks.js'
 
 const rigs={
   roach:{bones:8,route:.24,depth:.55,amplitude:.32,beat:2.45},
   stickleback:{bones:13,route:.39,depth:.58,amplitude:.43,beat:5.7},
 }
 const X=new Vector3(1,0,0),Y=new Vector3(0,1,0),Z=new Vector3(0,0,1)
+const bends=[0,.18,.41,.63,.87,1],sways=[-.18,.24,.39,.55,.73,1]
 
 function fromPath(path,t,out){
   const result=path(t,out)
@@ -30,7 +32,7 @@ export function makeFreshwater({model,water,ground,phase=0,path}={}){
   const pose={...makeFrame(),phase,seconds:0,uv:new Vector2(),skin,state:'schooling',action:'Cruising',flight:0,rise:0,bank:0,pitch:0}
   const base=makeFrame(),uv=new Vector2(),before=new Vector2(),after=new Vector2()
   const heading=new Vector3(),offset=new Vector3()
-  const q=new Quaternion(),one=new Vector3(1,1,1)
+  const q=new Quaternion(),sweep=new Quaternion(),one=new Vector3(1,1,1)
   const roach=model.key==='roach',stick=spec.bones>8
   const rig=model.anchors
   const pectoralPivots=rig.pectoral.map(p=>new Vector3(...p))
@@ -39,17 +41,19 @@ export function makeFreshwater({model,water,ground,phase=0,path}={}){
   const pelvicPivots=rig.pelvic.map(p=>new Vector3(...p))
   const angles=new Float64Array(6),local=new Matrix4()
   // Attach rigid fins to the same interpolated bend as the trunk.
-  function fin(id,pivot,axis,angle) {
+  function fin(id,pivot,axis,angle,yaw=0,roll=0) {
     let i=0
     while(i<4&&pivot.x<rig.spine[i+1])i++
     const k=clamp((rig.spine[i]-pivot.x)/(rig.spine[i]-rig.spine[i+1]))
     const a=skin[i].elements,b=skin[i+1].elements,e=local.elements
     for(let j=0;j<16;j++)e[j]=a[j]+k*(b[j]-a[j])
-    writeBone(id,pivot,axis,angle).premultiply(local)
+    writeBone(id,pivot,axis,angle,yaw,roll).premultiply(local)
   }
-  function writeBone(id,at,axisVector,angle){
+  function writeBone(id,at,axisVector,angle,yaw=0,roll=0){
     const matrix=skin[id]
     q.setFromAxisAngle(axisVector,angle)
+    if(yaw)q.premultiply(sweep.setFromAxisAngle(Y,yaw))
+    if(roll)q.multiply(sweep.setFromAxisAngle(X,roll))
     offset.copy(at).applyQuaternion(q).negate().add(at)
     return matrix.compose(offset,q,one)
   }
@@ -79,30 +83,35 @@ export function makeFreshwater({model,water,ground,phase=0,path}={}){
     const darting=stick&&!stationary?dart(seconds,phase):0
     const cruise=clamp(speed/.055,.26,1.38)
     const sway=Math.sin(seconds*TAU*(spec.beat*.27)+phase)*.034
-    const depth=-(model.span*spec.depth)+.0028*Math.sin(seconds*2.7+phase)+.0018*Math.sin(seconds*1.1+phase*.5)
+    const pitch=stick?sticklePitch(seconds+phase*.47,stationary):.014*Math.sin(seconds*TAU*.41+phase)
+    const depth=-(model.span*spec.depth)+.0028*Math.sin(seconds*2.7+phase)+.0018*Math.sin(seconds*1.1+phase*.5)+Math.min(0,pitch)*model.span*.37
     pose.position.copy(base.position).addScaledVector(base.up,depth)
     pose.seconds=seconds;pose.uv.copy(uv);pose.rise=depth
     pose.bank=clamp(-curvature*2.1,-.16,.16)+.028*Math.sin(seconds*1.8+phase)
-    pose.pitch=.022*Math.sin(seconds*1.31+phase)+(stick?.034: .014)*Math.sin(seconds*TAU*.41+phase)
-    orient(pose,base.up,heading,pose.bank,pose.pitch)
-    const beat=TAU*spec.beat*seconds+phase
+    pose.pitch=pitch+.022*Math.sin(seconds*1.31+phase)
+    // The skin batch applies bank and pitch once, after path orientation.
+    orient(pose,base.up,heading)
+    const beat=TAU*spec.beat*seconds+phase,u=mod(beat/TAU,1)
     const amp=spec.amplitude*(stationary?.28:.49+.51*cruise)*(1+.25*darting)
     const turn=clamp(curvature*.71,-.36,.36)
-    angles[0]=-sway*.18
-    angles[1]=sway*.24+amp*.08*Math.sin(beat-.35)+turn*.18
-    angles[2]=sway*.39+amp*.22*Math.sin(beat-.72)+turn*.41
-    angles[3]=sway*.55+amp*.43*Math.sin(beat-1.08)+turn*.63
-    angles[4]=sway*.73+amp*.72*Math.sin(beat-1.48)+turn*.87
-    angles[5]=sway+amp*Math.sin(beat-1.82)+turn
+    for(let i=0;i<6;i++)angles[i]=sway*sways[i]+amp*swimBend(u,i)+turn*bends[i]
     // The local change of heading adds to the predecessor's angle. This
     // carries the entire tail downstream instead of rotating it in place.
     writeBone(0,spinePivots[0],Y,angles[0])
     for(let i=1;i<6;i++) writeBone(i,spinePivots[i],Y,angles[i]-angles[i-1]).premultiply(skin[i-1])
-    const pectoralHz=roach?1.55:4.15,pecBeat=TAU*pectoralHz*seconds+phase
+    const pectoralHz=roach?1.55:3.125,pecBeat=TAU*pectoralHz*seconds+phase
     for(let side=0;side<2;side++){
       const sign=side===0?1:-1
-      const flap=(roach?.20:.31)*Math.sin(pecBeat+side*.12)+(.085*darting*Math.sin(beat*.41+side))
-      fin(6+side,pectoralPivots[side],X,sign*flap)
+      if(roach){
+        fin(6+side,pectoralPivots[side],X,sign*.20*Math.sin(pecBeat+side*.12))
+      }else{
+        const cycle=mod(pecBeat/TAU+side*.019,1),reach=scull(cycle)
+        // The visible ray sweeps down and out from a fixed root.
+        // Fold the fan against the side in a burst.
+        const open=1-.76*darting
+        fin(6+side,pectoralPivots[side],Z,(.17+.84*reach)*open,
+          sign*(.13+.39*scull(mod(cycle+.21,1)))*open,sign*(.09-.28*reach)*open)
+      }
     }
     if(stick){
       for(let i=0;i<3;i++){

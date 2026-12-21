@@ -1,9 +1,12 @@
 import * as T from 'three'
 import { animalSpecies } from '../src/animals.js'
-import {poultryWings,poultryHead} from './birds.mjs'
+import {poultryWings,poultryHead,makeTailFan} from './birds.mjs'
+import {farmBirdForms,farmBirdColours,farmBirdKeys,waterFarmBirds,youngFarmBirds,
+  farmBirdFamily,farmBodyTone,farmWingTone,addFarmBirdDetails} from './farm-birds.mjs'
 
 export const poultryKeys=Object.freeze([
   'rooster','hen','chick','turkey','guinea-fowl','domestic-duck','domestic-goose',
+  ...farmBirdKeys,
 ])
 
 const colors={
@@ -41,7 +44,7 @@ const forms={
     bill:.041,tail:.271,tailUp:.101,leg:.207,wing:.238,hipX:-.055,hipY:-.133,fan:.192},
   chick:{ax:.33,ay:.203,az:.205,head:.146,headX:.253,headY:.231,neckX:.13,neckY:.045,
     bill:.078,tail:.1,tailUp:.02,leg:.14,wing:.18,hipX:-.03,hipY:-.17,fan:.11},
-  turkey:{ax:.303,ay:.189,az:.188,head:.046,headX:.316,headY:.353,neckX:.143,neckY:.057,
+  turkey:{ax:.303,ay:.189,az:.188,head:.049,headX:.282,headY:.324,neckX:.143,neckY:.057,
     bill:.033,tail:.36,tailUp:.157,leg:.243,wing:.299,hipX:-.064,hipY:-.141,fan:.46},
   'guinea-fowl':{ax:.285,ay:.19,az:.178,head:.068,headX:.27,headY:.243,neckX:.145,neckY:.048,
     bill:.045,tail:.21,tailUp:-.04,leg:.22,wing:.238,hipX:-.066,hipY:-.16,fan:.19},
@@ -50,6 +53,8 @@ const forms={
   'domestic-goose':{ax:.315,ay:.183,az:.171,head:.061,headX:.282,headY:.478,neckX:.174,neckY:.043,
     bill:.078,tail:.145,tailUp:.035,leg:.19,wing:.24,hipX:-.073,hipY:-.15,fan:.16},
 }
+Object.assign(colors,farmBirdColours)
+Object.assign(forms,farmBirdForms)
 
 const bodyProfiles={
   chicken:[[-1.221,.133,.119,.019],[-1.08,.46,-.261,.438],[-.817,.679,-.627,.712],
@@ -60,7 +65,7 @@ const bodyProfiles={
     [.28,.94,-.96,.98],[.65,.73,-.79,.82],[.94,.4,-.44,.51],[1.08,.06,-.06,.008]],
   turkey:[[-1.241,.131,.09,.019],[-1.049,.417,-.394,.47],[-.823,.794,-.822,.817],
     [-.528,.993,-.987,.954],[-.128,1.032,-1.024,1],[.284,1.034,-1.039,.98],
-    [.627,.93,-.951,.888],[.92,.799,-.64,.736],[1.07,.611,-.28,.541],[1.162,.274,.14,.123]],
+    [.627,.93,-.951,.888],[.92,.799,-.64,.736],[1.07,.569,-.312,.491],[1.161,.161,.15,.008]],
   guinea:[[-1.2,-.12,-.2,.01],[-.98,.35,-.65,.52],[-.6,.76,-.92,.86],[-.1,.98,-1.02,1],
     [.38,.88,-.94,.97],[.78,.53,-.64,.72],[1.04,.13,-.18,.16]],
   water:[[-1.296,.539,.387,.019],[-1.071,.716,-.184,.471],[-.799,.812,-.714,.862],
@@ -204,7 +209,7 @@ function addChickenComb(head,key,form,c,far=false) {
       [r*.683,-r*.746,z*.974,r*scale*.733,r*scale*.445],
       [r*.593,-r*length*.77,z*.719,r*scale*.899,r*scale*.373],
       [r*.542,-r*length*.956,z*.688,r*scale*.62,r*scale*.227],
-      [r*.534,-r*length,z*.686,r*scale*.163,r*scale*.103]],c.wattle,far,far?3:8)
+      [r*.534,-r*length,z*.686,r*scale*.163,r*scale*.103]],c.wattle,far,far?3:key==='rooster'?7:8)
     solidSphere(head,[-form.headRadius*.27,-form.headRadius*.12,side*form.headWidth*.9],
       [form.headRadius*.23,form.headRadius*.18,form.headRadius*.075],c.skin,far,0)
   }
@@ -238,10 +243,11 @@ function addGuineaFace(head,form,c,far=false) {
   }
 }
 
-function addTurkeyTail(tail,form,c,far=false) {
-  const n=far?7:19,L=form.L
+function addTurkeyTail(tail,form,c,far=false,displayJoint) {
+  const n=displayJoint?0:far?7:19,L=form.L
   // Curved overlapping rectrices share a low root under the tail coverts.
-  // The alert pose fans them about that root, the flight pose trails them.
+  // The tom opens his fan one feather at a time.
+  if(displayJoint)makeTailFan('turkey',tail,displayJoint,L,far)
   for(let i=0;i<n;i++){
     const f=i/(n-1)*2-1,a=Math.abs(f),z=f*form.fan*L*.554
     const base=[.074*L,-.018*L,z*.144]
@@ -254,8 +260,9 @@ function addTurkeyTail(tail,form,c,far=false) {
   }
   for(let i=0;i<(far?3:9);i++){
     const f=i/(far?2:8)*2-1
-    addFeather(tail,[.061*L,.042*L,f*.04*L],[-.016*L,.141*L,f*.089*L],
-      [-(.136-.03*f*f)*L,.146*L,f*.141*L],.054*L,c.body,far,
+    const y=displayJoint?-.033:.146
+    addFeather(tail,[.061*L,.042*L,f*.04*L],[-.016*L,(displayJoint?.018:.141)*L,f*.089*L],
+      [-(.136-.03*f*f)*L,y*L,f*.141*L],.054*L,c.body,far,
       {thickness:.006*L,plane:[0,1,0],detail:0,shaft:.067})
   }
 }
@@ -295,7 +302,7 @@ function addWaterTail(tail,key,form,c,far=false) {
   const n=far?5:8,L=form.L,len=form.tail*L,w=form.fan*L
   for(let i=0;i<n;i++) {
     const f=i/(n-1)*2-1
-    const curl=key==='domestic-duck'&&i>=n-2?.025*L:0
+    const curl=(key==='domestic-duck'||key==='domestic-drake')&&i>=n-2?.025*L:0
     addFeather(tail,[0,0,f*w*.12],[-len*.48,form.tailUp*L*.32+curl*.7,f*w*.32],
       [-len,form.tailUp*L+curl,f*w*.47],w/(far?7:19),c.tail,far,
       {thickness:.008*L,plane:[1,0,0],detail:0})
@@ -303,6 +310,7 @@ function addWaterTail(tail,key,form,c,far=false) {
 }
 
 function foldedWingTone(key,u,v,layer=0,index=0,across=0) {
+  if(farmBirdForms[key])return farmWingTone(key,u,v,layer,index,across)
   const c=colors[key],base=hexColor(key==='turkey'?c.wing:key==='guinea-fowl'?c.wing:c.back)
   if(key==='rooster') {
     if(v<.24)return mix(hexColor(c.neck),hexColor(c.back),.28+.18*layer)
@@ -317,8 +325,8 @@ function foldedWingTone(key,u,v,layer=0,index=0,across=0) {
     return mix(tan,deep,v>.55?.72:.34)
   }
   if(key==='turkey') {
-    const bronze=mix(hexColor(c.bronze),hexColor(c.body),.25+.12*(index%2))
-    return mix(base,bronze,.26+.1*Math.sin(index*2.3+layer))
+    const bronze=mix(hexColor(0xbab5a8),hexColor(0x27232a),.13+.12*(index%2))
+    return mix(hexColor(0x312c29),bronze,(.202+.182*Math.sin(47*u-4*v+1.8*index))*(layer===0?1.45:.73))
   }
   if(key==='guinea-fowl')return mix(base,hexColor(c.light),across>.83?.4:.035)
   if(key==='domestic-duck'||key==='domestic-goose')
@@ -329,17 +337,23 @@ function foldedWingTone(key,u,v,layer=0,index=0,across=0) {
 function capturedWingLight(key) { return colors[key].light }
 
 function addFoldedWing(mantle,key,form,side,far=false) {
-  const L=form.L,tip=key==='rooster' ? .78 : key==='hen' ? .8 : key==='chick' ? .62 :
+  const L=form.L,young=youngFarmBirds.has(key),tip=young?.54:key==='rooster' ? .78 : key==='hen' ? .8 : key==='chick' ? .62 :
     key==='turkey' ? .78 : key==='guinea-fowl' ? .76 : .84
   const fold=(u,v,depth=0)=>{
     const radius=Math.pow(Math.max(0,Math.sin(Math.PI*Math.pow(u,.74))),.63)*(1-.18*u)
     const x=.56-(.56+tip)*u+(.56-v)*.23*Math.sin(Math.PI*u)
     const y=.49-.88*u+(.5-v)*1.2*radius
-    return bodySurface(form,key,x,y,side,L*(.004+depth))
+    const p=bodySurface(form,key,x,y,side,L*(.004+depth))
+    if(key==='turkey'){
+      p[0]-=L*.148*u**3
+      p[1]-=L*.014*u**2
+      p[2]+=L*.023*side*u**2
+    }
+    return p
   }
   const baseTone=(u,v)=>foldedWingTone(key,u,v)
   addGrid(mantle,far?12:32,far?6:16,(u,v)=>fold(u,v),baseTone,far)
-  if(far)return
+  if(far||young)return
   const layers=[[6,.285,.998,.145],[7,.145,.711,.154],[9,.046,.484,.15],[9,.018,.299,.137]]
   for(let layer=0;layer<layers.length;layer++) {
     const [count,start,stop,width]=layers[layer]
@@ -366,17 +380,23 @@ function addFoldedWing(mantle,key,form,side,far=false) {
   }
 }
 
-function legAndFoot(feet,key,form,c,far=false) {
-  const L=form.L,leg=form.leg*L,web=key==='domestic-duck'||key==='domestic-goose'
+function legAndFoot(feet,key,form,c,far=false,tibia,shank) {
+  const L=form.L,leg=form.leg*L,web=key==='domestic-duck'||key==='domestic-goose'||waterFarmBirds.has(key)
   const rad=(key==='turkey'?.014:key==='guinea-fowl'?.013:key==='chick'?.015:.012)*L
   const skin=c.leg
   const scaly=(u,v)=>u<.27||Math.sin(u*48)>0.88?mix(hexColor(skin),hexColor(c.dark),.19):skin
-  addLoft(feet,[[0,0,0,rad*2.7,rad*1.671],[-.026*L,-leg*.251,0,rad*1.5,rad],
-    [-.037*L,-leg*.382,0,rad*1.09,rad],[-.03*L,-leg*.451,0,rad*.923,rad*.9],
-    [.013*L,-leg*.77,0,rad*.68,rad*.63],[.038*L,-leg*.86,0,rad*.79,rad*.78]],scaly,far,far?5:8)
+  // The tibiotarsus and the tarsometatarsus pivot independently. The
+  // digits keep their old local origin so terrain contact is unchanged.
+  if(tibia){
+    addLoft(tibia,[[0,0,0,rad*2.7,rad*1.671],[-.026*L,-leg*.251,0,rad*1.5,rad],
+      [-.037*L,-leg*.382,0,rad*1.09,rad]],scaly,far,8)
+    addLoft(shank,[[0,0,0,rad*1.12,rad],[.007*L,-leg*.069,0,rad*.923,rad*.9],
+      [.05*L,-leg*.388,0,rad*.68,rad*.63],[.071*L,-leg*.478,0,rad*.79,rad*.78]],scaly,far,8)
+    if(!far)solidSphere(shank,[0,0,0],[1.09*rad,1.14*rad,rad],mix(hexColor(skin),hexColor(c.dark),.17),false,.48)
+  }
   for(let i=0;i<3;i++) {
     const spread=(i-1)*.43,baseX=.034*L,tipX=web?.13*L:.11*L
-    const z0=spread*rad*.55,z1=spread*(web?L*.086:L*.048)
+    const z0=spread*rad*.55,z1=spread*(web?L*.138:L*.048)
     addLoft(feet,[[baseX,-leg*.86,z0,rad*.56,rad*.45],
       [tipX*.4,-leg*.91,z1*.63,rad*.4,rad*.35],[tipX*.82,-leg*.92,z1,rad*.27,rad*.24],
       [tipX,-leg*.915,z1,rad*.07,rad*.08]],skin,far,far?5:7)
@@ -387,17 +407,21 @@ function legAndFoot(feet,key,form,c,far=false) {
     }
   }
   if(web) {
-    const pos=[],rgb=[],idx=[],y=-leg*.91,w=L*.09,x=.04*L
-    const rows=far?3:8,cols=far?3:9,col=new T.Color(c.web)
+    // The fan grows out of the three toe bones. Follow their actual
+    // lengths and splay, including the small recess between two tips.
+    const pos=[],rgb=[],idx=[],rows=far?3:9,cols=far?4:12,col=new T.Color(c.web)
+    const xs=[.034*L,.052*L,.1066*L,.13*L],ys=[-.86*leg,-.91*leg,-.92*leg,-.915*leg]
+    const zs=[.43*rad*.55,.43*L*.138*.63,.43*L*.138,.43*L*.138]
     for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++) {
-      const u=i/rows,v=j/cols
-      const z=(2*v-1)*w*u
-      const xx=x+u*.09*L
-      pos.push(xx,y-.003*L*Math.sin(Math.PI*u)*Math.sin(Math.PI*v),z)
+      const t=3*i/rows,step=Math.min(2,Math.floor(t)),v=2*j/cols-1
+      const notch=Math.sin(Math.PI*v)**2
+      const u=t-step-.426*notch*Math.max(0,t-2)
+      const lerp=a=>a[step]+u*(a[step+1]-a[step])
+      pos.push(lerp(xs),lerp(ys)-.0039*L*Math.sin(Math.PI*i/rows)*notch,v*lerp(zs))
       rgb.push(col.r,col.g,col.b)
       if(i===rows||j===cols)continue
       const a=i*(cols+1)+j,b=a+cols+1
-      idx.push(a,b,a+1,a+1,b,b+1)
+      idx.push(a,a+1,b,a+1,b+1,b)
     }
     const geometry=new T.BufferGeometry()
     geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3))
@@ -405,15 +429,27 @@ function legAndFoot(feet,key,form,c,far=false) {
     geometry.setIndex(idx);geometry.computeVertexNormals()
     feet.add(new T.Mesh(geometry,matVertex))
   }
-  if(key==='rooster'||key==='turkey') {
-    addLoft(feet,[[-.006*L,-leg*.44,rad*.7,rad*.42,rad*.4],
-      [-.052*L,-leg*.39,rad*1.1,rad*.31,rad*.35],[-.083*L,-leg*.35,rad*1.5,.0006*L,.0006*L]],
+  if(shank&&(key==='rooster'||key==='turkey')) {
+    addLoft(shank,[[.007*L,-leg*.076,rad*.58,rad*.42,rad*.4],
+      [-.016*L,-leg*.041,rad*1.1,rad*.31,rad*.35],[-.044*L,-leg*.015,rad*1.5,.0006*L,.0006*L]],
       c.leg,far,far?4:7)
+  }
+  // An anisodactyl hind toe supports perching and gives land fowl an
+  // actual rear contact. Waterfowl retain their small, raised hallux.
+  if(farmBirdForms[key]) {
+    const back=web?.025:key==='domestic-pigeon'?.095:.055
+    const rise=web?.072:0
+    addLoft(feet,[[.031*L,-leg*.84,0,rad*.48,rad*.44],
+      [-back*.45*L,-leg*(.915-rise),.009*L,rad*.34,rad*.29],
+      [-back*L,-leg*(.918-rise),.012*L,rad*.10,rad*.09]],skin,far,far?4:6)
+    if(!web)addLoft(feet,[[-back*.85*L,-leg*.914,.012*L,rad*.15,rad*.12],
+      [-back*1.14*L,-leg*.922,.012*L,.0006*L,.0006*L]],c.dark,far,far?3:5)
   }
   return -leg*.93
 }
 
 function bodyTone(key,c) {
+  if(farmBirdForms[key])return (x,y,z,u,v)=>farmBodyTone(key,x,y,z,u,v)
   return (x,y,z,u=0,v=0)=>{
     let a=c.body,b=c.back
     if(key==='rooster') {
@@ -444,8 +480,11 @@ function bodyTone(key,c) {
       return mix(hexColor(c.body),hexColor(c.light),.13+.12*Math.max(0,down))
     }
     if(key==='turkey') {
-      const bar=Math.sin(27*x+8*Math.sin(13*y)+10*z)*Math.cos(17*y-3*x)
-      return mix(hexColor(c.body),hexColor(c.bronze),.07+.12*Math.max(0,bar))
+      const row=45*y+1.87*Math.cos(36*x-3*y)*Math.cos(31*z+7*y)+9*x
+      const shade=.5+.5*Math.cos(row)
+      const glint=.5+.5*Math.sin(16*y+7*x+9*z)
+      const feather=mix(hexColor(0x28272a),hexColor(0x413833),shade)
+      return feather.lerp(hexColor(glint>.51?0x8c6a4e:0x495657),.236*shade**2)
     }
     if(key==='guinea-fowl') {
       const around=v*10,row=Math.floor(around),aroundCell=around-row
@@ -464,8 +503,10 @@ function bodyTone(key,c) {
   }
 }
 
-const profileKey=key=>key==='chick'?'chick':key==='turkey'?'turkey':key==='guinea-fowl'?'guinea':
-  key==='domestic-duck'||key==='domestic-goose'?'water':'chicken'
+const profileKey=key=>key==='chick'||youngFarmBirds.has(key)&&!waterFarmBirds.has(key)?'chick':
+  key==='turkey'||key==='turkey-hen'?'turkey':key==='guinea-fowl'?'guinea':
+  key==='domestic-duck'||key==='domestic-goose'||waterFarmBirds.has(key)?'water':
+  farmBirdFamily(key)==='quail'?'guinea':'chicken'
 function profileCubic(a,b,c,d,t) {
   return b+0.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)))
 }
@@ -490,7 +531,8 @@ function bodySurface(form,key,x,y,side,offset=0) {
   const yn=T.MathUtils.clamp(y,bottom+.0001,top-.0001)
   const around=2*T.MathUtils.clamp((yn-bottom)/(top-bottom),0,1)-1
   const z=width*Math.sqrt(Math.max(.004,1-around*around))
-  return [x*form.ax,yn*form.ay,side*(z*form.az+offset)]
+  const tilt=form.torsoTilt??0,a=x*form.ax,b=yn*form.ay
+  return [a*Math.cos(tilt)-b*Math.sin(tilt),a*Math.sin(tilt)+b*Math.cos(tilt),side*(z*form.az+offset)]
 }
 function addPoultryBody(body,key,form,c,far=false) {
   const rows=far?(key==='guinea-fowl'?22:14):(key==='guinea-fowl'?83:56)
@@ -503,7 +545,8 @@ function addPoultryBody(body,key,form,c,far=false) {
       const u=i/rows,v=j/cols
       const angle=TAU*j/cols,around=Math.cos(angle),side=Math.sin(angle)
       const y=bottom+(top-bottom)*(.5+.5*around),z=width*side
-      positions.push(x*form.ax,y*form.ay,z*form.az)
+      const tilt=form.torsoTilt??0,px=x*form.ax,py=y*form.ay
+      positions.push(px*Math.cos(tilt)-py*Math.sin(tilt),px*Math.sin(tilt)+py*Math.cos(tilt),z*form.az)
       color.set(tone(x,y,z,u,v))
       const grain=far?1:0.984+.014*Math.sin(91*x+49*y)*Math.sin(73*z-29*y)
       colours.push(color.r*grain,color.g*grain,color.b*grain)
@@ -522,20 +565,23 @@ function addPoultryBody(body,key,form,c,far=false) {
 function addNeck(neck,key,form,c,far=false) {
   const L=form.L,headX=form.headX*L,headY=form.headY*L,baseX=form.neckX*L,baseY=form.neckY*L
   const deltaX=headX-baseX,deltaY=headY-baseY
-  const cock=key==='rooster',hen=key==='hen',tom=key==='turkey'
-  const fowl=cock||hen,duck=key==='domestic-duck',goose=key==='domestic-goose'
+  const cock=key==='rooster',hen=key==='hen',tom=key==='turkey'||key==='turkey-hen'
+  const fowl=cock||hen,duck=key==='domestic-duck'||waterFarmBirds.has(key),goose=key==='domestic-goose'||key==='gosling'
   const steps=far?6:16,path=[]
-  const width=tom?.048:goose?.063:duck?.073:key==='guinea-fowl'?.064:fowl?.091:.109
+  const width=form.neckWidth??(tom?.052:goose?.063:duck?.073:key==='guinea-fowl'?.064:fowl?.091:.109)
   for(let i=0;i<=steps;i++) {
     const u=i/steps,x=deltaX*u,y=deltaY*u
     const r=width*L
-    const root=fowl?1.591:tom?2.891:goose||duck?1.961:1.342
-    const throat=goose?.644:cock?.473:hen?.517:tom?.674:.829
-    const taper=throat+(root-throat)*(1-u)**(tom?3.77:goose?3.21:1.828)
-    const curve=goose?.039*L*Math.sin(Math.PI*u)+.023*L*Math.sin(TAU*u):
-      tom?-.044*L*Math.sin(Math.PI*u):-.033*L*Math.sin(Math.PI*u)
-    const seat=1-.791*(1-sat(u*5.4))**2
-    path.push([curve+x-.438*form.headRadius*u*u,y,0,r*taper*seat,r*taper*.936*seat])
+    const root=form.neckRoot??(fowl?1.591:tom?2.891:goose||duck?1.961:1.342)
+    const throat=form.neckTaper??(goose?.644:cock?.473:hen?.517:tom?.674:.829)
+    const taper=throat+(root-throat)*(1-u)**(form.neckPower??(tom?3.77:goose?3.21:1.828))
+    const curve=form.neckCurve!=null?form.neckCurve*L*Math.sin(Math.PI*u):goose?.039*L*Math.sin(Math.PI*u)+.023*L*Math.sin(TAU*u):
+      tom?(-.044+.024*Math.cos(Math.PI*u))*L*Math.sin(Math.PI*u):-.033*L*Math.sin(Math.PI*u)
+    const seat=1-(1-(form.neckSeat??.209))*(1-sat(u*(key==='domestic-pigeon'?3.432:5.4)))**2
+    // Bury the base of the upright neck in the shoulder feathers.
+    // The small return below the skull keeps its underside covered.
+    const arch=key==='runner-duck'?(.008*Math.sin(u*TAU)-.014*Math.sin(1.34*TAU*u))*L:0
+    path.push([curve+arch+x-.438*form.headRadius*u*u,y,0,r*taper*seat,r*taper*.936*seat])
   }
   let tone=(u,v)=>c.neck
   if(fowl) tone=(u,v)=>mix(hexColor(u<.23?c.body:c.back),hexColor(c.neck),
@@ -543,7 +589,42 @@ function addNeck(neck,key,form,c,far=false) {
   if(tom) tone=(u,v)=>mix(hexColor(u<.216?c.body:c.skin),hexColor(0x879db1),sat((u-.527)/.361)*(.699+.199*Math.sin(48*v+u*3)))
   if(key==='guinea-fowl')tone=(u,v)=>mix(hexColor(c.neck),hexColor(c.skin),sat((u-.18)/.42))
   if(duck||goose)tone=(u,v)=>mix(hexColor(c.neck),hexColor(c.head),sat((u-.62)/.33))
+  if(key==='runner-duck')tone=(u,v)=>{
+    const base=mix(hexColor(c.breast),hexColor(c.body),sat((v+.7)*.657))
+    const n=mix(hexColor(c.neck),hexColor(c.head),sat((u-.62)/.33))
+    return mix(base,n,T.MathUtils.smoothstep(u,.084,.524))
+  }
+  if(youngFarmBirds.has(key))tone=(u,around,angle)=>{
+    const a=u*steps,i=Math.min(steps-1,Math.floor(a)),t=a-i,p=path[i],q=path[i+1]
+    const x=baseX+T.MathUtils.lerp(p[0],q[0],t),y=baseY+T.MathUtils.lerp(p[1],q[1],t)
+    const radius=T.MathUtils.lerp(p[3],q[3],t),inv=1/Math.hypot(deltaX,deltaY)
+    const nx=(x+around*radius*deltaY*inv)/form.ax,ny=(y-around*radius*deltaX*inv)/form.ay
+    const coat=farmBodyTone(key,nx,ny,Math.sin(TAU*angle),sat((nx+1.2)/2.4),angle)
+    return mix(hexColor(coat),hexColor(c.neck),T.MathUtils.smoothstep(u,.47,.94)*.31)
+  }
+  if(farmBirdFamily(key)==='peafowl')tone=(u,v)=>{
+    const throat=key==='indian-peacock'?0x0d5799:c.neck
+    const base=key==='indian-peacock'?c.breast:c.body
+    const tint=mix(hexColor(base),hexColor(throat),T.MathUtils.smoothstep(u,.025,.32))
+    return mix(tint,hexColor(c.head),sat((u-.47)*1.6)+.07*Math.sin(38*v+u*5))
+  }
+  if(key==='domestic-pigeon')tone=(u,v)=>{
+    const breast=mix(hexColor(c.breast),hexColor(c.body),sat((v+.3)*.84))
+    const shine=mix(hexColor(0x356958),hexColor(0x65486e),.21+.215*Math.cos(5*v+3*u))
+    shine.lerp(hexColor(c.head),T.MathUtils.smoothstep(u,.563,.869))
+    return mix(breast,shine,T.MathUtils.smoothstep(u,.079,.551))
+  }
   addLoft(neck,path,tone,far,far?7:18)
+  if(key==='turkey'){
+    // The dewlap turns with the throat while the snood follows the bill.
+    // Keep the bottom clear of the tip of the beak during a peck.
+    const skin=(u,cos,v)=>mix(hexColor(0x91282e),hexColor(u>.67?0xcfa09e:0xd54a4f),
+      .345+.137*Math.sin(v*TAU*3+9*u)+.151*Math.sin(44*u+2*cos))
+    addLoft(neck,[[.088,.103,.005,.008,.009],[.092,.117,0,.041,.045],
+      [.091,.143,-.003,.048,.042],[.083,.171,.002,.042,.034],
+      [.087,.191,.003,.041,.033],[.094,.216,0,.038,.033],
+      [.118,.252,0,.021,.024]].map(row=>row.map(x=>L*x)),skin,far,10)
+  }
   if(fowl&&!far){
     // Long tapered hackles follow the collar into the back.
     const n=cock?30:26
@@ -553,9 +634,11 @@ function addNeck(neck,key,form,c,far=false) {
         const [x,y,,r,w]=path[j]
         return [x-r*a*(.949+extra),y+.492*r*a,w*side*(1.041+extra)]
       }
-      const bottom=3
-      const end=point(bottom,.014)
-      end[0]-=L*(.062+.048*a+.016*Math.sin(i*7.9));end[1]-=L*(.047+.017*Math.cos(i*5.61))
+      // Run the vane back into the neck at the lower collar. A tip
+      // extending past the socket would swing out through the back
+      // when the neck turns down to peck.
+      const end=point(2+i%3,-.137)
+      end[0]-=L*(.009+.004*Math.sin(i*7.9));end[1]-=L*(.011+.004*Math.cos(i*5.61))
       addFeather(neck,point(12,-.029),point(8,.061),end,L*(cock?.023:.024),
         (u,q)=>mix(hexColor(c.back),hexColor(c.neck),.718-.55*u-.366*q*q+.109*Math.sin(i*6.53)),false,
         {thickness:L*.0019,plane:[-a,.418*a,side],detail:0,shaft:.095})
@@ -592,7 +675,8 @@ export function buildPoultry(key,far=false) {
   }
   const body=joint('body'),headCenter=[form.headX*L,form.headY*L,0]
   const head=joint('head',headCenter),neckBase=[form.neckX*L,form.neckY*L,0]
-  const neck=joint('neck',neckBase),tailPos=[-.935*form.ax,(key==='rooster'||key==='hen'?.277:key==='turkey'?.221:-.12)*form.ay,0]
+  const neck=joint('neck',neckBase),tailPos=spec.tailBase?[spec.tailBase[0]*L,spec.tailBase[1]*L,0]:
+    [-.935*form.ax,(key==='rooster'||key==='hen'?.277:key==='turkey'?.221:-.12)*form.ay,0]
   const tail=joint('tail',tailPos),mantle=joint('mantle')
   joint('armL');joint('handL');joint('armR');joint('handR')
   const hip=[form.hipX*L,form.hipY*L,0],feet=joint('feet',hip,2)
@@ -604,14 +688,20 @@ export function buildPoultry(key,far=false) {
   if(key==='rooster'||key==='hen') addChickenComb(head,key,form,c,far)
   if(key==='turkey') { addTurkeyFace(head,form,c,far);addTurkeyExtras(head,form,c,far) }
   if(key==='guinea-fowl') addGuineaFace(head,form,c,far)
+  if(key==='turkey-hen')addTurkeyFace(head,{...form,headRadius:form.headRadius*.74},c,far)
 
   poultryWings(joints,key,form,c,far)
   for(const side of [-1,1]) addFoldedWing(mantle,key,form,side,far)
   if(key==='rooster'||key==='hen') addChickenTail(tail,key,form,c,far)
-  else if(key==='turkey') addTurkeyTail(tail,form,c,far)
+  else if(key==='turkey'||key==='turkey-hen') addTurkeyTail(tail,form,c,far,key==='turkey'?joint:null)
   else if(key==='guinea-fowl') addGuineaTail(tail,form,c,far)
+  else if(key==='indian-peacock')addGuineaTail(tail,{...form,tail:.18,fan:.105},{...c,tail:0x75634d},far)
+  else if(key==='domestic-pigeon'||key==='peahen') addGuineaTail(tail,form,c,far)
   else addWaterTail(tail,key,form,c,far)
-  legAndFoot(feet,key,form,c,far)
+  addFarmBirdDetails({key,form,c,far,body,head,neck,mantle,joint,addLoft,addFeather,solidSphere,addGrid})
+  const hock=[-.037*L,-form.leg*L*.382,0],ball=[.034*L,-form.leg*L*.86,0]
+  const tibia=joint('tibia',hip,2),shank=joint('shank',[hip[0]+hock[0],hip[1]+hock[1],0],2)
+  legAndFoot(feet,key,form,c,far,tibia,shank)
   let foot=new T.Box3().setFromObject(feet).min.y
   if(far) {
     const nearFeet=new T.Group()
@@ -624,9 +714,16 @@ export function buildPoultry(key,far=false) {
   const top=Math.max(form.ay,headCenter[1]+form.headRadius*(key==='guinea-fowl'?2.9:key==='rooster'?1.9:key==='turkey'?1.65:1.55))
   const anchors={
     head:headCenter,neck:neckBase,beak:[headCenter[0]+beakTip[0],headCenter[1]+beakTip[1],beakTip[2]],
-    tail:tailPos,feet:hip,stand:[hip[0],foot,0],width:[form.az,form.ay,form.ax],
+    tail:tailPos,feet:hip,hock,ball,stand:[hip[0],foot,0],width:[form.az,form.ay,form.ax],
   }
-  if(key==='domestic-duck'||key==='domestic-goose') anchors.webbed=[1]
-  const fit=Math.max(front-rear,top-foot)
-  return {root,span:S,fit,foot,focus:[(front+rear)*.5,(top+foot)*.5,0],anchors}
+  if(key==='domestic-duck'||key==='domestic-goose'||waterFarmBirds.has(key)){
+    anchors.webbed=[1]
+    anchors.paddleTip=[.13*L,-form.leg*L*.915,0]
+  }
+  if(key==='chick'||youngFarmBirds.has(key))anchors.young=[1]
+  if(spec.torsoTilt)anchors.upright=[spec.torsoTilt]
+  if(key==='indian-peacock')anchors.train=[17,.663*L]
+  const trainHeight=key==='indian-peacock'?.68*L:0
+  const fit=Math.max(front-rear,top-foot,trainHeight-foot)
+  return {root,span:S,fit,foot,focus:[(front+rear)*.5,(Math.max(top,trainHeight)+foot)*.5,0],anchors}
 }

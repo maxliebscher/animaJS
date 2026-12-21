@@ -1,5 +1,6 @@
 import { Matrix4, Vector3 } from 'three'
-import { makeFrame, orient, smooth, TAU } from './frame.js'
+import { makeFrame, mod, orient, smooth, TAU } from './frame.js'
+import { advance, crawlPeriod, glowStep, glowTrace, litterPath, peristalsis } from './litter-tracks.js'
 
 const anchor = (model, name) => {
   const point = model.anchors?.[name]
@@ -14,7 +15,8 @@ function makeEarthworm({ model, ground, phase }) {
   const part=partMap(model),length=model.span
   if(part.get('rings')?.copies!==19 || part.get('clitellum')?.copies!==3 ||
     !part.has('head')||!part.has('body')) throw new TypeError('Invalid earthworm model parts')
-  const count=24,pitch=length/count, radius=0.16
+  const count=24,pitch=length/count, radius=.41
+  const keys=new Float64Array(7),along=new Float64Array(count+1)
   const matrices=Array.from({length:count},()=>new Matrix4())
   const joints=Array.from({length:count+1},makeFrame)
   const widths=new Float64Array(count+1)
@@ -30,7 +32,9 @@ function makeEarthworm({ model, ground, phase }) {
   return frame=>{
     const t=pose.seconds=frame.seconds
     if(!Number.isFinite(t)) throw new TypeError('Expected finite frame seconds')
-    const clock=TAU*t/4.44+phase,turn=t*0.036+phase
+    const clock=t/crawlPeriod+phase/TAU,travel=t*advance/crawlPeriod
+    const turn=travel*length/radius+phase
+    peristalsis(clock,keys,along)
     const lifted=frame.suspension??0
     const cs=Math.cos(turn),sn=Math.sin(turn)
     ground.sample(radius*sn,radius*(1-cs),t,groundFrame)
@@ -39,15 +43,15 @@ function makeEarthworm({ model, ground, phase }) {
     pose.position.copy(groundFrame.position).addScaledVector(pose.up,-model.foot)
     inverse.makeBasis(pose.forward,pose.up,pose.across).setPosition(pose.position).invert()
     for(let i=0;i<=count;i++){
-      const u=i/count, wave=TAU*1.37*u+clock
-      const extent=Math.cos(wave)
-      const along=length*(0.923*(u-0.5)+0.018*Math.sin(wave))
-      const wiggle=length*(0.083*Math.sin(6.6*u+t*0.329+phase)+
-        0.023*Math.sin(12.2*u-0.7*t+phase)*u**2)
-      const a=turn+along/radius,r=radius-wiggle
+      const u=i/count, arc=along[i], before=Math.max(0,i-1),after=Math.min(count,i+1)
+      // A section trades length for cross-sectional area. Average the
+      // stretch across each junction to keep both adjoining rings flush.
+      const elongation=(along[after]-along[before])*count/(after-before)
+      const wiggle=length*litterPath(travel+arc+.462)
+      const a=turn+arc*length/radius,r=radius-wiggle
       const at=joints[i]
       ground.sample(r*Math.sin(a),radius-r*Math.cos(a),t,at)
-      widths[i]=(1-0.092*extent)*(0.683+0.317*smooth(0,0.24,u))*(1-0.193*smooth(0.82,1,u))
+      widths[i]=Math.sqrt(.923/elongation)*(0.683+0.317*smooth(0,0.24,u))*(1-0.193*smooth(0.82,1,u))
       at.position.addScaledVector(at.up,-model.foot*widths[i]*(i>=16&&i<=19?1.084:1))
       if(lifted>0) {
         // Two hanging halves meet at the bill. Parametrise the catenary
@@ -73,8 +77,8 @@ function makeEarthworm({ model, ground, phase }) {
       matrices[i].makeBasis(direction.forward,direction.up,direction.across)
         .scale(scale).setPosition(position).premultiply(inverse)
     }
-    const stretch=Math.cos(clock+TAU*1.37)
-    pose.state=stretch>0.15?'lengthen':stretch< -0.15?'pull':'rest'
+    const stretch=(along[count]-along[count-4])*6
+    pose.state=stretch>.951?'lengthen':stretch<.896?'pull':'rest'
     pose.action=pose.state==='lengthen'?'Lengthening':pose.state==='pull'?'Pulling':'Holding'
     return pose
   }
@@ -101,32 +105,45 @@ function makeGlowworm({ model, ground, phase }) {
   const headAt=part.get('head').pivot
   const legAt=legs.map((_,i)=>anchor(model,'leg'+i))
   const antennaAt=antennae.map((_,i)=>anchor(model,'antenna'+i))
-  const pitch=0.00208
+  // Eight rotated passes fit a closed path without reversing the walk.
+  const step=TAU/8,halfCot=.5/Math.tan(step*.5)
+  const ox=.333*halfCot-.607*.5,oz=-.607*halfCot-.333*.5
+  const headLocal=new Matrix4()
   return frame=>{
     const t=pose.seconds=frame.seconds
     if(!Number.isFinite(t)) throw new TypeError('Expected finite frame seconds')
-    const clock=t/15.8+phase/TAU,u=clock-Math.floor(clock)
-    const a=TAU*smooth(0.12,0.82,u), move=smooth(0.12,0.32,u)*(1-smooth(0.62,0.82,u))
-    ground.sample(model.span*0.52*Math.sin(a),model.span*0.31*(1-Math.cos(a)),t,base)
-    heading.copy(base.forward).multiplyScalar(Math.cos(a)).addScaledVector(base.across,0.596*Math.sin(a))
+    const clock=t+15.8*phase/TAU,lap=Math.floor(clock/15.8),local=clock-lap*15.8
+    const u=Math.max(0,Math.min(1,(local-3.74)/8.32))
+    const move=smooth(0,.086,u)*(1-smooth(.91,1,u))
+    const turn=lap*step,cs=Math.cos(turn),sn=Math.sin(turn)
+    const forward=ox+glowTrace(u,0),across=oz+glowTrace(u,1)
+    const a=turn+glowTrace(u,2)+(step-.165)*smooth(.58,1,u)
+    ground.sample(model.span*(cs*forward-sn*across),model.span*(cs*across+sn*forward),t,base)
+    heading.copy(base.forward).multiplyScalar(Math.cos(a)).addScaledVector(base.across,Math.sin(a))
     orient(pose,base.up,heading)
     pose.position.copy(base.position).addScaledVector(base.up,-model.foot)
     const nod=Math.sin(t*1.36+phase)
     pose.state=move<0.15?'glow':'creep'
     pose.glow=canSignal(frame)?1:0
     pose.action=pose.state==='glow'?(pose.glow?'Holding a steady glow':'Resting'):'Creeping'
-    head.makeRotationZ(0.082*nod).setPosition(headAt)
+    const neck=move*(glowTrace(u,3)-.082)
+    head.makeRotationY(neck).multiply(temp.makeRotationZ(.073*nod)).setPosition(headAt)
+    headLocal.copy(head).multiply(temp.makeTranslation(-headAt.x,-headAt.y,-headAt.z))
+    const near=glowTrace(u,4),mid=glowTrace(u,5),tail=glowTrace(u,6)
+    const pitch=.00208*(1+move*.72*glowTrace(u,7)),arch=glowTrace(u,8)
     // The wingless female raises the end of the abdomen, exposing the
     // ventral light organs. Keep the final two tergites and light together.
     let x=0.0061,y=0,z=0
     for(let i=0;i<9;i++){
-      const bend=(1.03+0.189*nod-0.64*move)*smooth(3.21,8,i)
-      const yaw=0.194*Math.cos(0.476*i-1.42*t+phase)*smooth(0,6,i)
-      const dx=-pitch*Math.cos(bend)*Math.cos(yaw),dy=pitch*Math.sin(bend),dz=pitch*Math.sin(yaw)
+      const bend=(1.03+.162*nod)*(1-move)*smooth(3.21,8,i)+
+        move*(arch*(.5-i/8)+.06*smooth(0,8,i))
+      const trail=near+(mid-near)*smooth(0,4,i)+(tail-mid)*smooth(4,8,i)
+      const yaw=move*trail+(1-move)*.098*Math.cos(.476*i-.89*t+phase)*smooth(0,6,i)
+      const dx=-pitch*Math.cos(bend)*Math.cos(yaw),dy=pitch*Math.sin(bend),dz=pitch*Math.sin(yaw)*Math.cos(bend)
       const taper=1-0.297*smooth(4,8,i)
       if(i===8) lantern.makeRotationY(yaw).multiply(temp.makeRotationZ(-bend)).setPosition(x,y,z)
       rings[i].makeRotationY(yaw).multiply(temp.makeRotationZ(-bend))
-        .scale(scale.set(1,0.966*taper,taper)).setPosition(x+dx/2,y+dy/2,z+dz/2)
+        .scale(scale.set(pitch/.00208,0.966*taper,taper)).setPosition(x+dx/2,y+dy/2,z+dz/2)
       x+=dx
       y+=dy
       z+=dz
@@ -134,16 +151,16 @@ function makeGlowworm({ model, ground, phase }) {
     if(!pose.glow)lantern.scale(scale.setScalar(.024))
     for(let i=0;i<6;i++){
       const side=i%2?1:-1,pair=Math.floor(i/2)
-      const beat=TAU*1.77*t+phase+Math.PI*(pair+i%2)
-      const lift=Math.max(0,Math.sin(beat))*move
-      const angle=(side<0?Math.PI:0)+side*(0.43*(1-pair)+0.28*Math.cos(beat)*move)-0.25
+      const cycle=mod((u*208-30)/42-(pair===1?.36:pair===2?.029:0)+(side<0?.5:0),1)
+      const lift=move*smooth(.744,.87,cycle)*(1-smooth(.87,1,cycle))
+      const angle=(side<0?Math.PI:0)+side*(.452*(1-pair)+.546*glowStep(cycle)*move)-.316
       legs[i].makeRotationY(angle).multiply(temp.makeRotationX(-0.174*lift)).setPosition(...legAt[i])
     }
     for(let i=0;i<2;i++){
       const side=i?1:-1
       antennae[i].makeRotationY(-side*(0.53+0.115*Math.sin(1.33*t+phase+side)))
         .multiply(temp.makeRotationZ(0.142*Math.sin(1.8*t+phase+i)))
-        .setPosition(antennaAt[i][0],antennaAt[i][1]+0.00016*nod,antennaAt[i][2])
+        .setPosition(...antennaAt[i]).premultiply(headLocal)
     }
     return pose
   }

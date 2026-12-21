@@ -166,11 +166,20 @@ function legs(g,s){
       .lerp(c,tree?0.052:0.87*ease(0.37,0.679,band))
   }
   const fore=[10,1.3,14*z],palm=[16,floor+1.79,22.9*z]
+  // A folded elbow in the push and a splayed palm on landing need
+  // separate pivots. The small overlap keeps both silhouettes closed.
+  const elbow=[5.21,-6.4,22.51*z]
   const arm=part(root,'fore-'+side,fore)
+  const radius=part(root,'radius-'+side,elbow)
+  const hand=part(root,'palm-'+side,palm)
   sweep(arm,[[...fore,4.71*r],[6.76,-1.34,19*z,5*r],
-    [5.21,-6.4,22.51*z,4.19*r],[7.04,-9.6,23.41*z,4.34*r],
-    [12,-13.7,23.18*z,3.54*r],[...palm,2.1*r],[18.88,-16,23*z,0.96*r]],far?7:19,far?5:11,striped)
-  digits(g,arm,s,palm[0]+1.54,palm[2],false)
+    [...elbow,4.19*r],[5.74,-8.6,22.78*z,3.55*r],[6.42,-10.26,23.08*z,.14]],
+    far?4:12,far?5:11,(u,v)=>striped(u*.54,v))
+  sweep(radius,[[5.57,-3.39,22.1*z,.14],[...elbow,4.23*r],
+    [7.04,-9.6,23.41*z,4.34*r],[12,-13.7,23.18*z,3.54*r],[...palm,2.1*r],
+    [17.12,-15.99,23*z,.15]],far?5:14,far?5:11,(u,v)=>striped(.3+u*.7,v))
+  sweep(hand,[[14.8,-15.01,23*z,.27],[...palm,2.09*r],[18.88,-16,23*z,.96*r]],far?2:6,far?4:8,striped)
+  digits(g,hand,s,palm[0]+1.54,palm[2],false)
   const hip=[-29,-3.84,10.6*z],knee=[-5.67,-4.29,25.24*z],ankle=[-38.27,-13.64,27.71*z]
   const thigh=part(root,'hind-'+side,hip)
   const shank=part(root,'shank-'+side,knee)

@@ -1,5 +1,6 @@
 import { Vector2, Vector3 } from 'three'
 import { clamp, makeFrame, mod, offset, orient, smooth, TAU } from './frame.js'
+import { insectStrideProfile, sampleInsectStrideTrack } from './insect-stride-tracks.js'
 
 // A stride advances the body along a chart. The gait clock comes to rest
 // in double support. This keeps all six feet still during a pause.
@@ -41,6 +42,37 @@ function path(spec,step,out,foot) {
   const z=spec.z*(-c+k*Math.sin(b))
   const yaw=Math.atan2(spec.z*(s+2*k*Math.cos(b)),spec.x*(c+0.63*k*Math.cos(3*a)))
   return footprint(out,x,z,yaw,foot)
+}
+
+function pathLength(spec) {
+  const point=new Vector2(), first=new Vector2(), last=new Vector2()
+  const samples=256
+  path(spec,0,first)
+  last.copy(first)
+  let length=0
+  for(let i=1;i<=samples;i++) {
+    path(spec,spec.steps*i/samples,point)
+    length+=point.distanceTo(last)
+    last.copy(point)
+  }
+  return length
+}
+
+function measuredRoute(base,profile,model) {
+  const spec={...base}
+  let stepLength=pathLength(spec)/spec.steps
+  if(Number.isFinite(profile.strideBodyLengths)&&model.span>0) {
+    const loopLength=stepLength*spec.steps
+    stepLength=profile.strideBodyLengths*model.span
+    const steps=Math.max(spec.stops,Math.round(loopLength/stepLength/spec.stops)*spec.stops)
+    const scale=steps*stepLength/loopLength
+    spec.steps=steps
+    spec.x*=scale
+    spec.z*=scale
+  }
+  spec.period=profile.cycleSeconds*spec.steps/(1-spec.rest)
+  spec.lift=stepLength*profile.clearanceStrideRatio
+  return spec
 }
 
 const hopTime=2*Math.sqrt(2*0.066/9.81)
@@ -116,7 +148,7 @@ function skate(pose,t,phase) {
   return yaw
 }
 
-function stride(pose,spec,t,phase,fast) {
+function stride(pose,spec,t,phase,fast,profile,profileKey,trackSample) {
   const clock=(t/spec.period+phase/TAU)*spec.stops, progress=mod(clock,1)
   const u=clamp(progress/(1-spec.rest))
   const step=(Math.floor(clock)+smooth(0,1,u))*spec.steps/spec.stops
@@ -124,27 +156,44 @@ function stride(pose,spec,t,phase,fast) {
   pose.state=fast?'scurry':'walk'
   pose.action=u===1?'Pausing':fast?'Running':'Walking'
   pose.rise=spec.lift*0.085*Math.sin(2*TAU*step)*Math.sin(Math.PI*u)
-  for (const foot of pose.feet) {
-    const beat=mod(step+0.5*foot.tripod+0.035,1)
-    const anchor=step+spec.duty*0.5-beat
+  for (let i=0;i<pose.feet.length;i++) {
+    const foot=pose.feet[i]
+    let beat,duty,planted,swing,lift
+    if(profile) {
+      sampleInsectStrideTrack(profileKey,step+(profile.pausePhase??0),i,trackSample)
+      beat=trackSample.phase
+      duty=trackSample.duty
+      planted=trackSample.planted
+      swing=trackSample.swing
+      lift=trackSample.lift
+    } else {
+      beat=mod(step+0.5*foot.tripod+0.035,1)
+      duty=spec.duty
+      planted=beat<duty
+    }
+    const anchor=step+duty*0.5-beat
     path(spec,anchor,foot.uv,foot)
-    foot.planted=beat<spec.duty
+    foot.planted=planted
     foot.lift=0
     if (!foot.planted) {
-      const swing=(beat-spec.duty)/(1-spec.duty)
+      if(!profile)swing=(beat-duty)/(1-duty)
       path(spec,anchor+1,pose.next,foot)
-      foot.uv.lerp(pose.next,smooth(0,1,swing))
-      foot.lift=spec.lift*Math.sin(Math.PI*swing)**2
+      foot.uv.lerp(pose.next,profile?swing:smooth(0,1,swing))
+      foot.lift=spec.lift*(profile?lift:Math.sin(Math.PI*swing)**2)
     }
   }
   return yaw
 }
 
 export function fieldWalk({model,ground,water,perch,perchSurface,phase}) {
-  const spec=routes[model.key], leaf=model.motion==='leaf', surface=model.motion==='skate'
+  const profile=insectStrideProfile(model.key)
+  const route=routes[model.key]
+  const spec=route&&profile?measuredRoute(route,profile,model):route
+  const leaf=model.motion==='leaf', surface=model.motion==='skate'
   const fast=model.motion==='scurry'||model.motion==='trail'
   const base=makeFrame(), sample=makeFrame(), heading=new Vector3(), support=new Vector3()
   const landing=makeFrame(), body=makeFrame(), guide=new Vector3(), target=new Vector3()
+  const trackSample={}
   const pose={...makeFrame(),phase,flight:0,bank:0,pitch:0,glow:0,uv:new Vector2(),next:new Vector2()}
   pose.feet=model.feet.map(([x,y,z],i)=>{
     const row=model.joints[i].row
@@ -199,7 +248,7 @@ export function fieldWalk({model,ground,water,perch,perchSurface,phase}) {
   return frame=>{
     if (leaf && !(socket=perch(frame))) return null
     const t=pose.seconds=frame.seconds
-    const yaw=surface?skate(pose,t,phase):spec?stride(pose,spec,t,phase,fast):jump(pose,t,phase)
+    const yaw=surface?skate(pose,t,phase):spec?stride(pose,spec,t,phase,fast,profile,model.key,trackSample):jump(pose,t,phase)
     if (pose.state==='jump') return leap(t,yaw)
     at(pose.uv,t,base)
     if (leaf && site) orient(base,socket.up,socket.forward)

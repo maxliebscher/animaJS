@@ -2,8 +2,11 @@ import { Vector2, Vector3 } from 'three'
 import { makeFrame, orient, offset, smooth, clamp, TAU } from './frame.js'
 import { animalSpecies } from './animals.js'
 import { makeBird } from './birds.js'
+import { birdLegs,foldDigits } from './bird-legs.js'
 import { makeMammal, suspendSmall } from './mammals.js'
 import { animalActivity } from './ecology.js'
+import { birdFlightTrack } from './bird-flight-tracks.js'
+import { departure, departureSpan } from './wildlife-gaits.js'
 
 // One encounter, in local metres. The caller owns population and time.
 // Sample the prey trail again at contact so a late turn or a disappearing
@@ -21,6 +24,7 @@ export function makeVoleHunt({predator,vole,ground,site,preyPath,available=yes}=
     throw new TypeError('Expected a supported bird of prey, a common vole and a sampled ground surface')
   }
   const soaring=predator.key==='buzzard',owl=predator.key==='barn-owl'
+  const span=departureSpan(predator.key)
   const flying=animalActivity(predator.key,site).active
   const foraging=animalActivity('common-vole',site).active
   const cover=site.cover??(site.biome==='hedgerow'?0.85:0.33)
@@ -31,11 +35,14 @@ export function makeVoleHunt({predator,vole,ground,site,preyPath,available=yes}=
       -0.024+0.014*Math.sin(1.47*t)-0.115*dodge)
   })
   const wingControl={glide:0,lift:0,nod:0,stroke:0,power:1}
-  const freq=animalSpecies[predator.key].beat*TAU
+  const track=birdFlightTrack(predator.key)
+  const freq=(track?.wingbeatHz??animalSpecies[predator.key].beat)*TAU
+  const extra=track?.hoverHz?(track.hoverHz-track.wingbeatHz)*TAU:0
   const heading=new Vector3(), oldForward=new Vector3(), shift=new Vector3(), contactOffset=new Vector3()
   const groundAt=makeFrame(),axes=makeFrame()
   const run=makeMammal({model:vole,ground,path:trail})
   const fly=makeBird({model:predator,ground,activity:'flight',wingControl})
+  const solveLegs=birdLegs(predator)
   const hip=new Vector3().fromArray(predator.anchors.feet)
   const ankle=predator.foot-hip.y
   const grip=new Vector3(),local=new Vector3(),contact=new Vector3()
@@ -79,12 +86,20 @@ export function makeVoleHunt({predator,vole,ground,site,preyPath,available=yes}=
     // Load the wings during the catch. Start the downstroke at push-off.
     // Limit the negative stroke until the tips can clear the meadow.
     const flare=chase?smooth(5.41,5.98,t)*(1-smooth(6.11,6.41,t)):0
-    wingControl.stroke=freq*(t-strike-0.155)+Math.PI/2
-    wingControl.power=1+0.25*airborne*(1-climb)-0.58*flare
+    const recovery=chase?smooth(6.08,6.35,t)*(1-smooth(6.83,7.28,t)):0
+    // Integral of a linear frequency change, with zero phase correction
+    // left at strike. The hover gives way to a steadier approach.
+    const transition=Math.max(0,4.16-t)
+    const advance=transition<.76?transition*transition/1.52:transition-.38
+    wingControl.stroke=freq*(t-strike-.155)+Math.PI/2-extra*advance
+    wingControl.power=1+0.25*airborne*(1-climb)+0.18*recovery-0.58*flare
     const observe=chase?smooth(sight,3.55,t)*(1-smooth(4.91,5.91,t)):0
-    wingControl.glide=(soaring?0.862:owl?0.556:chase?0.76*smooth(3.93,4.59,t):0.32)*
+    // Flatten the last approach before the owl reaches for the vole.
+    // The full recovery arc would skim the ground before the flare.
+    const owlGlide=.556+.274*smooth(.28,.741,lower)
+    wingControl.glide=(soaring?0.862:owl?owlGlide:chase?0.76*smooth(3.93,4.59,t):0.32)*
       (1-smooth(5.47,5.92,t)*Number(chase))+coast*(soaring?0.97:owl?0.78:0.68)
-    wingControl.lift=0.54*brake+0.19*flare
+    wingControl.lift=0.54*brake+0.19*flare+0.08*recovery
     wingControl.nod=-0.52*observe-0.13*brake-0.13*airborne*(1-climb)
     const bird=result.predator=fly(flightFrame)
     bird.visible=flying
@@ -111,7 +126,7 @@ export function makeVoleHunt({predator,vole,ground,site,preyPath,available=yes}=
     // Integrate an accelerating exit into a continuing banked turn. This
     // keeps forward speed at the end of the shot, even when scrubbing.
     const speed=(soaring?1.54:owl?1.18:1.32)*(caught?1:1+0.12*airborne)
-    const arc=speed*(launch-0.29*(1-Math.exp(-launch/0.29)))
+    const arc=speed*departure(launch,span,true)
     const radius=soaring?2.45:1.91
     const turn=arc/radius
     const left=soaring?-0.81+0.344*Math.sin(t*0.68):owl?-0.93+0.48*smooth(0,4.16,t):
@@ -125,7 +140,7 @@ export function makeVoleHunt({predator,vole,ground,site,preyPath,available=yes}=
     orient(bird,groundAt.up,heading)
     bird.bank=0.059*Math.cos(2.46*t)*(1-lower)+airborne*(0.19+0.049*Math.sin(1.34*launch))
     const gather=chase?smooth(5.43,5.98,t)*(1-smooth(6.15,6.61,t)):0
-    bird.pitch=0.112*(1-lower)-0.686*Math.sin(lower*Math.PI)+0.12*gather+
+    bird.pitch=(.112+(bird.strokePitch??0))*(1-lower)-0.686*Math.sin(lower*Math.PI)+0.12*gather+
       airborne*(0.274*(1-climb)+0.033+0.026*Math.cos(wingControl.stroke))
     orient(axes,bird.up,bird.forward,bird.bank,bird.pitch)
     const spread=chase?smooth(5.11,5.91,t):0
@@ -133,9 +148,16 @@ export function makeVoleHunt({predator,vole,ground,site,preyPath,available=yes}=
     const compress=chase?0.17*smooth(5.98,6.11,t)*(1-smooth(6.11,6.32,t)):0
     const gap=predator.anchors.width[0]*0.39*(1-spread)+vole.span*0.068*spread
     for(let i=0;i<2;i++){
-      bird.transforms.feet[i].makeRotationZ(gear).scale(shift.set(1,1-compress,1))
-        .setPosition(hip.x,hip.y,(i?1:-1)*gap)
+      const toes=bird.transforms.feet[i]
+      toes.makeRotationZ(gear).setPosition(hip.x,hip.y,(i?1:-1)*gap)
+      if(solveLegs) {
+        const m=toes.elements
+        m[12]-=ankle*m[4]*compress
+        m[13]-=ankle*m[5]*compress
+        foldDigits(toes,predator.anchors,gear,caught?0:Math.max(1-spread,smooth(6.36,7.85,t)))
+      }else toes.scale(shift.set(1,1-compress,1))
     }
+    solveLegs?.(bird.transforms)
     local.set(0,ankle,0).applyMatrix4(bird.transforms.feet[0])
     // Use the midpoint between the talons as the grip. During takeoff
     // both animals share this one frame, including on an inverted globe.

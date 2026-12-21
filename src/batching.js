@@ -8,6 +8,7 @@ import { makeInsectGroup } from './group.js'
 // every vertex has exactly one weight. Reuse the matrices the instanced
 // path already wrote. No additional animation, draw for an empty joint,
 // custom shaders or per-frame vertex transforms on the CPU.
+const maxJoints=240, maxVertices=65534
 function farBatch(group,rows) {
   let vertices=0,indices=0,slots=0
   for(const row of rows) {
@@ -20,7 +21,7 @@ function farBatch(group,rows) {
   }
   // Large colonies already amortize each draw over many animals. Limit
   // duplicate vertex storage and the size of the uniform bone buffer.
-  if(rows.length<3||vertices>65534||slots>240) return null
+  if(rows.length<3||vertices>maxVertices||slots>maxJoints) return null
   const g=new BufferGeometry()
   const attrs=['position','normal','color']
   for(const key of attrs) g.setAttribute(key,new Float32BufferAttribute(new Float32Array(3*vertices),3))
@@ -107,7 +108,29 @@ export function makeAnimalGroup(parent,model,capacity,{batchFar=false}={}) {
     if(!materials.has(mat)) materials.set(mat,[])
     materials.get(mat).push(row)
   }
-  const batches=[...materials.values()].map(rows=>farBatch(group,rows)).filter(Boolean)
+  const batches=[]
+  for(const rows of materials.values()) {
+    // Two new segments per leg can push a modest flock past the 240-joint
+    // palette. Keep the same vertex budget and use a second palette for the
+    // legs only if the rest of the bird still fits in one.
+    if(model.kind==='bird'&&rows.reduce((n,r)=>n+r.mesh.instanceMatrix.count,0)>maxJoints&&
+      rows.reduce((n,r)=>n+r.geo.attributes.position.count*r.mesh.instanceMatrix.count,0)<=maxVertices) {
+      const body=[],legs=[]
+      for(const row of rows) {
+        const leg=row.part==='feet'||row.part==='tibia'||row.part==='shank'
+        if(leg)legs.push(row)
+        else body.push(row)
+      }
+      const core=farBatch(group,body)
+      if(!core)continue
+      batches.push(core)
+      const limbs=farBatch(group,legs)
+      if(limbs)batches.push(limbs)
+    }else{
+      const batch=farBatch(group,rows)
+      if(batch)batches.push(batch)
+    }
+  }
   if(!batches.length) return group
   const {finish,dispose}=group
   group.finish=()=>{

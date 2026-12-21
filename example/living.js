@@ -2,7 +2,7 @@ import * as T from 'three'
 import {makeAnimalView,animalSpecies,disposeAnimalLibrary} from '../src/index.js'
 import {clamp,smooth,makeFrame,orient,offset} from '../src/frame.js'
 import {addCloseDetail} from '../src/detail.js'
-import {createWildlife} from '../src/wildlife.js'
+import {createWildlife,wildlifeProfiles} from '../src/wildlife.js'
 import {makeWildlifeLayer} from '../src/wildlife-motion.js'
 import {createRenderer,lanternTexture,loadPack,availableSculpts,sculptSource} from './scene.js'
 import {loadAnimalSculpt} from '../src/loader.js'
@@ -13,7 +13,7 @@ const $=id=>document.getElementById(id)
 const {min,max,sin,cos,hypot}=Math
 const tag=(action,id)=>'<button data-field="'+action+'">'+id+'</button>'
 const icon=key=>'<svg aria-hidden="true"><use href="#'+key+'-shape"/></svg>'
-const twilightSites=new Set(['swallow','dusk','stream','flush','ridge','yard','deer','stable','boar','pasture','lodge','otter','kittens'])
+const twilightSites=new Set(['swallow','dusk','stream','flush','ridge','yard','deer','stable','boar','pasture','lodge','otter','kittens','granary','goslings','ducklings','watchdog','train','rabbitry'])
 const coverSites=new Set(['cat','fox','kestrel','wolf'])
 const title=s=>s[0].toUpperCase()+s.slice(1).replaceAll('-',' ')
 const actions={stalk:'Stalking',wander:'Exploring',pursue:'Tracking',watch:'On alert',flush:'Taking flight',
@@ -21,6 +21,8 @@ const actions={stalk:'Stalking',wander:'Exploring',pursue:'Tracking',watch:'On a
   forage:'Foraging',feed:'Feeding',peck:'Pecking',carry:'Carrying prey',eat:'Eating',return:'Returning',
   flee:'Fleeing',recover:'Recovering',dive:'Diving',nest:'At the nest',court:'Pairing',hidden:'In cover',
   settle:'Settling',snatch:'Catching prey',tongue:'Striking',group:'Moving together',bask:'Basking',carried:'Carried',
+  herd:'Working the flock',drive:'Following the flock',ruminate:'Chewing cud',roll:'Rolling',wallow:'Wallowing',
+  'dust-bathe':'Dust bathing',display:'Displaying',suckle:'Suckling',nurse:'Nursing','seek-milk':'Approaching mother',bark:'Barking',
   withdraw:'Withdrawing',burrow:'Burrowing',leave:'Leaving the area',snap:'Striking'}
 function describe(e) {
   const who=animalSpecies[e.key]?.name??'Visitor',other=animalSpecies[e.other]?.name.toLowerCase()
@@ -29,6 +31,9 @@ function describe(e) {
   if(e.type==='miss') return who+' missed'+(e.reason==='cover'?' in cover':'')
   if(e.type==='feed') return who+' found '+(e.food==='flower'?'nectar':e.food)
   if(e.type==='alarm') return who+' sensed '+(e.source==='observer'?'you':'a '+other)
+  if(e.type==='gathered')return who+' gathered '+e.count+' animals'
+  if(e.type==='bark')return who+' sounded the alarm'
+  if(e.type==='suckle')return who+' started suckling'
   return who+' '+({nest:'chose a nursery',birth:'raised a young animal',return:'returned to the area',
     arrive:'arrived',depart:'left the area',emerge:'became active',starve:'ran out of food'})[e.type]
 }
@@ -41,13 +46,19 @@ function selectBox(id,caption,entries) {
 // include the same key as a sculpt. Preserve both owners for disposal.
 async function encounterModels(config, sculpts) {
   const keys = [...new Set(config.actors.map(a=>a.key))]
+  // A new generation can use a different pack from its parents.
+  const possible=new Set(keys)
+  for(const key of keys){
+    const p=wildlifeProfiles[key]
+    for(const next of [p?.adultMale,p?.adultFemale,p?.young])if(next)possible.add(next)
+  }
   const packs = new Map(), overrides = new Map()
   function base(key) {
     const pack = animalSpecies[key].pack
     if (!packs.has(pack)) packs.set(pack, loadPack(pack))
     return packs.get(pack)
   }
-  const results = await Promise.allSettled(keys.map(async key => {
+  const results = await Promise.allSettled([...possible].map(async key => {
     if (sculpts && availableSculpts.includes(key)) {
       try {
         overrides.set(key,await loadAnimalSculpt(sculptSource,key))
@@ -161,7 +172,7 @@ export async function living(canvas,settings,params) {
   const raycaster=new T.Raycaster(),ndc=new T.Vector2(),viewer=$('viewer')
   const aim=new T.Vector3(),desired=new T.Vector3(),surfacePoint=new T.Vector3()
   let models=new Map(),owners=[],d,id,world,stage,layer,lanterns,chosen=1,token=0,lightObserver=null,raf=0,next=0,last=0,
-    loading=false,now=0,pointer,zoom=1,yaw=0,elevation=0,wide=false,speed=1,camDistance=0,uiTime=0,
+    reverseDrive=false,loading=false,now=0,pointer,zoom=1,yaw=0,elevation=0,wide=false,speed=1,camDistance=0,uiTime=0,
     disposed=false,actorSignature='',noteSignature=''
   let playing=!params.has('pause')&&!matchMedia('(prefers-reduced-motion: reduce)').matches
   const userSpeed=Number(params.get('speed'))
@@ -189,6 +200,7 @@ export async function living(canvas,settings,params) {
     layer=makeWildlifeLayer({parent:scene,world,models,ground:stage.ground,water:stage.water,castShadow:true})
     lightObserver=null
     chosen=1
+    reverseDrive=false
     yaw=elevation=camDistance=0
     zoom=1
     actorSignature=noteSignature=''
@@ -266,10 +278,10 @@ export async function living(canvas,settings,params) {
     const raised=!!world.getPatch('tall-grass')
     const lit=!!s.artificialLight
     const cycle=twilightSites.has(id)
-    shift.textContent=id==='bloom'?(world.patches.some(p=>p.kind==='flower')?'Cut a stem':'Restore blooms'):
+    shift.textContent=id==='sheepdog'?'Reverse drive':id==='bloom'?(world.patches.some(p=>p.kind==='flower')?'Cut a stem':'Restore blooms'):
       id==='night'?(lit?'Lights off':'Lights on'):coverSites.has(id)?(raised?'Low grass':'Tall grass'):
       cycle?(s.hour>=19?'Daylight':'Nightfall'):s.weather==='rain'?'Clear skies':'Bring rain'
-    shift.setAttribute('aria-pressed',String(coverSites.has(id)?raised:id==='night'?lit:cycle?s.hour>=19:s.weather==='rain'))
+    shift.setAttribute('aria-pressed',String(id==='sheepdog'?reverseDrive:coverSites.has(id)?raised:id==='night'?lit:cycle?s.hour>=19:s.weather==='rain'))
     for(const b of $('cameras').querySelectorAll('button')) b.setAttribute('aria-pressed',String((b.dataset.field==='overview')===wide))
     updateText(true)
   }
@@ -340,7 +352,7 @@ export async function living(canvas,settings,params) {
         }
       }
       if(sw&&id==='night')desired.y+=.043
-      if(sw&&['deer','stable','pasture','boar'].includes(id)){
+      if(sw&&['deer','stable','pasture','boar','milktime','lambs','watchdog','rabbitry'].includes(id)){
         // Keep a following youngster in the frame without forcing its
         // direction or changing the size of the herd.
         const child=world.actors.find(b=>b.leader===a.id&&b.age<1&&!b.hidden)
@@ -353,6 +365,27 @@ export async function living(canvas,settings,params) {
           dist=max(dist,min(lens*1.35,gap*1.86))
         }
       }
+      if(sw&&id==='sheepdog'){
+        const count=world.actors.length-1
+        if(count>0){
+          let x=0,z=0
+          for(const b of world.actors)if(b!==a){x+=b.x;z+=b.z}
+          x/=count;z/=count
+          desired.x+=(x-desired.x)*.58
+          desired.z+=(z-desired.z)*.58
+          desired.y=.475
+          dist=max(5.34,3.83+hypot(x-location.x,z-location.z)*.826)
+        }
+      }
+      if(sw&&['ducklings','goslings'].includes(id)){
+        const last=world.actors.at(-1)
+        desired.x+=(last.x-desired.x)*.39
+        desired.z+=(last.z-desired.z)*.39
+        desired.y+=id==='ducklings'?.14:.064
+        dist=max(dist,hypot(last.x-location.x,last.z-location.z)*1.46)
+      }
+      if(sw&&id==='train')desired.y+=.36
+      if(a.state==='roll'||a.state==='wallow')desired.y*=.67
       if(pet.escape==='flush'&&pet.kind==='bird'&&['flush','yard'].includes(id)){
         dist*=1+.664*smooth(.018,.73,a.y)
       }
@@ -384,7 +417,7 @@ export async function living(canvas,settings,params) {
       if(!settings.clean&&camera.aspect>1.3) desired.x-=0.073*dist
     } else {
       desired.set(0,d.underwater?-0.14:r*0.112,d.water&&d.bounds?(d.bounds.maxZ+d.bounds.minZ)*.5:0)
-      dist=r*2.69
+      dist=r*(id==='sheepdog'?1.55:2.69)
     }
     const portrait=camera.aspect<1
     if(portrait) {
@@ -419,6 +452,7 @@ export async function living(canvas,settings,params) {
     cameraRig(a,instant,dt)
     renderer.info.reset()
     layer.update(view,now)
+    stage.shadeBath?.(layer.poses,models)
     lanterns?.update(camera,layer.poses)
     if(d.water)stage.surfaceActivity(now,a,models.get(a?.key),layer.poses.get(a?.id),camera.position,wide)
     renderer.render(scene,camera)
@@ -475,7 +509,11 @@ export async function living(canvas,settings,params) {
     observer(lightObserver?null:{x:a.x+0.046,z:a.z+min(0.179,d.spread*0.119),radius:0.036})
   }
   function shift() {
-    if(coverSites.has(id)) {
+    if(id==='sheepdog'){
+      reverseDrive=!reverseDrive
+      const order=d.herds[0]
+      world.herd({...order,target:{x:order.target.x*(reverseDrive?-1:1),z:0}})
+    }else if(coverSites.has(id)) {
       if(!world.removePatch('tall-grass')) world.addPatch({id:'tall-grass',kind:'grass',x:0,z:0,radius:0.52,cover:0.96})
     } else if(id==='night') changeSite({artificialLight:!world.site.artificialLight})
     else if(twilightSites.has(id)) changeSite({hour:world.site.hour>=19?18.3:20.8})
