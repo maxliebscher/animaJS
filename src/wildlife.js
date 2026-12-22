@@ -3,6 +3,7 @@ import { makeHerding } from './herding.js'
 import { makeFarmCare } from './farm-care.js'
 import { grow, pivotRadius, departure, departureSpan, strideLength, foxFlight, otterMealSeconds, sleepCycle, restTempo } from './wildlife-gaits.js'
 import { wildlifeProfiles } from './life-profiles.js'
+import { birdGait, hitchRise, hopSpeed } from './bird-hops.js'
 import { clamp, d2, distance, wrap, point, patchRecord, spatialIndex } from './wildlife-sites.js'
 export { wildlifeProfiles } from './life-profiles.js'
 export { marginPatches } from './wildlife-sites.js'
@@ -171,7 +172,7 @@ export function createWildlife(options={}) {
       vx:0,vy:0,vz:0,turnRate:0,gx:x,gz:z,gy:y,baseX:x,baseZ:z,baseY:y,returnX:x,returnZ:z,returnY:y,
       state:'idle',since:clock,until:clock,calmAt:0,readyAt:clock,breedAt:0,starving:0,unfit:0,
       target:null,patch:null,carry:null,captor:null,mate:null,alarm:null,attack:null,hop:null,brood:null,hidden:false,
-      climb:null,climbTravel:0,climbYaw:0,climbSpeed:0,
+      climb:null,climbTravel:0,climbYaw:0,climbSpeed:0,launch:null,aloft:false,touch:null,print:null,release:null,
       senses:{prey:null,threat:null,same:null,mate:null,player:null},tier:'near',nextThink:clock,lastTick:steps,wake:true,
       moving:0,distance:0,wing:0,bank:0,pitch:0,alert:0,scale:1,rigScale:1,rigLength:1,grewFrom:null,active:true,reason:null,removed:false,checked:clock,consumeAt:0}
     if(input.leader!=null)inherit(a,byId.get(input.leader))
@@ -209,7 +210,7 @@ export function createWildlife(options={}) {
     b.hidden=false
     b.nextThink=clock
     b.wake=true
-    b.hop=null;b.climb=null
+    b.hop=null;b.climb=null;b.launch=null;b.aloft=false;b.touch=b.print=b.release=b.recentHop=null
     b.x=safeX(b.x);b.z=safeZ(b.z)
     if(b.pickup&&walkable&&!walkable(b.x,b.z,b)) {
       b.x=b.pickup.x;b.z=b.pickup.z
@@ -270,6 +271,10 @@ export function createWildlife(options={}) {
   function goTo(a,s) {
     a.patch=s.id
     const p=rules[a.key]
+    if((s.kind==='tree'||s.kind==='cavity')&&birdGait(a.key,p)?.climb) {
+      if(a.climb?.patch===s&&!a.climb.depart)return
+      if((!a.climb||a.climb.stage==='approach')&&startTrunk(a,s))return
+    }
     if(p.climb&&['tree','cavity','branch'].includes(s.kind)) {
       if(a.climb?.patch.id===s.id&&!a.climb.depart)return
       if((!a.climb||a.climb.stage==='approach')&&startClimb(a,s,p))return
@@ -323,10 +328,79 @@ export function createWildlife(options={}) {
     goal(a,x,z,0,true)
     return true
   }
+  // A woodpecker or nuthatch flies to the lower trunk and hitches upward.
+  // It leaves on the wing, so the route has no lead-in or descent.
+  function startTrunk(a,s) {
+    const host=hostContact(s.id,0,clock,bottom)&&hostContact(s.id,1,clock,contact)
+    const base=host?{...bottom.position}:{x:s.x,y:0,z:s.z}
+    const end=host?{...contact.position}:{x:s.x,y:s.y,z:s.z}
+    const length=hypot(end.x-base.x,end.y-base.y,end.z-base.z)
+    if(length<.31)return false
+    const dx=host?bottom.normal.x:a.x-base.x,dz=host?bottom.normal.z:a.z-base.z
+    const d=hypot(dx,dz),nx=d>.001?dx/d:-cos(a.heading),nz=d>.001?dz/d:-sin(a.heading)
+    const travel=clamp(length*.31,.14,.47)
+    a.climb={patch:s,host,base,end,length,lead:0,nx,nz,ny:host?bottom.normal.y:0,stage:'approach',depart:false,trunk:true,
+      attached:Infinity,hitch:null,last:null}
+    a.climbTravel=travel;a.climbYaw=0
+    sampleClimb(a.climb,travel/length,clock,contact)
+    goal(a,contact.position.x,contact.position.z,contact.position.y,true)
+    return true
+  }
+  function trunkMotion(a,p,route) {
+    const gait=birdGait(a.key,p),{length}=route
+    if(places.get(route.patch.id)!==route.patch) {
+      if(route.stage==='approach'){a.climb=null;return false}
+      route.depart=true
+    }
+    if(route.stage==='approach') {
+      sampleClimb(route,a.climbTravel/length,clock,contact)
+      const {x,y,z}=contact.position
+      goal(a,x,z,y,true)
+      if(distanceToGoal(a)>.012||Math.abs(a.y-y)>.012)return false
+      route.stage='ascent'
+      route.attached=clock
+      a.hop=a.launch=null;a.aloft=false
+      a.heading=wrap(atan2(-route.nz,-route.nx))
+    }
+    const hitch=route.hitch
+    if(hitch&&clock>=hitch.at+hitch.duration) {
+      a.climbTravel=hitch.from+hitch.distance
+      route.last=hitch;route.hitch=null
+    }
+    if(!route.hitch&&!route.depart&&route.stage==='ascent') {
+      const left=length-a.climbTravel
+      if(left<.001)route.stage='perch'
+      else {
+        const distance=left/Math.ceil(left/gait.hitch-.001)
+        const pause=route.last?gait.hitchTime*(.61+.52*sin(clock*2.7+a.phase)**2):.23
+        route.hitch={at:(route.last?route.last.at+route.last.duration:clock)+pause,from:a.climbTravel,distance,
+          duration:gait.hitchTime*sqrt(distance/gait.hitch)}
+        if(route.hitch.at<clock)route.hitch.at=clock
+      }
+    }
+    if(route.depart&&(!route.hitch||clock<=route.hitch.at)) {
+      // Push off with both feet, turn away from the bark and open the wings.
+      a.release={route,travel:a.climbTravel}
+      a.climb=null
+      a.heading=wrap(atan2(route.nz,route.nx))
+      a.launch={at:clock+gait.brace,speed:p.dash*.63,drift:p.dash*.35,off:false}
+      a.moving=0
+      return true
+    }
+    let u=a.climbTravel
+    if(route.hitch)u+=route.hitch.distance*hitchRise((clock-route.hitch.at)/route.hitch.duration)
+    sampleClimb(route,clamp(u/length),clock,contact)
+    a.x=safeX(contact.position.x);a.z=safeZ(contact.position.z);a.y=contact.position.y
+    a.moving=0
+    a.wing=clamp(a.wing-.16)
+    if(!route.depart)goal(a,a.x,a.z,a.y,true)
+    return true
+  }
   function climbMotion(a,p,dt) {
     a.climbSpeed=0
     const route=a.climb
     if(!route)return false
+    if(route.trunk)return trunkMotion(a,p,route)
     const {length,lead}=route
     const patch=places.get(route.patch.id)
     if(patch!==route.patch) {
@@ -835,13 +909,18 @@ export function createWildlife(options={}) {
   function recover(a,p) {
     if(a.state==='burrow'&&clock>=a.until) {state(a,'hidden');a.hidden=true}
     const climb=a.climb
-    if(a.state==='flee'&&climb&&!climb.depart) {
+    if((a.state==='flee'||climb?.trunk&&a.state==='flush')&&climb&&!climb.depart) {
       if(climb.stage!=='perch')return true
       a.hidden=climb.patch.cover>0.38
       state(a,a.hidden?'hidden':'watch')
     }else if((a.state==='flee'||a.state==='flush')&&
       (distanceToGoal(a)<max(0.022,p.reach*0.37,(p.clearance??0)*a.rigLength*.68)&&Math.abs(a.y-a.gy)<0.07||clock>a.until)) {
-      if(a.state==='flush') {state(a,'watch');stay(a)}
+      if(a.state==='flush') {
+        state(a,'watch')
+        if(!a.aloft||a.patch==null)stay(a)
+        // Without a perch at the end of its escape, a small bird lands.
+        if(a.patch==null&&a.aloft)a.gy=0
+      }
       else {
         const place=places.get(a.patch)
         a.hidden=!!place&&distance(a,place)<place.radius+0.064&&place.cover>0.38
@@ -1052,7 +1131,7 @@ export function createWildlife(options={}) {
     const extra=mousing?min(.148,rules[b.key].dash*effort*.367):0
     const x=b.x+b.vx*lead+extra*cos(facing),z=b.z+b.vz*lead+extra*sin(facing)
     const angle=atan2(z-a.z,x-a.x)
-    if(d<=commit&&Math.abs(wrap(facing-a.heading))<0.515&&
+    if(d<=commit&&!a.aloft&&!(a.launch?.off===false)&&Math.abs(wrap(facing-a.heading))<0.515&&
       (high||stab&&a.y<.024&&b.y>=-.288||Math.abs(a.y-b.y)<(snatch?max(0.068,p.hit*2,intercept?d*.91:0):tongue?0.154:0.074))) {
       const advance=tongue||wading?0:clamp(hypot(x-a.x,z-a.z)-contact,mousing?0:moving?-0.038:-0.016,fishing?.188:moving?commit:0.013)
       const reachX=safeX(a.x+advance*cos(angle)),reachZ=safeZ(a.z+advance*sin(angle))
@@ -1080,7 +1159,7 @@ export function createWildlife(options={}) {
     a.target=null
     b.pickup={x:b.x,z:b.z,y:b.y,heading:b.heading}
     a.carry=b.id;b.captor=a.id
-    b.target=null;b.attack=null;b.patch=null;b.alarm=null;b.climb=null
+    b.target=null;b.attack=null;b.patch=null;b.alarm=null;b.climb=null;b.launch=null
     if(b.mate!=null) separate(b)
     if(b.carry!=null) releasePrey(b)
     state(b,'carried')
@@ -1251,7 +1330,7 @@ export function createWildlife(options={}) {
     const running=['flee','flush','leave','pursue','carry','recover'].includes(a.state)
     const distant=d>0.42&&a.state!=='stalk'
     const stalking=a.state==='pursue'&&p.attack==='peck'&&p.wades&&d<.981
-    const glide=airborn&&!stalking&&(a.y>0.077||goalY>0.079||distant&&a.state!=='wander'&&a.state!=='idle')
+    const glide=a.aloft||airborn&&!stalking&&(a.y>0.077||goalY>0.079||distant&&a.state!=='wander'&&a.state!=='idle')
     const driven=a.state==='herd'||a.state==='drive'
     const liftTime=leaving?departureSpan(a.key):0
     const thrust=!leaving?0:liftTime?departure(flightTime-.046,liftTime):clamp((flightTime-.046)/.246)
@@ -1275,9 +1354,11 @@ export function createWildlife(options={}) {
     // walking in place and cannot drop to a distant simulation tier.
     const braking=driven?max(speed,p.speed):speed
     const rate=clamp((leaving?p.speed*4.31:braking*(running?4.36:3.25))*dt,0.0015,max(0.0015,p.dash))
-    const want=home?0:min(speed*(steering?alignment*(1-Math.abs(bend)*.354):0.14+0.86*alignment),d/dt,sweeping?p.speed*1.08:Infinity)
+    // A small bird brakes with its wings and settles onto one spot.
+    const settling=a.aloft?.1+sqrt(10.7*d):Infinity
+    const want=home&&!a.aloft?0:min(settling,speed*(steering?alignment*(1-Math.abs(bend)*.354):0.14+0.86*alignment),d/dt,sweeping?p.speed*1.08:Infinity)
     a.moving+=clamp(want-a.moving,-1.69*rate,rate)
-    if(!home&&d>0.00001) {
+    if((!home||a.aloft)&&d>0.00001) {
       const step=min(d,dt*a.moving)
       const toward=bend?0:steering?clamp(.056+step/d):clamp(0.59+step/d*0.42)
       const spacing=personalSpace(a,p),push=dt*max(p.speed,p.clearance??0)*0.82
@@ -1291,9 +1372,9 @@ export function createWildlife(options={}) {
       }
     }
     // A ground-feeding bird flies in, flares, then settles on its feet.
-    const lift=glide&&goalY<0.066&&d>0.31&&a.state!=='wander'?min(p.air,0.535*(d-0.31)):0
+    const lift=a.aloft?min(p.air*.72,.61*max(0,d-.008)):glide&&goalY<0.066&&d>0.31&&a.state!=='wander'?min(p.air,0.535*(d-0.31)):0
     const wantY=goalY+lift
-    const rise=dt*(glide?p.dash*0.71:max(0.35,speed))
+    const rise=dt*(a.aloft&&wantY<a.y?min(p.dash*.71,.22+6.1*(a.y-goalY)):a.aloft?min(p.dash*.63,.27+8.3*(wantY-a.y)):glide?p.dash*0.71:max(0.35,speed))
     if(leaving) {
       const h=clamp((flightTime-0.069)/1.84)
       const launch=clamp((flightTime-0.064)/0.533)
@@ -1307,11 +1388,102 @@ export function createWildlife(options={}) {
       a.y=max(.034,a.y+(vy+clamp(lift-vy,-dt*8.15,dt*8.15))*dt)
     } else if(p.aloft&&p.attack==='snatch'&&a.state==='pursue') {
       a.y+=clamp((wantY-a.y)*min(1,dt*p.dash/max(.126,d*.831)),-rise,rise)
+    } else if(a.aloft) {
+      // Round off the climb into the approach. Never sink below the perch.
+      const step=clamp(wantY-a.y,-rise,rise),bend=21*dt*dt
+      const y=a.y+(a.launch&&clock-a.launch.at<1.4*tick?step:clamp(step,a.vy*dt-bend,a.vy*dt+bend))
+      a.y=a.y>=goalY?max(goalY,y):y
     } else a.y+=clamp(wantY-a.y,-rise,rise)
     const hovering=a.onFlower&&(a.key==='hawk-moth'||a.key==='hoverfly')
     const flap=hovering||airborn&&(a.y>0.052||wantY>0.081||a.state==='flush')&&
       (!home||a.state==='carry')&&!(a.patch!=null&&distanceToGoal(a)<0.036&&Math.abs(a.y-a.gy)<0.04)
     a.wing=clamp(a.wing+dt*(flap?4.81:-4.92))
+  }
+
+  // Small birds touch the ground only with their feet planted. A launch or
+  // a hop is an event with fixed times. Draws between ticks reuse them.
+  function touchDown(a,speed=0) {
+    a.aloft=false;a.moving=0;a.hop=a.recentHop=a.release=null
+    a.touch={at:clock,speed}
+    a.print={x:a.x,z:a.z,heading:a.heading}
+  }
+  function perching(a,p,dt) {
+    const gait=birdGait(a.key,p)
+    if(!gait)return false
+    if(!a.print) {
+      a.print={x:a.x,z:a.z,heading:a.heading}
+      // An arrival in mid-air has nothing to push against.
+      if(a.y>.05&&a.patch==null&&a.home==null&&a.gy!==a.y)a.aloft=true
+    }
+    if(a.launch?.off===false) {
+      a.moving=0
+      a.wing=clamp(a.wing+7.3*dt)
+      if(clock+1e-8<a.launch.at)return true
+      a.aloft=a.launch.off=true;a.recentHop=null
+      a.moving=max(0,a.launch.drift-4.36*p.dash*dt)
+      return true
+    }
+    if(a.aloft) {
+      motion(a,p,dt)
+      a.wing=clamp(a.wing+7.3*dt)
+      if(hypot(a.gx-a.x,a.gz-a.z)<.008&&Math.abs(a.y-a.gy)<.0005)touchDown(a,clamp((history.get(a).y-a.y)/dt,0,.6))
+      return true
+    }
+    a.wing=clamp(a.wing-4.92*dt)
+    if(a.hop)return hopAlong(a,gait)
+    const home=statesAtRest.has(a.state),dx=a.gx-a.x,dz=a.gz-a.z,d=hypot(dx,dz)
+    if(Math.abs(a.gy-a.y)>.05||!home&&d>.42&&!['wander','idle','stalk'].includes(a.state)) {
+      a.launch={at:clock+gait.brace,speed:p.dash*.63,drift:p.dash*.35,off:false}
+      a.moving=0
+      return true
+    }
+    if(a.gy>.05||a.y>.05) {
+      // Ride a moving twig. The grip follows, without a corrective hop.
+      if(d<.09) {
+        a.x+=dx;a.z+=dz;a.y=a.gy
+        a.print.x+=dx;a.print.z+=dz
+        a.recentHop=null
+      }
+      a.moving=0
+      return true
+    }
+    a.y+=clamp(a.gy-a.y,-.35*dt,.35*dt)
+    const running=['flee','pursue','recover','carry'].includes(a.state)
+    if(!gait.hop&&!(gait.run&&running&&(a.recentHop||a.moving<.02))) {
+      // Absorb the last hop before the next walking step.
+      if(a.recentHop&&clock<a.recentHop.land+gait.load+tick) {a.moving=0;return true}
+      a.recentHop=null
+      return false
+    }
+    const speed=min(hopSpeed(gait),(running?p.dash:a.state==='stalk'?p.speed*.58:p.speed)*a.rigLength)
+    const target=byId.get(a.target)
+    const go=!home&&d>.011
+    const aim=go?atan2(dz,dx):target?atan2(target.z-a.z,target.x-a.x):a.face??a.heading
+    const turn=wrap(aim-a.heading)
+    if(!go&&Math.abs(turn)<.26) {a.moving=0;return true}
+    // Pivot on the spot before travelling back over the shoulder.
+    const pivot=!go||Math.abs(turn)>1.19
+    const length=pivot?0:d/Math.ceil(d/clamp(speed*(gait.swing+gait.load),gait.min,gait.max))
+    const dwell=pivot?.03:max(0,length/speed-gait.swing-gait.load)
+    const last=a.recentHop,ready=last?last.land+dwell:clock
+    a.moving=pivot?0:speed
+    if(ready>clock+1e-8)return true
+    const tx=safeX(a.x+(d>0?dx/d*length:0)),tz=safeZ(a.z+(d>0?dz/d*length:0))
+    if(walkable&&!walkable(tx,tz,a)) {stay(a);a.until=clock;a.moving=0;return true}
+    const at=max(clock,ready)+gait.load
+    a.hop={at,land:at+gait.swing*sqrt(clamp(length/gait.min,.45,1)),x:a.x,z:a.z,tx,tz,
+      h:a.heading,turn:clamp(turn,-1.19,1.19),from:a.print}
+    return true
+  }
+  function hopAlong(a,gait) {
+    const h=a.hop,u=clamp((clock-h.at)/(h.land-h.at))
+    a.x=h.x+(h.tx-h.x)*u;a.z=h.z+(h.tz-h.z)*u
+    a.heading=wrap(h.h+h.turn*u*u*(3-2*u))
+    if(u===1) {
+      a.hop=null;a.recentHop=h
+      a.print={x:a.x,z:a.z,heading:a.heading,lead:true}
+    }
+    return true
   }
 
   const statesAtRest=new Set(['feed','eat','rest','nest','sleep','shelter','hidden','watch','bask','withdraw','freeze','burrow','idle',
@@ -1370,7 +1542,7 @@ export function createWildlife(options={}) {
       if(airborne(p)&&p.attack!=='peck') a.wing=1
     } else if(!a.hidden) {
       if(p.attack==='tongue') hop(a,p,dt)
-      else if(!climbMotion(a,p,dt)) {motion(a,p,dt);separateBodies(a,p,dt)}
+      else if(!climbMotion(a,p,dt)&&!perching(a,p,dt)) {motion(a,p,dt);separateBodies(a,p,dt)}
     }
     a.vx=(a.x-x)/dt;a.vz=(a.z-z)/dt;a.vy=(a.y-y)/dt
     if(p.air) {

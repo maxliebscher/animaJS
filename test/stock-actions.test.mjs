@@ -321,3 +321,47 @@ test('small livestock transfer support through the carpi and settle with the hoc
     assert.ok(position(standing,m.chest,2).sub(resting).dot(standing.up)>.24*H,key+' chest excursion')
   }
 })
+
+const repose='red-deer red-hind red-deer-calf roe-deer roe-doe roe-fawn fallow-deer fallow-doe sika-deer eurasian-elk reindeer'.split(' ')
+const equids='horse grey-horse draft-horse pony foal donkey haflinger friesian mule donkey-foal pony-foal'.split(' ')
+const suids='pig saddleback-pig piglet mangalica vietnamese-pig miniature-pig wild-boar wild-sow boar-piglet'.split(' ')
+for(const [name,keys,frontFirst] of [['deer raise the pelvis first',repose,false],['equines brace the front first',equids,true],['pigs and wild boar raise the front first',suids,true]])
+  test(name+' and stay supported between lying down and standing up',()=>{
+    const slope=makeSurface({height:(x,z)=>.074*x-.041*z})
+    for(const key of keys){
+      const {m,pose}=rig(key,'rise',slope),H=m.height
+      const down=pose(6),chest=position(down,m.chest,2),hips=position(down,m.hips,0),up=down.up.clone()
+      assert.equal(down.state,'resting',key)
+      const carpi=m.legs.slice(0,2).map((l,i)=>position(down,l[2],19+4*i))
+      for(const i of [2,3]){
+        const hock=position(down,m.legs[i][2],19+4*i).dot(up)/H
+        assert.ok(hock>.014&&hock<.074,key+' hock '+hock)
+      }
+      const marks=m.legs.map(()=>({down:false,pos:new Vector3()}))
+      let previous,ph,front,rear,standing=pose(12)
+      const high=position(standing,m.chest,2).sub(chest).dot(up),highRear=position(standing,m.hips,0).sub(hips).dot(up)
+      assert.equal(standing.state,'standing',key)
+      assert.ok(high>.14*H&&highRear>.14*H,key+' excursion')
+      for(let n=0;n<719;n++){
+        const p=pose(n/60),c=position(p,m.chest,2),h=position(p,m.hips,0)
+        if(previous)assert.ok(c.distanceTo(previous)<.079*H&&h.distanceTo(ph)<.079*H,key+' body speed '+n)
+        previous=c;ph=h
+        if(n>500){
+          if(front==null&&c.clone().sub(chest).dot(up)>.5*high)front=n
+          if(rear==null&&h.clone().sub(hips).dot(up)>.5*highRear)rear=n
+        }
+        for(const [i,pad] of p.paws.entries()){
+          const last=marks[i],l=m.legs[i],id=18+i*4
+          if(last.down&&pad.planted)assert.ok(last.pos.distanceTo(pad.toe)<.00001*H,key+' toe moved '+i)
+          last.down=pad.planted
+          last.pos.copy(pad.toe)
+          for(let q=1;q<=3;q++)assert.ok(joint(p,l[q],id+q-1).distanceTo(joint(p,l[q],id+q))<.0001*H,key+' open joint')
+        }
+        const wristDown=i=>position(p,m.legs[i][2],19+4*i).distanceTo(carpi[i])<H*.0001
+        assert.ok(p.paws[0].planted||p.paws[1].planted||wristDown(0)||wristDown(1),key+' unsupported front '+n)
+        assert.ok(p.paws[2].planted||p.paws[3].planted,key+' unsupported rear '+n)
+        assert.ok(position(p,m.nose,13).dot(p.up)>.042*H,key+' muzzle below ground '+n)
+      }
+      assert.equal(front<rear,frontFirst,key+' rising order')
+    }
+  })

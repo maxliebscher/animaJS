@@ -224,10 +224,10 @@ export function makeInsectGroup(parent, model, capacity, batchFar=false) {
         }
         if (p.row !== undefined && pose.stride) {
           const swim = model.key === 'whirligig-beetle'
-          const a = t * (swim ? 34 : 16) + phi + Math.PI * p.row
+          // Whirligig pairs row together. Walkers alternate the tripods.
+          const a = t * (swim ? 34 : 16) + phi + (swim ? 0 : Math.PI * p.row)
           local.elements[12] += pose.stride * Math.cos(a)
-          if (swim) local.elements[14] += pose.stride * Math.sin(a) * 0.45
-          else local.elements[13] += pose.stride * Math.max(0, Math.sin(a)) * 0.63
+          if (!swim) local.elements[13] += pose.stride * Math.max(0, Math.sin(a)) * 0.63
         }
       }
       p.mesh.setMatrixAt(p.mesh.count++, local.premultiply(basis))

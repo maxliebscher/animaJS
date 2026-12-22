@@ -906,8 +906,10 @@ test('a sleeping cat finishes lowering before it looks up and takes weight again
 })
 
 test('a scheduled pasture sleep includes both kneeling and getting up without disrupting a standing rest',()=>{
-  for(const key of ['cow','highland-cow','calf','water-buffalo','sheep','goat-kid','alpaca','llama-cria']){
-    const world=createWildlife({site:{hour:10,biome:'farmland'},needRate:0})
+  for(const key of ['cow','highland-cow','calf','water-buffalo','sheep','goat-kid','alpaca','llama-cria','pig','piglet','wild-boar',
+    'red-deer','roe-fawn','eurasian-elk','reindeer','horse','foal','donkey']){
+    const biome=/boar|deer|roe|elk/.test(key)?'woodland':'farmland'
+    const world=createWildlife({site:{hour:10,biome},needRate:0})
     const actor=world.spawn({key,energy:.93,hunger:.21,restFor:12.11})
     const model=models.get(key),sample=makeWildlifePose({world,actor,model})
     const hip=new Vector3()
@@ -930,7 +932,7 @@ test('a scheduled pasture sleep includes both kneeling and getting up without di
 })
 
 test('livestock finish a half-completed descent when the pasture becomes active again',()=>{
-  for(const key of ['cow','sheep','goat','alpaca','llama-cria']){
+  for(const key of ['cow','sheep','goat','alpaca','llama-cria','pig','horse','foal']){
     const world=createWildlife({site:{hour:10,biome:'farmland'}})
     const actor=world.spawn({key,energy:.092,hunger:.21})
     const model=models.get(key),sample=makeWildlifePose({world,actor,model})
@@ -991,5 +993,89 @@ test('the fox commits from a stalk and plants its muzzle on the vole, but cover 
       assert.equal(pickedUp>2,!sheltered)
       assert.ok(world.events.some(e=>e.type===(sheltered?'miss':'catch')))
     }finally{layer.dispose()}
+  }
+})
+
+// Draw one bird at 240 Hz. Toe and hallux tips are read back in the world.
+function watchBird(key,seconds,prepare,visit,patches=[],during) {
+  const world=createWildlife({site:{biome:'garden',hour:11},patches,animals:[{key,id:'b',x:0,z:0,heading:0,hunger:.05,energy:1}]})
+  const layer=makeWildlifeLayer({parent:new Group(),world,models})
+  const actor=world.get('b'),{anchors,foot}=models.get(key)
+  const frame=makeFrame(),body=new Group(),toe=anchors.digit[0]
+  const sole=foot-anchors.feet[1]
+  try{
+    actor.nextThink=actor.until=1e9
+    prepare(actor)
+    for(let i=0;i<seconds*240;i++) {
+      during?.(actor,i/240)
+      world.step(1/240)
+      layer.update()
+      const pose=layer.poses.get('b')
+      if(!pose)continue
+      orient(frame,pose.up,pose.forward,pose.bank,pose.pitch)
+      body.matrix.makeBasis(frame.forward,frame.up,frame.across).setPosition(pose.position)
+      const feet=pose.transforms.feet.map(m=>[toe,-.61*toe].map(x=>new Vector3(x,sole,0).applyMatrix4(m).applyMatrix4(body.matrix)))
+      visit(pose,feet,actor,world.elapsed-1/30)
+    }
+  }finally{layer.dispose()}
+}
+
+test('robins hop on fixed prints while crows keep walking',()=>{
+  for(const key of ['robin','carrion-crow']) {
+    let last,air=0,single=0,slip=0,hops=0,hop=null
+    watchBird(key,1.6,a=>{a.state='wander';a.gx=9},(pose,feet,a)=>{
+      if(a.hop&&a.hop!==hop){hop=a.hop;hops++}
+      const down=feet.map((f,j)=>f.map((q,k)=>{
+        assert.ok(q.y>-.0005,key+' toe below ground')
+        const held=q.y<.0002&&last&&last[j][k].y<.0002
+        return held?q.distanceTo(last[j][k]):null
+      }))
+      const loaded=down.map(d=>d.some(v=>v!==null))
+      for(const d of down)if(d.some(v=>v!==null))slip=Math.max(slip,Math.min(...d.map(v=>v??9)))
+      if(last&&!loaded[0]&&!loaded[1])air++
+      if(loaded[0]!==loaded[1])single++
+      last=feet
+    })
+    assert.ok(slip<.0003,key+' slipped '+slip)
+    if(key==='robin')assert.ok(hops>3&&air>40&&single<air,[hops,air,single].join())
+    else assert.equal(hops,0)
+  }
+})
+
+test('a launching robin keeps both prints until toe-off and then moves on without a jump',()=>{
+  let start,previous,velocity,at
+  watchBird('robin',1,a=>{a.state='forage';a.gx=3;a.gy=1.5;a.patch='twig'},(pose,feet,a,t)=>{
+    if(a.launch&&at===undefined)at=a.launch.at
+    if(at===undefined||t<at-.002)for(let j=0;j<2;j++) {
+      start??=feet.map(f=>f[0].clone())
+      assert.ok(feet[j][0].distanceTo(start[j])<.0003,'toe moved before toe-off')
+    }
+    const p=pose.position.clone()
+    if(previous) {
+      const v=p.clone().sub(previous).multiplyScalar(240)
+      if(velocity&&t<at+.2)assert.ok(v.distanceTo(velocity)<.6,'body velocity jump at '+t)
+      velocity=v
+    }
+    previous=p
+  },[{id:'twig',kind:'branch',x:3,y:1.5,z:0,radius:.1}])
+  assert.ok(at>0&&previous.y>.2)
+})
+
+test('a woodpecker hitches with planted feet and the nuthatch leaves its tail free',()=>{
+  for(const key of ['great-spotted-woodpecker','nuthatch']) {
+    let last,slip=0,hitch=null,hitches=0
+    watchBird(key,4,a=>{a.nextThink=0;a.until=0;a.state='settle';a.energy=.2;a.hunger=.1},(pose,feet,a,t)=>{
+      const route=a.climb
+      if(!route?.trunk||!(t>route.attached+.2)){last=null;return}
+      if(route.hitch&&route.hitch!==hitch){hitch=route.hitch;hitches++}
+      assert.ok(pose.up.x<-.7,key+' turned off the bark')
+      feet.forEach((f,j)=>{
+        assert.ok(f[0].x<.7005&&f[1].x<.7005,key+' foot in the wood')
+        if(last&&f[0].x>.6998&&last[j][0].x>.6998)slip=Math.max(slip,f[0].distanceTo(last[j][0]))
+      })
+      last=feet
+    },[{id:'t',kind:'tree',x:.7,y:1.1,z:0,cover:.1}])
+    assert.ok(hitches>3,key+' hitches '+hitches)
+    assert.ok(slip<.0004,key+' slipped '+slip)
   }
 })

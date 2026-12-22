@@ -84,6 +84,8 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
   const fox=key==='red-fox',bear=key==='brown-bear',short=key==='dachshund'
   const berner=key==='bernese-mountain-dog',farmDog=key==='farm-dog',terrier=key==='farm-terrier',lab=key==='labrador',puppy=key==='puppy'
   const bandit=key==='raccoon'||key==='raccoon-dog'
+  // Short necks fold the ears into the shoulders if the head curls far round.
+  const thickNeck=key==='brown-bear'||key==='raccoon'
   const dog=farmDogs.has(key),drop=berner||farmDog||lab||puppy||terrier
   const kitten=key.endsWith('kitten'),persian=key.startsWith('persian-')
   const siam=key.startsWith('siamese-'),forest=key.startsWith('norwegian-')
@@ -505,7 +507,7 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
     }
     const search=sin(1.37*time+phase)*0.43+0.57*sin(0.82*time-0.24)
     const interest=jumping?1-airborne:1-weight
-    const look=diveMix?(1-diveMix)*(frame.lookYaw??.45*interest*search):washing?-.31+.188*cheek-.044*turnPaw:listening?listen:(frame.lookYaw??((.07+.38*interest)*search))*(1-chin)-chin*(canid?.534:.82)-groom*.32+searchTurn
+    const look=diveMix?(1-diveMix)*(frame.lookYaw??.45*interest*search):washing?-.31+.188*cheek-.044*turnPaw:listening?listen:(frame.lookYaw??((.07+.38*interest)*search))*(1-chin)-chin*(canid?.534:thickNeck?bear?.11:.31:.82)-groom*.32+searchTurn
       +(wildForage&&frame.lookYaw==null?wildForage*clamp((wildTrack.turn+(fox?.083:bear?.041:.143))*2.49,-.277,.277):0)
     if(washing){
       // Paw and muzzle have different clocks within a stroke. Let the raised
@@ -534,6 +536,7 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
       skull.y+=H*(pollShift-withersShift)-.62*counter*(1-run)
       skull.x+=H*.12*power
       if(chin&&!recline)skull.y=interpolate(skull.y,(bed?.chin??H*(bear?anchors.restHead??.487:.406))-h,chin)
+      if(thickNeck)skull.x+=H*(bear?.137:.094)*nap
       if(nap&&anchors.chinDepth)skull.y=max(skull.y,anchors.chinDepth-h)
       if(listening){
         const radius=(head.x-chest.x)*.46

@@ -11,14 +11,21 @@ export const foxFlight=.488
 const bovineRest={downTime:4.56,upTime:4.48,pace:1}
 const goatRest={downTime:4.473,upTime:2.273,pace:1}
 const camelRest={downTime:3.349,upTime:2.803,pace:1}
+const pigRest={downTime:4.614,upTime:3.2032,pace:1}
+const deerRest={downTime:3.733,upTime:2.42,pace:1}
+const horseRest={downTime:3.33,upTime:2.6,pace:1}
 export const pastureRest={
+  'red-deer':deerRest,'roe-deer':deerRest,'fallow-deer':deerRest,
+  'sika-deer':deerRest,'eurasian-elk':deerRest,reindeer:deerRest,
+  horse:horseRest,pony:horseRest,mule:horseRest,donkey:horseRest,
+  pig:pigRest,'wild-boar':pigRest,
   bull:bovineRest,'water-buffalo':bovineRest,'billy-goat':goatRest,
   ram:{...goatRest,pace:1.074},alpaca:camelRest,llama:camelRest
 }
 export const felineSleep={downTime:4.985,upTime:4.2}
 export const canineSleep={downTime:1.415,upTime:1.361}
 export function sleepCycle(key,family){
-  return pastureRest[family]??(felineKey(key)?felineSleep:canidKey(key)?canineSleep:null)
+  return pastureRest[family??key]??(felineKey(key)?felineSleep:canidKey(key)?canineSleep:null)
 }
 export function restTempo(clip,juvenile){
   if(clip.pace==null)return 1

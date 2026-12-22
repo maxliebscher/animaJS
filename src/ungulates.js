@@ -61,14 +61,16 @@ const pulse=(a,b,t)=>sin(PI*clamp((t-a)/(b-a)))**2
 const mix=(a,b,t)=>a+(b-a)*t
 const CYCLE=4,LAUNCH=.97
 export const hoofActions=Object.freeze(['walk','trot','gallop','jump','graze','alert','idle','rest'])
-const ridingActions=Object.freeze(['walk','trot','canter','gallop','jump','graze','alert','idle','rest','roll'])
-const rootActions=Object.freeze(hoofActions.map(a=>a==='graze'?'root':a))
+const ridingActions=Object.freeze(['walk','trot','canter','gallop','jump','graze','alert','idle','rest','roll','rise'])
+const rootActions=Object.freeze([...hoofActions.map(a=>a==='graze'?'root':a),'rise'])
 const wallowActions=Object.freeze([...rootActions,'wallow'])
 const ruminantActions=Object.freeze([...hoofActions,'ruminate','rise'])
-const stagActions=Object.freeze([...hoofActions,'roar'])
-const fallowActions=Object.freeze([...hoofActions,'pronk'])
+const deerActions=Object.freeze([...hoofActions,'rise'])
+const stagActions=Object.freeze([...deerActions,'roar'])
+const fallowActions=Object.freeze([...deerActions,'pronk'])
 const ridingKeys=new Set(['horse','grey-horse','draft-horse','pony','foal','donkey','haflinger','friesian','mule','donkey-foal','pony-foal'])
 const pigKeys=new Set(['pig','saddleback-pig','piglet','mangalica','vietnamese-pig','miniature-pig'])
+const deerKeys=new Set(['red-hind','red-deer-calf','roe-deer','roe-doe','roe-fawn','sika-deer','eurasian-elk','reindeer'])
 const chewingKeys=new Set(['cow','simmental-cow','highland-cow','bull','calf','water-buffalo','sheep','ram','lamb','goat','billy-goat','goat-kid','alpaca','llama',
   'brown-swiss','angus','galloway','limousin','jersey','simmental-calf','highland-calf','buffalo-calf','heath-sheep','merino','blackhead-sheep','shorn-sheep','pygmy-goat','boer-goat','alpine-goat','alpaca-cria','llama-cria'])
 export function hoofGaits(key) {
@@ -76,7 +78,7 @@ export function hoofGaits(key) {
   if(pigKeys.has(key))return wallowActions
   if(chewingKeys.has(key))return ruminantActions
   return ['wild-boar','wild-sow','boar-piglet'].includes(key)?rootActions:
-    key==='red-deer'?stagActions:key==='fallow-deer'||key==='fallow-doe'?fallowActions:hoofActions
+    key==='red-deer'?stagActions:key==='fallow-deer'||key==='fallow-doe'?fallowActions:deerKeys.has(key)?deerActions:hoofActions
 }
 
 // Support order for the four hooves (left fore, right fore, left hind,
@@ -720,8 +722,8 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
     delta(1,spine,mid,rock*.5,bend*.186,pitch,size.set(1+spread/(chest.x-hips.x),1+.011*breath,1+.012*breath))
     delta(2,chest,rib,diagonal?-.337*rock:-rock,-bend,pitch*.879)
     let lying=null
-    if(mode==='rise'||mode==='rest'&&frame.actionRemaining!=null&&allowed===ruminantActions){
-      repose??=makeRepose({m,pose,feet,toes,parts,hips,chest,spine,chain,solve,support,local,relative})
+    if(mode==='rise'||mode==='rest'&&frame.actionRemaining!=null&&allowed.includes('rise')){
+      repose??=makeRepose({m,key,cervid,pose,feet,toes,parts,hips,chest,spine,chain,solve,support,local,relative})
       lying=repose?.(time,mode,age,frame.actionRemaining)
     }
 
@@ -868,7 +870,8 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
       scan=mix(scan,lying.turn+.12*scan,blend)
       // The dairy cow crops close to the grass before going down. A
       // buffalo has more nose beyond its poll, and a calf less neck.
-      if(lying.grazing>0){
+      const reaching=cervid||horse
+      if(lying.grazing>0||reaching){
         muzzle.subVectors(nose,head).applyAxisAngle(zAxis,pitchHead).applyAxisAngle(yAxis,scan)
         const reach=span*cos(neckAngle)
         const X=base.x+reach*cos(.63*scan)+muzzle.x,Z=base.z-reach*sin(.63*scan)+muzzle.z
@@ -876,8 +879,11 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
         const floor=tmp.sub(pose.position).dot(pose.up)
         const dy=floor+.092*H-muzzle.y-base.y
         const grazing=Math.asin(clamp(dy/span,-.935,.939))
-        const guide=mix(neckAngle,grazing,.758*lying.grazing)
-        neckAngle=greater(guide,grazing-.044-.86*(1-lying.grazing),.092)
+        if(reaching)neckAngle=greater(neckAngle,mix(-1.5,grazing,smooth(0,.41,blend)),.071)
+        else{
+          const guide=mix(neckAngle,grazing,.758*lying.grazing)
+          neckAngle=greater(guide,grazing-.044-.86*(1-lying.grazing),.092)
+        }
       }
     }
     const tilt=neckAngle-restAngle
@@ -937,7 +943,7 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
       target.x-=H*.0053*jawMotion(jawCycle,4)*(1-swallow)
     }
     delta(9,jaw,target,.021*cross,grind,-(ruminating?goat?.119:wool?.096:.085:.066)*chewing-.321*gape-.006).premultiply(skin[4])
-    const blink=max(pulse(0,.162,mod(time+phase+.348,4)),pulse(0,.185,mod(time+phase+1.528,16/3)))
+    const blink=max(lying?.eyes??0,pulse(0,.162,mod(time+phase+.348,4)),pulse(0,.185,mod(time+phase+1.528,16/3)))
     for(let i=0;i<2;i++) {
       const side=i*2-1,listen=pulse(.068,.552,mod(time+phase+i*1.456,4))
       delta(5+i,ears[i],ears[i],side*(.08*sin(10*wave+i)+alert*.127-.228*air),

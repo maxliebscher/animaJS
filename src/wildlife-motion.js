@@ -11,6 +11,8 @@ import { makeBirdSupport } from './bird-support.js'
 import { birdLegs,birdSteps,foldDigits } from './bird-legs.js'
 import { liftWebbedFeet } from './bird-paddles.js'
 import { birdFlightTrack } from './bird-flight-tracks.js'
+import { birdGait } from './bird-hops.js'
+import { makeBirdContacts } from './bird-contacts.js'
 import { grainDip, ducklingDip, bankReach } from './yard-bird-tracks.js'
 import { pigeonDip } from './bird-behavior-tracks.js'
 import { waderStrike } from './bird-strike.js'
@@ -43,7 +45,7 @@ function sampleSurface(chart,p,a,t,base) {
 }
 
 const smallPrey=key=>animalSpecies[key].pack==='mammals'||animalSpecies[key].pack==='farmSmall'
-const activeClimb=a=>a.climb&&a.climb.stage!=='approach'&&a.captor==null?a.climb:null
+const activeClimb=a=>a.climb&&(a.climb.trunk||a.climb.stage!=='approach')&&a.captor==null?a.climb:null
 
 // The rig traverses metres along the trunk. Its solver sees the trunk as
 // another support surface, so it places the actual skinned paws there.
@@ -196,7 +198,7 @@ function shoreline(model){
     if(k>.5){pose.action=swim.action;pose.state=swim.state}
   }
 }
-function birdRig(model,actor,site,frame,path,world) {
+function birdRig(model,actor,site,frame,path,world,contacts,source) {
   const a=actor,entry=animalSpecies[a.key],p=world.profiles[a.key]
   const wingControl={glide:0,lift:0,nod:0,power:1,stroke:0,externalFeet:true}
   const cfg={model,ground:flat,water:flat,perch:()=>flat.frame,path,phase:a.phase,wingControl}
@@ -211,6 +213,8 @@ function birdRig(model,actor,site,frame,path,world) {
   const steps=!groundBird&&model.anchors.digit?birdSteps(model,entry,site,path,a.phase):null
   const track=birdFlightTrack(a.key),rate=track?.wingbeatHz??entry.beat
   const canCoast=track?.soarCycles||['owl','gull','tern','swift','martin','swallow'].includes(entry.profile)
+  const fold=contacts&&model.parts.find(q=>q.part==='mantle'),folded=new Matrix4()
+  const gaze=new Quaternion(),aim=new Quaternion(),eye=new Vector3()
   const hip=new Vector3().fromArray(model.anchors.feet)
   const foot=model.foot,armL=getPart(model,'armL'),armR=getPart(model,'armR')
   const wrists=[getPart(model,'handL').pivot.clone().sub(armL.pivot),
@@ -234,8 +238,8 @@ function birdRig(model,actor,site,frame,path,world) {
     const dt=max(0,min(0.25,t-last))
     const circling=p.aloft&&a.y>0.076&&!['sleep','watch','shelter'].includes(a.state)&&
       !(a.patch!=null&&a.state==='rest')
-    const target=young?0:circling||a.state==='dive'?1:a.state==='peck'||a.state==='eat'?0:a.wing
-    unfold=last===-Infinity||dt>=0.18?target:clamp(target,unfold-6.72*dt,unfold+7.61*dt)
+    const target=contacts?Number(contacts.flying(source,t)):young?0:circling||a.state==='dive'?1:a.state==='peck'||a.state==='eat'?0:a.wing
+    unfold=last===-Infinity||dt>=0.18?target:clamp(target,unfold-6.72*dt,unfold+(contacts?11.8:7.61)*dt)
     last=t
     const open=unfold>0.035
     const grip=flyHunter&&(a.state==='carry'||a.state==='dive'||a.state==='recover')
@@ -260,6 +264,16 @@ function birdRig(model,actor,site,frame,path,world) {
     const peck=a.state==='peck'?smooth(0.008,0.139,age):
       a.state==='eat'&&p.attack==='peck'?1-smooth(0.019,0.225,age):0
     wingControl.stroke=armPhase
+    if(contacts) {
+      // The raised wing starts its first downstroke at toe-off. Merge the
+      // phase into the free-running beat during the flight.
+      const {launch}=source
+      if(launch&&t<launch.at+1.8) {
+        const d=1.15-launch.at*beat-a.phase
+        wingControl.stroke=max(t,launch.at)*beat+a.phase+Math.atan2(sin(d),cos(d))*(1-smooth(.5,1.8,t-launch.at))
+      }
+      wingControl.settle=unfold
+    }
     wingControl.unfold=unfold
     wingControl.feeding=a.state==='peck'||a.state==='eat'||a.state==='feed'
     wingControl.walking=a.moving>.009||input.turning
@@ -274,7 +288,10 @@ function birdRig(model,actor,site,frame,path,world) {
       a.state==='pursue'&&flyHunter?0.76:
       canCoast&&!grip&&!exit?null:0
     wingControl.power=1+0.236*Number(exit)-0.57*nearFloor
-    wingControl.lift=scrape+0.059*flare
+    // The folded wing leaves the flank before it rises.
+    const bark=contacts?contacts.closing(a,source,t):0
+    if(contacts)wingControl.power*=smooth(0,.72,unfold)*(1-.81*bark)
+    wingControl.lift=(scrape+0.059*flare)*(contacts?smooth(.1,.9,unfold):1)+.47*bark*unfold
     wingControl.nod=a.state==='sleep'?-0.51:a.state==='dive'?-0.25:a.state==='pursue'?-0.16:0
     if(terrestrial){
       const fleeing=a.state==='flush'&&!young
@@ -289,6 +306,13 @@ function birdRig(model,actor,site,frame,path,world) {
     }
     const evaluate=open?flight:yard&&terrestrial?walk:rest
     const pose=evaluate(input)
+    if(contacts&&open&&unfold<1) {
+      // Hand the resting gaze over to the flight attitude and back.
+      const from=rest(input).transforms.head,to=pose.transforms.head,k=smooth(0,1,unfold)
+      gaze.setFromRotationMatrix(from).slerp(aim.setFromRotationMatrix(to),k)
+      v.setFromMatrixPosition(from).lerp(eye.setFromMatrixPosition(to),k)
+      to.makeRotationFromQuaternion(gaze).setPosition(v)
+    }
     if(yard)pose.afloat=input.afloat
     if(terrestrial&&!open) {
       // The ground sampler already placed its toes and bill on the local
@@ -314,6 +338,7 @@ function birdRig(model,actor,site,frame,path,world) {
       (entry.habitat==='swim'&&!open?model.anchors.width[1]*.26:-foot)*a.rigScale)
     orient(pose,frame.up,frame.forward)
     const M=pose.transforms
+    const walking=contacts&&!open&&!a.climb&&!source.hop&&!source.recentHop&&hypot(a.vx,a.vz)>.012
     if(open&&unfold<0.999) {
       // The wrist follows the moved upper arm. Sweep the primaries back
       // along the flanks during the final fraction of a landing.
@@ -328,7 +353,7 @@ function birdRig(model,actor,site,frame,path,world) {
         hand.multiply(temp.makeRotationY(-s*close*1.484)).scale(sc.set(1,1,0.21+0.79*w)).setPosition(v)
       }
     }
-    if(steps&&M.feet&&!open) {
+    if(steps&&M.feet&&!open&&(!contacts||walking)) {
       const plant=legs&&a.y<.01&&a.rigScale>.99
       steps(pose,t,plant,input.pathDistance,hypot(a.vx,a.vz)/a.rigLength)
       if(plant)legs(pose,t,base)
@@ -349,7 +374,13 @@ function birdRig(model,actor,site,frame,path,world) {
       }
       if(!open&&legs&&a.y<0.01&&a.rigScale>0.99) legs(pose,t,base)
     }
+    if(contacts&&M.feet&&!contacts.trunk(pose,a,source,t))contacts.ground(pose,base,a,source,t,open,unfold,!!walking)
     if(!open&&M.mantle&&entry.habitat!=='swim') M.mantle.makeTranslation(getPart(model,'mantle').pivot)
+    // The folded wing shrinks into the shoulder while the arm grows out of it.
+    if(open&&contacts&&unfold<.48&&fold) {
+      const k=1-smooth(.12,.48,unfold)
+      M.mantle=folded.makeScale(k,k,k).setPosition(fold.pivot)
+    }
     if(thrust)pose.neckSkin=null
     if(thrust&&!open&&a.state==='pursue'){
       thrust(pose,0,.521,0,0,min(age,.29))
@@ -406,7 +437,8 @@ export function makeWildlifePose({world,actor,model,ground=flat,water=ground}={}
   // proportions only around the change of model, including the stride and
   // planted contact frame. Keep the simulation and its colliders unchanged.
   const length=model.anchors?.maturityLength
-  const a=length>0&&(p.juvenile||actor.grewFrom)?Object.create(actor):actor
+  const gait=entry.kind==='bird'&&model.anchors?.digit&&model.anchors.hock?birdGait(key,p):null
+  const a=gait||length>0&&(p.juvenile||actor.grewFrom)?Object.create(actor):actor
   const chart=p.water?water:ground
   const {motion}=entry
   const small=entry.pack==='mammals'
@@ -489,7 +521,10 @@ export function makeWildlifePose({world,actor,model,ground=flat,water=ground}={}
   const opts={model,ground:native?supportGround:flat,water:aquatic?water:flat,perchSurface:flat,
     flower:()=>flat.frame,perch:()=>flat.frame,home:flat.frame,phase:a.phase}
   if(native||entry.kind==='fish'||entry.pack==='twilight') opts.path=path
-  const bird=entry.kind==='bird'?birdRig(model,a,chart===ground||shoreBird?supportGround:chart,frame,path,world):null
+  const trunk=gait?.climb?{climb:null,captor:null}:null,bark=trunk&&climbingSurface(ground,world,trunk)
+  const contacts=gait?makeBirdContacts({model,gait,sample:(at,t,out)=>sampleSurface(chart,p,at,t,out),
+    bark:(route,u,v,t,out)=>{trunk.climb=route;return bark.sample(u,v,t,out)}}):null
+  const bird=entry.kind==='bird'?birdRig(model,a,chart===ground||shoreBird?supportGround:chart,frame,path,world,contacts,actor):null
   const evaluate=bird?null:makeAnimalMotion(opts)
   const input={seconds:0,wind:new Vector3(),season:'summer',weather:'sun',hour:14}
   const lookBase=makeFrame(),matrix=new Matrix4()
@@ -567,12 +602,13 @@ export function makeWildlifePose({world,actor,model,ground=flat,water=ground}={}
   const transition=model.anchors.skin&&tracked?gaitTransition(model,motion,a):null
   return function sample(seconds=world.time) {
     now=seconds
-    if(a!==actor){
+    if(gait)contacts.locate(a,actor,seconds)
+    else if(a!==actor){
       const blend=p.juvenile?smooth(.32,1,a.age):1-smooth(1,1.47,a.age)
       a.rigLength=actor.rigLength*(1+blend*(length-1))
     }
     const age=seconds-a.since
-    climb=activeClimb(a)
+    climb=bird?null:activeClimb(a)
     heading=climb?a.climbYaw:a.heading
     const speed=(climb?abs(a.climbSpeed):hypot(a.vx,a.vz))/a.rigLength
     const pace=hypot(speed,a.turnRate*(climb?p.reach*.64:pivotRadius(p)))

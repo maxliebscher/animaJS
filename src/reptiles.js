@@ -3,9 +3,20 @@ import {clamp,makeFrame,mod,orient,smooth,TAU} from './frame.js'
 import {solver} from './joints.js'
 
 const {sin,cos,hypot,sqrt,max,min,atan2,abs,floor}=Math
+// Lizards take one stride per .72 snout-vent lengths, close to the .71 that
+// Van Damme et al. (1998, table 3) give for 2 SVL/s. A fixed length keeps the
+// phase a function of distance alone, so it stays continuous at any speed.
+const lizardStride=.72
+// Their duty factor for P. h. hispanica, 10^-.05 * v^-.25 with v in SVL/s.
+// Held at .749 below a walk of 2 SVL/s and at .472 above 12.75.
+const lizardDuty=v=>.8913*clamp(v,2,12.75)**-.25
+// Peak pitch of a foot that rolls off over its leading toe, in radians, and
+// the phase that turns each girdle towards its reaching limb. Both are fitted.
+const peel={fore:1.02,hind:.79},girdleLead=.48
 const style={
-  'sand-lizard':[.104,.032,.25,3.21],
-  'wall-lizard':[.14,.026,.29,2.88],
+  // The second entry is in SVL for lizards, in metres for the limbless.
+  'sand-lizard':[.104,lizardStride,.25,3.21],
+  'wall-lizard':[.14,lizardStride,.29,2.88],
   'slow-worm':[.043,.044,.52,3.71],
   'grass-snake':[.266,.071,.962,4.59],
   'smooth-snake':[.139,.066,.829,3.86],
@@ -45,22 +56,32 @@ export function makeReptile({model,ground,path,phase=0}={}) {
   const anchors=model?.anchors,tuning=style[model?.key]
   if(!tuning||!Number.isFinite(phase)||!ground?.sample||!ground.point||path!=null&&typeof path!=='function')
     throw new TypeError('Expected a reptile, finite phase, terrain and an optional path')
-  const [speed,step,curve,active]=tuning
+  const [speed,length,curve,active]=tuning
   const {spineCount:n,skin:count,skinPoints,limbs,headBone,jawBone,tongueBone,lidBones}=anchors
   if(!(n>=32&&count===skinPoints.length&&n+4+3*limbs.length===count))
     throw new TypeError('Incomplete reptile skeleton')
   const rest=skinPoints.map(v),skin=Array.from({length:count},()=>new Matrix4())
   const {delta,segment}=solver(skin),span=model.span,foot=model.foot
-  const legs=limbs.map(l=>({...l,rest:l.rest.map(v)})),lizard=legs.length>0,slow=model.key==='slow-worm'
+  const lizard=limbs.length>0,slow=model.key==='slow-worm'
+  const svl=anchors.snout[0]-anchors.tailBase[0],step=lizard?length*svl:length
+  // The foot rolls over whichever toe reaches furthest forward.
+  const legs=limbs.map(l=>{
+    const tip=l.toes.reduce((a,b)=>b[0]>a[0]?b:a),[x,y]=l.rest[2]
+    return {...l,rest:l.rest.map(v),lead:l.front?.284:.332,
+      peel:l.front?peel.fore:peel.hind,toe:tip[0]-x,rise:y-tip[1]}
+  })
   const pose=Object.assign(makeFrame(),{phase,seconds:0,flight:0,bank:0,pitch:0,stride:0,
     skin,uv:new Vector2(),state:'resting',action:'Resting'})
   const front=anchors.headX,neck=anchors.head[0]
   const pivots=rest.slice(0,n).map(p=>p.clone())
   const turns=new Float64Array(n-1)
-  const center=rest.slice(0,n).findIndex(p=>p.x>=0)
+  // A lizard's trunk bends between two girdles that both follow the route.
+  const [hipX,shoulderX]=lizard?[false,true].map(f=>limbs.find(l=>l.front===f).rest[0][0]):[0,0]
+  const center=rest.slice(0,n).findIndex(p=>p.x>=hipX)
   const base=makeFrame(),sole=makeFrame(),uv=new Vector2(),before=uv.clone(),after=uv.clone()
+  const spot=uv.clone()
   const at=new Vector3(),direction=at.clone(),local=at.clone(),world=at.clone(),tmp=at.clone(),scale=at.clone()
-  const axis=at.clone(),pole=at.clone(),A=at.clone(),B=at.clone(),C=at.clone()
+  const axis=at.clone(),normal=at.clone(),pole=at.clone(),A=at.clone(),B=at.clone(),C=at.clone()
   const parent=new Matrix4(),m=new Matrix4(),groundQ=new Quaternion()
   const travel=t=>working(t+phase*.192+.221,active)*speed
   const radius=lizard?.156:min(.315,span*.597)
@@ -93,18 +114,46 @@ export function makeReptile({model,ground,path,phase=0}={}) {
     toPose(world,out)
     out.y+=y-foot
   }
-  function support(t,distance,u,w,out) {
-    let a
-    if(path) {
-      a=heading(t,course)
-      route(t,before)
-    } else {
-      a=phase+distance/radius
-      circuit(distance,before)
+  // Find the body station a signed distance along the route. Searching by
+  // distance instead of time leaves a print in place while the host speeds
+  // up or brakes. Beyond the search window the route continues straight.
+  let pace
+  function locate(distance,out) {
+    const want=abs(distance),way=distance<0?-1:1,limit=6
+    let lo=0,hi=limit,near=0,far=0,t=min(limit,want/max(pace,1e-6)),left=want
+    for(let i=0;i<12&&want>0;i++) {
+      route(time+way*t,out)
+      const u=out.x-x,w=out.y-z,chord=hypot(u,w)
+      // Length of the arc that leaves the present course and meets this chord.
+      const bend=chord>1e-9?(u*dz-w*dx)/chord:0,d=chord*(1+bend*bend/6)
+      left=want-d
+      if(abs(left)<1e-7||left>0&&t===limit)break
+      if(left>0) {lo=t;near=d}
+      else {hi=t;far=d}
+      const k=far?clamp((want-near)/(far-near),.06,.94):0
+      t=far?lo+(hi-lo)*k:min(limit,t*min(4,want/max(d,1e-9)))
     }
-    const c=cos(a),s=sin(a)
-    ground.sample(before.x+c*u-s*w,before.y+s*u+c*w,time,sole)
+    if(!want)out.set(x,z)
+    const a=heading(time+way*t,course)
+    out.x+=way*left*cos(a);out.y+=way*left*sin(a)
+    return a
+  }
+  // Fore and hind feet follow the bend of the route, as the trunk does.
+  function support(progress,distance,w,out) {
+    let a
+    if(path) a=locate(distance-progress,spot)
+    else {
+      a=phase+distance/radius
+      circuit(distance,spot)
+    }
+    ground.sample(spot.x-sin(a)*w,spot.y+cos(a)*w,time,sole)
     out.copy(sole.position)
+    return a
+  }
+  function lizardYaw(x,wave,weight) {
+    const u=(front-x)/span,tail=smooth(.4,.99,u)
+    return (.13+.87*weight)*curve*(1+1.89*tail)*sin(wave-TAU*u*1.61)+
+      tail*.335*sin(.838*wave-5.31*u+phase)
   }
   return input=>{
     time=input?.seconds
@@ -112,7 +161,7 @@ export function makeReptile({model,ground,path,phase=0}={}) {
     route(time,uv);pose.uv.copy(uv)
     x=uv.x;z=uv.y
     course=path?heading(time,input.heading??phase):phase+travel(time)/radius
-    const pace=path?after.distanceTo(before)*100:100*(travel(time+.005)-travel(time-.005))
+    pace=path?after.distanceTo(before)*100:100*(travel(time+.005)-travel(time-.005))
     const weight=smooth(.0002,.028,pace)
     const moving=pace>.0007
     const progress=path?(input.pathDistance??time*speed):travel(time)
@@ -142,20 +191,30 @@ export function makeReptile({model,ground,path,phase=0}={}) {
     orient(pose,base.up,direction)
     pose.position.copy(base.position).addScaledVector(pose.up,-foot)
     parent.makeBasis(pose.forward,pose.up,pose.across).setPosition(pose.position).invert()
-    const wave=phase+TAU*(lizard?cycle:progress/(span*(slow?.716:.517)))
+    // The individual phase may not pull a lizard's girdles out of step.
+    const wave=lizard?TAU*(cycle+girdleLead):phase+TAU*(progress/(span*(slow?.716:.517)))
     const neckRow=rest.findIndex(p=>p.x>=neck)
     // Integrate unit tangents, never displace a straight cylinder sideways.
     // The projected length shortens as the S-curve gets deeper. Distances
     // between adjacent stations are preserved throughout the bend.
+    let sway=0
+    if(lizard) {
+      let rows=0
+      for(let i=0;i<n-1;i++) {
+        const x=.5*(rest[i].x+rest[i+1].x)
+        if(x>hipX&&x<shoulderX) {sway+=lizardYaw(x,wave,weight);rows++}
+      }
+      sway/=rows
+    }
     for(let i=0;i<n-1;i++) {
       const along=.5*(rest[i].x+rest[i+1].x)
       const u=(front-along)/span
       const window=1-smooth(neck-span*.121,neck,along)
       let yaw
       if(lizard) {
-        const tail=smooth(.4,.99,u)
-        yaw=(.13+.87*weight)*curve*(1+1.89*tail)*sin(wave-TAU*u*1.61)
-        yaw+=tail*.335*sin(.838*wave-5.31*u+phase)
+        // Take out the mean yaw of the trunk, or the shoulders would swing
+        // sideways out of reach of the planted forefeet.
+        yaw=lizardYaw(along,wave,weight)-sway
       } else {
         const flip=slow?1.39:1.829
         const phaseLag=TAU*u*flip
@@ -165,7 +224,8 @@ export function makeReptile({model,ground,path,phase=0}={}) {
       }
       // A host route supplies the slowly varying bend under this wave.
       const offset=path&&moving?clamp(along/pace,-2.14,2.14):0
-      const tangent=path&&moving?clamp(angular(heading(time+offset,course)-course),-.638,.638):0
+      const tangent=path&&moving?clamp(angular(heading(time+offset,course)-course),-.638,.638):
+        lizard&&!path?clamp(along/radius,-.638,.638):0
       turns[i]=window*(yaw+tangent)+(1-window)*look
     }
     pivots[center].set(rest[center].x,0,0)
@@ -211,29 +271,41 @@ export function makeReptile({model,ground,path,phase=0}={}) {
       const p=rest[id]
       delta(id,p,p,0,0,0,scale.set(1,1-.93*blink,1)).premultiply(skull)
     }
-    // Hold each ankle's chart position from touchdown until toe-off.
-    // The sample under the ankle also sets the flat palm's orientation.
+    // Hold each print from touchdown until toe-off. The heel peels away
+    // first, over the leading toe, which lets a slow foot trail further.
+    // The sample under the ankle also sets the palm's orientation.
+    const duty=lizardDuty(pace/svl),still=path&&!moving&&input.pathDistance==null
     for(const l of legs) {
       const [a,b,c]=l.rest,[upper,lower,pad]=l.bones
       const slot=clamp((a.x-rest[0].x)/span,0,1)*(n-1),lo=min(n-2,floor(slot))
       A.copy(a).applyMatrix4(skin[lo]).lerp(at.copy(a).applyMatrix4(skin[lo+1]),slot-lo)
-      const beat=mod(cycle+l.phase,1),duty=.593
-      const station=cycle-beat+.5*duty
-      const swing=smooth(duty,1,beat)
-      const distance=station*step,period=path?min(.564,step/max(.019,pace)):step/speed
-      const stance=time+(.5*duty-beat)*period
-      if(path&&!moving) support(time,progress,c.x,c.z,world)
+      const beat=mod(cycle+l.phase,1),swing=smooth(duty,1,beat)
+      // Touchdown leads the neutral station by a fixed share of the stride.
+      // A change of duty may not drag a planted foot.
+      let roll=0,yaw
+      if(still) yaw=support(progress,progress+c.x,c.z,world)
       else {
-        support(stance,distance,c.x,c.z,world)
+        const distance=progress+c.x+(l.lead-beat)*step
+        yaw=support(progress,distance,c.z,world)
+        roll=beat>duty?1-smooth(0,.73,swing):smooth(.54*duty,duty,beat)
         if(beat>duty) {
-          support(stance+period,distance+step,c.x,c.z,at)
+          normal.copy(sole.up)
+          const next=support(progress,distance+step,c.z,at)
+          sole.up.lerpVectors(normal,sole.up,swing).normalize()
           world.lerp(at,swing)
-          const clear=sin(Math.PI*swing)
-          world.addScaledVector(sole.up,step*.135*clear)
+          yaw+=angular(next-yaw)*swing
+          const clear=weight*sin(Math.PI*swing)
+          world.addScaledVector(sole.up,step*(.2-.17*duty)*clear)
           world.addScaledVector(pose.across,l.side*step*.107*clear)
         }
       }
-      world.addScaledVector(sole.up,c.y-foot)
+      // Every chart sample shares one forward axis, up to the ground slope.
+      direction.copy(sole.forward).multiplyScalar(cos(yaw)).addScaledVector(sole.across,sin(yaw))
+      const tilt=l.peel*roll
+      orient(sole,sole.up,direction)
+      world.addScaledVector(sole.forward,l.toe*(1-cos(tilt))+l.rise*sin(tilt))
+        .addScaledVector(sole.up,l.toe*sin(tilt)+l.rise*cos(tilt)+c.y-foot-l.rise)
+      orient(sole,sole.up,sole.forward,0,-tilt)
       toPose(world,C)
       const ab=a.distanceTo(b),bc=b.distanceTo(c)
       axis.subVectors(C,A)
@@ -245,8 +317,6 @@ export function makeReptile({model,ground,path,phase=0}={}) {
       B.copy(A).addScaledVector(axis,reach*length/d).addScaledVector(pole,sqrt(max(0,ab*ab-reach*reach)))
       segment(upper,a,b,A,B)
       segment(lower,b,c,B,C)
-      direction.copy(sole.forward).multiplyScalar(dx).addScaledVector(sole.across,dz)
-      orient(sole,sole.up,direction)
       m.makeBasis(sole.forward,sole.up,sole.across).premultiply(parent)
       groundQ.setFromRotationMatrix(m)
       local.copy(C).sub(at.copy(c).applyQuaternion(groundQ))
