@@ -50,7 +50,18 @@ const travel={
   shorn:[393,453,32],dairy:[401,477,30],billy:[404,419,34],
   kid:[505,544,30],pygmy:[294,371,39],'boer-goat':[339,418,37],
   'alpine-goat':[430,505,30],alpaca:[406,425,32],llama:[428,448,30],
-  'alpaca-cria':[524,525,29],'llama-cria':[542,554,28]
+  'alpaca-cria':[524,525,29],'llama-cria':[542,554,28],
+  sow:[326,287,40],boar:[331,296,40],piglet:[403,388,37],
+  mangalica:[282,248,43],vietnamese:[170,142,47],'miniature-pig':[282,247,40],
+  'wild-boar':[351,288,42],'wild-sow':[375,330,41],'boar-piglet':[399,339,39],
+  stag:[560,516,25],hind:[582,551,25],calf:[605,580,26],
+  roe:[603,573,25],doe:[601,576,25],fawn:[621,604,26],
+  fallow:[558,521,25],dama:[583,554,25],sika:[541,503,25],
+  elk:[571,553,25],caribou:[520,459,28],
+  bay:[487,487,32],grey:[500,502,32],draft:[430,424,37],
+  pony:[402,393,35],foal:[608,622,31],donkey:[473,471,31],
+  haflinger:[453,449,35],friesian:[470,468,33],mule:[522,510,31],
+  'donkey-foal':[585,597,31],'pony-foal':[555,555,32]
 }
 
 // Efrem Efre, 25 Hz. Frames 246–338, every fourth frame.
@@ -108,21 +119,106 @@ const camelid={
   fold:[.254,.739,.783,1.244,-.201,.237,.334,.753],
   stand:[1.617,2.146,1.192,1.456,1.156,1.491,1.595,1.974]
 }
-const byFamily={cattle,sheep:ovine,goat:caprine,camelid}
+// USDA pasture sequence. Frames 7468–7555 at 30000/1001 fps,
+// every third frame and a short return to the resting head position.
+// The last column follows the turn of the snout.
+const pigRise=[
+  [1000,1000,1000,-86,-77,96],[1000,989,1000,-78,-72,100],[1000,945,1000,-72,-80,110],
+  [1000,906,995,34,12,137],[1000,883,959,63,36,199],[1000,872,890,6,-13,261],
+  [1000,868,839,-24,-39,325],[1000,846,865,109,77,376],[996,806,919,248,197,409],
+  [992,773,922,278,223,382],[998,780,897,255,203,340],[993,767,810,277,222,243],
+  [980,697,708,351,290,168],[971,553,613,377,326,109],[980,370,509,330,271,54],
+  [990,215,403,229,181,36],[998,121,318,165,125,39],[994,57,252,57,31,56],
+  [961,15,182,-115,-118,79],[804,9,85,-320,-296,116],[551,46,33,-450,-408,159],
+  [419,46,49,-349,-320,169],[418,8,67,-211,-201,166],[378,11,41,-181,-175,210],
+  [251,80,40,-191,-184,291],[103,164,65,-140,-139,277],[19,170,69,-18,-34,238],
+  [1,184,55,136,99,188],[0,120,9,74,47,119],[0,73,0,-38,-53,77],
+  [0,28,0,-32,-28,43],[0,6,0,-11,-7,14],[0,0,0,0,0,0]
+]
+// Stabilized side view, 60 Hz, frames 84-184 of a pig that lies down
+// while it is rubbed. It supplies the order and the shape: the shoulder
+// drops onto the carpi, pauses, and the croup follows. The interval is
+// stretched for voluntary rest, with the longer kneeling phase from
+// Mumm et al. (2020). Neck and snout channels are inferred.
+const pigLie=[
+  [0,0,0,0,0,0],[0,12,24,-61,-73,71],[4,71,66,-117,-128,119],
+  [11,214,118,-97,-88,128],[23,391,169,-42,-31,116],[41,489,214,3,8,101],
+  [68,537,262,21,29,89],[104,571,313,29,38,74],[163,604,367,37,46,61],
+  [251,641,431,42,49,52],[367,692,511,45,47,47],[493,751,603,44,41,46],
+  [631,816,702,39,34,51],[768,883,801,27,21,61],[879,938,887,6,1,72],
+  [953,976,951,-28,-29,83],[991,995,988,-62,-58,91],[1000,1000,1000,-86,-77,96]
+]
+const porcine={
+  down:pigLie,up:pigRise,lead:.428,...pastureRest.pig,
+  fold:[.284,.793,.846,1.397,2.063,2.571,2.718,3.264],
+  stand:[.762,1.098,1.174,1.574,1.413,1.738,2.034,2.455]
+}
+// Bui My, red deer, trail camera, 30 Hz. Frames 340–436, every fourth.
+// The shoulder drops in two stages, one for each carpus, before the
+// croup follows. Shoulder and eye are traced, the croup is estimated.
+// The kneeling shoulder is raised so the pelvis can stay over the hocks.
+const deerLie=[
+  [0,0,0,-800,-60], [2,35,48,-867,-77], [4,95,95,-890,-93], [6,215,142,-870,-110],
+  [9,400,190,-823,-133], [11,545,245,-820,-156], [13,575,300,-860,-179], [15,575,343,-807,-196],
+  [40,630,387,-733,-207], [62,745,430,-640,-218], [85,810,473,-747,-229],
+  [125,825,517,-860,-240], [165,833,560,-980,-235], [218,842,617,-1033,-230],
+  [270,850,673,-1058,-225], [385,870,730,-1055,-220], [560,890,787,-1052,-198],
+  [720,920,843,-1017,-175], [870,950,900,-950,-152], [960,975,950,-843,-130],
+  [1000,1000,1000,-713,-114], [1000,1000,1000,-560,-97], [1000,1000,1000,-313,-81],
+  [1000,1000,1000,-83,-64], [1000,1000,1000,132,-48]
+]
+// Inferred descent. The horse gathers its hind feet, sinks onto both
+// carpi and drops the croup soon after.
+const horseLie=[
+  [0,0,0,-1010,-260], [18,14,27,-1007,-252], [36,27,54,-1003,-243], [63,65,81,-998,-235],
+  [92,110,108,-944,-226], [126,190,155,-890,-218], [164,298,218,-835,-209],
+  [208,425,281,-772,-198], [262,546,352,-709,-186], [339,621,449,-677,-174],
+  [440,673,546,-650,-163], [602,732,643,-623,-151], [754,801,732,-563,-135],
+  [892,875,813,-499,-117], [957,934,894,-435,-100], [992,978,965,-324,-82],
+  [1000,995,992,-209,-65], [1000,1000,1000,-94,-52], [1000,1000,1000,-41,-42],
+  [1000,1000,1000,9,-31], [1000,1000,1000,60,-20]
+]
+// Hanging With Horses, “Bob”, 30 Hz. Both shoes are braced ahead of the
+// chest before it lifts. One quick push raises the pelvis. Intervals
+// of 0.1 s with the lead-in, neck and hidden feet inferred.
+const horseRise=[
+  [1000,1000,1000,60,-20], [1000,1000,1000,40,-28], [1000,1000,1000,20,-36],
+  [1000,1000,1000,-50,-44], [1000,1000,1000,-120,-52], [1000,1000,1000,-190,-60],
+  [1000,1000,1000,-225,-53], [1000,1000,1000,-260,-47], [1000,970,975,-205,-40],
+  [1000,940,950,-150,-7], [1000,865,925,-60,27], [1000,790,900,30,60], [1000,700,850,50,53],
+  [992,610,800,70,47], [985,515,750,-10,40], [940,420,700,-90,10], [830,327,600,-215,-20],
+  [660,235,500,-340,-50], [470,172,400,-375,-80], [300,110,317,-410,-70], [170,72,233,-345,-60],
+  [80,35,150,-280,-50], [25,17,107,-200,-40], [0,0,63,-120,-30], [0,0,20,-80,-20],
+  [0,0,10,-40,-10], [0,0,0,0,0]
+]
+const cervine={
+  down:deerLie,up:rise,lead:.533,...pastureRest['red-deer'],
+  fold:[.27,.67,.87,1.27,1.58,1.99,2,2.43],
+  stand:[1.509,1.856,1.099,1.436,1.696,1.934,2.084,2.355]
+}
+const equine={
+  down:horseLie,up:horseRise,lead:.63,...pastureRest.horse,
+  fold:[.33,.83,.84,1.3,-.23,.12,.13,.49],
+  stand:[.32,.76,.93,1.39,1.13,1.39,1.4,1.66]
+}
+const byFamily={cattle,sheep:ovine,goat:caprine,camelid,pig:porcine,equine,deer:cervine}
 
-export function makeRepose({m,pose,feet,toes,parts,hips,chest,spine,chain,solve,support,local,relative}){
-  const {height:H,type}=m,fit=travel[type]
+export function makeRepose({m,key,cervid,pose,feet,toes,parts,hips,chest,spine,chain,solve,support,local,relative}){
+  const {height:H,type}=m,fit=travel[key]??travel[type]
   if(!fit)return null
   const {delta,shaft,elbow,extend}=solve
   const {skin,paws}=pose
-  const track=byFamily[hoofBreed(type).family]??cattle
+  const breed=hoofBreed(type),track=byFamily[cervid?'deer':breed.family]??cattle
+  const pig=track===porcine,young=breed.young||cervid&&(type==='calf'||type==='fawn')
   const {upTime,downTime,lead}=track
-  const tempo=restTempo(track,m.juvenile)
+  const tempo=restTempo(track,young)
   const A=new Vector3(),B=A.clone(),C=A.clone(),D=A.clone(),K=A.clone(),point=A.clone(),tmp=A.clone()
   const bodyLength=chest.x-hips.x
-  const slide=min(.466*H,.583*bodyLength)
+  const headDrop=key==='boar-piglet'?.255:young?.166:type==='vietnamese'?.183:
+    key==='wild-boar'||key==='wild-sow'?.091:type==='miniature-pig'?.069:type==='mangalica'?.033:0
+  const slide=min((pig?.271:.466)*H,.583*bodyLength)
   const wrist=fit[2]*.001*H
-  const posture={neck:0,face:0,weight:0,grazing:0,turn:0,dock:0,legs}
+  const posture={eyes:0,neck:0,face:0,weight:0,grazing:0,turn:0,dock:0,legs}
   let back,front,clock,up,phase,weight,roll,lean
   function move(age,left){
     const scale=clamp((age+left-.51)/((upTime+downTime)*tempo),.572,1)*tempo
@@ -133,7 +229,7 @@ export function makeRepose({m,pose,feet,toes,parts,hips,chest,spine,chain,solve,
     back=clamp(.001*readTrack(curve,phase,0))
     // The short rise has more pelvic travel per second. Spread the
     // main push over the adjacent phases while both wrists support it.
-    if(up&&(track===caprine||track===ovine)&&phase<.5){
+    if(up&&(track===caprine||track===ovine||track===cervine)&&phase<.5){
       const blend=.265*(1-smooth(.393,.5,phase))
       const sides=readTrack(curve,max(phase-.079,0),0)+readTrack(curve,phase+.079,0)
       back=clamp(back+blend*(.001*sides-2*back))
@@ -141,7 +237,7 @@ export function makeRepose({m,pose,feet,toes,parts,hips,chest,spine,chain,solve,
     front=clamp(.001*readTrack(curve,phase,1))
     weight=up?1-smooth(upTime-.43,upTime,clock):smooth(-lead,-.082,clock)
     if(weight<=0)return null
-    const retreat=slide*.001*readTrack(curve,phase,2)
+    const retreat=slide*(pig?.536*.001*readTrack(curve,phase,2)+.464*back:.001*readTrack(curve,phase,2))
     const beats=up?track.stand:track.fold
     const lock=up?1-smooth(.002,.1295*upTime,clock):smooth(.799,.977,phase)
     const sway=up?.052*sin(PI*smooth(beats[2]-.16,beats[3]+.106,clock))-.036*sin(PI*smooth(beats[0]+.08,beats[1]+.047,clock)):
@@ -161,16 +257,29 @@ export function makeRepose({m,pose,feet,toes,parts,hips,chest,spine,chain,solve,
     A.z+=roll*.33*H
     B.z+=sway*.684*H
     delta(0,hips,A,roll,0,pitch*.663)
-    delta(1,spine,K.copy(A).lerp(B,.536),.66*roll,0,pitch)
+    K.copy(A).lerp(B,.536)
+    if(type==='vietnamese'){
+      // Under load the low belly broadens without pulling the back
+      // towards the ground. Keep the two limb girdles rigid.
+      const compress=.159*(.51*back+.49*front)
+      K.y+=.36*H*compress
+      delta(1,spine,K,.66*roll,0,pitch,tmp.set(1,1-compress,1+.637*compress))
+    }else delta(1,spine,K,.66*roll,0,pitch)
     delta(2,chest,B,.76*sway,0,pitch*.826)
-    posture.neck=.001*readTrack(curve,phase,3)-.137*front*(1-back)
+    posture.neck=.001*readTrack(curve,phase,3)-(pig?0:.137*front*(1-back))
     posture.face=.001*readTrack(curve,phase,4)
     // The goat turns its head as the far carpus drops and briefly
     // raises the tail. Only the goat builds have an upright dock.
     const turning=curve===goatLie
-    posture.turn=turning?.001*readTrack(curve,phase,6):track===caprine||track===ovine?-.413*lock-.61*sway:.413*lock-.61*sway
+    posture.turn=pig?.001*readTrack(curve,phase,5):turning?.001*readTrack(curve,phase,6):track===caprine||track===ovine?-.413*lock-.61*sway:.413*lock-.61*sway
     posture.dock=track===caprine?weight*(up?.879*(1-smooth(.067,.626,phase)):.001*readTrack(curve,phase,5)):0
     posture.grazing=up||track!==cattle?0:weight*(1-smooth(2.31,3.535,clock))
+    if(pig){
+      const tuck=headDrop*front
+      posture.neck-=tuck
+      posture.face-=.862*tuck
+      posture.eyes=up?1-smooth(.011,.248,clock):smooth(.846,1,phase)
+    }
     posture.weight=weight
     pose.state=up?'rising':phase>=1?'resting':'settling'
     pose.action=up?'Getting up':phase>=1?'Resting':'Lying down'
@@ -201,7 +310,7 @@ export function makeRepose({m,pose,feet,toes,parts,hips,chest,spine,chain,solve,
       const swing=sin(PI*step)
       const spread=fore?.024:track===cattle?.036:.018
       point.copy(f)
-      point.x-=slide*step*(fore?.362:track===cattle?.468:.415)
+      point.x-=slide*step*(fore?pig?.763:.362:track===cattle?.468:pig?.309:.415)
       point.z+=H*step*side*spread
       support(time,point,K,contact.up)
       local(point,K)
@@ -222,7 +331,7 @@ export function makeRepose({m,pose,feet,toes,parts,hips,chest,spine,chain,solve,
       // The hind cannon folds along the ground. Work back from the
       // planted toe so the hock can settle without the hoof sliding.
       if(!fore){
-        const y=point.y+wrist+H*(m.juvenile&&track===cattle?.017:.004)
+        const y=point.y+wrist+(pig?-.009*H:0)+H*(young&&track===cattle?.017:.004)
         const flank=-Math.acos(clamp((y-D.y)/lower,-.42,.997))
         angle=mix(angle,flank,smooth(.282,.953,back))
       }
@@ -244,7 +353,12 @@ export function makeRepose({m,pose,feet,toes,parts,hips,chest,spine,chain,solve,
       if(fore){
         A.y+=H*(.118*back+.016*swing)
         A.x+=H*(.053*folded-.053*back+.041*kick)
-      }else A.y+=H*(m.juvenile&&track!==cattle?.046:.019)*back
+      }else A.y+=H*(young&&track!==cattle?.046:.019)*back
+      if(pig&&!fore){
+        // Keep the folded stifle above the hock as the upper body
+        // braces. A raised chest changes the effective thigh clearance.
+        A.y+=.045*H*back*(1-front)
+      }
       A.z+=H*(fore?.005*front:.034*back)*side
       if(fore){
         const dist=A.distanceTo(C)

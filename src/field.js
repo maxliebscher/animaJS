@@ -1,9 +1,11 @@
-import { Vector2, Vector3 } from 'three'
+import { Matrix4, Quaternion, Vector2, Vector3 } from 'three'
 import { clamp, makeFrame, mod, offset, orient, smooth, TAU } from './frame.js'
 import { makeBumblebee } from './motion.js'
 import { insectSpecies } from './species.js'
 import { localFlight } from './field-flight.js'
 import { fieldWalk } from './field-walk.js'
+import { insectLeap } from './insect-leap-tracks.js'
+import { dive, diveFemur, diveFold, diveSurge } from './insect-swim-tracks.js'
 
 const beats = {
   flutter: [3.65, 0.72, 0.16, 0], silk: [5.45, 0.51, 0.28, 0],
@@ -77,17 +79,14 @@ function airborne({ model, home, flower, perch, phase }, motion) {
   }
 }
 
-function crawler({ model, ground, water, perch, phase }, motion) {
+function crawler({ model, ground, perch, phase }, motion) {
   const leaf = dwell.has(motion)
-  const swimming = motion === 'dive', surface = motion === 'skate'
-  const site = surface || swimming ? water : ground
   const seed = keySeed(model.key), span = model.span
   const pose = { ...makeFrame(), phase, flight: 0, pitch: 0, bank: 0 }
   const base = makeFrame(), frame = makeFrame(), origin = new Vector2(), local = new Vector2()
   const heading = new Vector3()
-  const spring = ['leap', 'jump', 'spring'].includes(motion)
   const rapid = motion === 'trail' || motion === 'scurry'
-  const cycles = (rapid ? 5.7 : swimming ? 3.05 : 2.82) + 1.6 * seed
+  const cycles = (rapid ? 5.7 : 2.82) + 1.6 * seed
   const loop = (rapid ? 5.3 : 10.1) + seed * 3.6
   const radius = clamp(span * (rapid ? 2.7 : 1.27), 0.012, 0.065)
   const parts = model.parts.filter(p => p.limb != null).sort((a,b) => a.limb - b.limb)
@@ -107,11 +106,6 @@ function crawler({ model, ground, water, perch, phase }, motion) {
       x = travel * Math.sin(a)
       z = 0
       yaw = (motion === 'sway' ? 0.095 : 0.046) * Math.sin(2 * a + seed)
-    } else if (surface || swimming) {
-      const turn = 2.35 * a + 0.21 * Math.sin(4.7 * a)
-      x = 0.092 * Math.sin(turn)
-      z = 0.055 * Math.cos(turn)
-      yaw = Math.atan2(-0.055 * Math.sin(turn), 0.092 * Math.cos(turn))
     } else {
       const speed = motion === 'tucked' ? 0.03 : 1
       const angle = speed * (a + (rapid ? 0.21 : 0.08) * Math.sin(3 * a + 0.2))
@@ -128,34 +122,28 @@ function crawler({ model, ground, water, perch, phase }, motion) {
     return yaw
   }
   return input => {
-    const t = input.seconds, u = mod(t / (3.1 + 1.65 * seed) + phase / TAU, 1)
+    const t = input.seconds
     const socket = leaf ? perch(input) : null
     if (leaf && !socket) return null
     const yaw = chart(t, origin)
     if (leaf) {
       orient(base, socket.up, socket.forward)
       offset(base.position, socket, origin.x, 0, origin.y)
-    } else site.sample(origin.x, origin.y, t, base)
+    } else ground.sample(origin.x, origin.y, t, base)
     heading.copy(base.forward).multiplyScalar(Math.cos(yaw)).addScaledVector(base.across, Math.sin(yaw))
     orient(pose, base.up, heading)
-    const jump = spring && u < 0.17 ? 4 * (u / 0.17) * (1 - u / 0.17) : 0
-    const jumpHeight = Math.min(0.081, span * (motion === 'jump' ? 2.3 : 0.81)) * jump
-    const depth = swimming ? -span * (0.34 + 0.28 * Math.sin(1.75 * t + phase)) : 0
     const sway = motion === 'sway' || motion === 'roost' || motion === 'stalk'
-    const fall = swimming ? depth : -model.foot + jumpHeight
-    pose.position.copy(base.position).addScaledVector(base.up, fall)
-    pose.pitch = swimming ? 0.19 * Math.cos(1.75 * t + phase) : jump ? 0.22 * Math.sin(2 * Math.PI * u / 0.17) : 0
+    pose.position.copy(base.position).addScaledVector(base.up, -model.foot)
     pose.bank = sway ? 0.043 * Math.sin(3 * t + phase) : 0
     pose.seconds = t
     pose.glow = motion === 'glow' ? (0.5 + 0.5 * Math.sin(5.6 * t + phase)) ** 4 : 0
-    pose.state = swimming ? 'dive' : surface ? 'skimming' : jump ? 'jump' : motion === 'glow' ? 'glow' :
-      sway || motion === 'tucked' ? 'landed' : rapid ? 'scurry' : 'walk'
+    pose.state = motion === 'glow' ? 'glow' : sway || motion === 'tucked' ? 'landed' : rapid ? 'scurry' : 'walk'
     for (const f of pose.feet || []) {
       const beat = mod(cycles * t + 0.5 * f.tripod + phase / TAU, 1)
       const locked = t + (0.31 - beat) / cycles
-      f.planted = !swimming && !jump && (surface || sway || beat < 0.62)
+      f.planted = sway || beat < 0.62
       f.lift = 0
-      if (surface || swimming || sway || jump) chart(t, f.uv, f)
+      if (sway) chart(t, f.uv, f)
       else {
         chart(locked, f.uv, f)
         if (!f.planted) {
@@ -165,18 +153,75 @@ function crawler({ model, ground, water, perch, phase }, motion) {
           f.lift = span * 0.043 * Math.sin(Math.PI * swing) ** 2
         }
       }
-      if (surface || swimming) {
-        const thrust = 0.043 * span * Math.sin(t * 15 + f.tripod * Math.PI)
-        f.uv.x += Math.cos(yaw) * thrust
-        f.uv.y += Math.sin(yaw) * thrust
-      }
       if (leaf) {
         offset(frame.position, socket, f.uv.x, 0, f.uv.y)
         frame.up.copy(socket.up)
-      } else site.sample(f.uv.x, f.uv.y, t, frame)
-      f.position.copy(frame.position).addScaledVector(frame.up, f.lift + jumpHeight)
-      if (swimming) f.position.addScaledVector(frame.up, depth + f.y)
+      } else ground.sample(f.uv.x, f.uv.y, t, frame)
+      f.position.copy(frame.position).addScaledVector(frame.up, f.lift)
       f.up.copy(frame.up)
+    }
+    return pose
+  }
+}
+
+// Diver: the hind pair rows together while the other legs stay tucked.
+// Scavenger: opposite middle and hind legs pull as alternating diagonals.
+// The trunk frame carries every leg, including through pitch and turns.
+function swimmer({ model, water, phase }) {
+  const paddles = model.parts.filter(p => p.paddle), rowing = paddles.length > 0
+  const seed = keySeed(model.key), span = model.span
+  const cycle = rowing ? dive.cycle : TAU / 15, lap = rowing ? 0.474 / dive.speed : (10.1 + 3.6 * seed) / 2.35
+  const pose = { ...makeFrame(), phase, flight: 0, bank: 0, state: 'dive', action: 'Swimming' }
+  const base = makeFrame(), body = makeFrame(), heading = new Vector3()
+  const pull = new Quaternion(), twist = new Quaternion(), hip = new Vector3(), shaft = new Vector3()
+  const vertical = new Vector3(0, 1, 0), fronts = model.feet.map(f => f[0]).sort((a, b) => b - a)
+  if (rowing) pose.transforms = Object.fromEntries(paddles.map(p => [p.part, new Matrix4()]))
+  pose.feet = model.feet.map(([x, y, z], i) => {
+    const row = fronts.indexOf(x) >> 1, pivot = model.parts.find(p => p.limb === i).pivot
+    return { x, y, z, row, pivot, tripod: (row + Number(z > 0)) % 2, angle: Math.atan2(Math.abs(z - pivot.z), x - pivot.x),
+      length: Math.hypot(x - pivot.x, y - pivot.y, z - pivot.z),
+      position: new Vector3(), up: new Vector3(), uv: new Vector2(), lift: 0, planted: false }
+  })
+  return ({ seconds: t }) => {
+    const beat = t / cycle + phase / TAU, bob = 1.75 * t + phase
+    const a = TAU * (t + (rowing ? diveSurge(beat) - diveSurge(phase / TAU) : 0)) / lap + 2.35 * phase
+    const turn = a + 0.21 * Math.sin(2 * a), s = Math.sin(turn), c = Math.cos(turn)
+    water.sample(0.092 * s, 0.055 * c, t, base)
+    heading.copy(base.forward).multiplyScalar(0.092 * c).addScaledVector(base.across, -0.055 * s)
+    orient(pose, base.up, heading)
+    pose.position.copy(base.position).addScaledVector(base.up, -span * (0.34 + 0.28 * Math.sin(bob)))
+    // Nose follows the slope of the dive.
+    pose.pitch = -0.21 * Math.cos(bob)
+    pose.seconds = t
+    orient(body, pose.up, pose.forward, 0, pose.pitch)
+    body.position.copy(pose.position)
+    if (rowing) {
+      const back = diveFemur(beat) - 1.998, fold = 0.95 * diveFold(beat)
+      for (const p of paddles) {
+        const side = p.paddle
+        hip.set(0.0009, -0.001, 0.0048 * side)
+        shaft.set(-0.41, -0.13, 0.9 * side).normalize()
+        pull.setFromAxisAngle(vertical, -side * back).multiply(twist.setFromAxisAngle(shaft, side * fold))
+        const m = pose.transforms[p.part].makeRotationFromQuaternion(pull)
+        shaft.copy(p.pivot).sub(hip).applyQuaternion(pull).add(hip)
+        m.setPosition(shaft)
+      }
+    }
+    for (const f of pose.feet) {
+      let { x, y, z } = f
+      if (!rowing && f.row) {
+        // Back in a flat stroke, forward along a higher arc. The fringe
+        // belongs to the body mesh, so the sweep stays close to it.
+        const u = TAU * (beat + 0.5 * f.tripod), angle = f.angle - 0.2 * Math.cos(u)
+        const drop = f.y - f.pivot.y + 0.14 * f.length * (Math.sin(u) < 0 ? Math.sin(u) ** 2 : 0)
+        const reach = Math.sqrt(f.length ** 2 - drop ** 2)
+        x = f.pivot.x + reach * Math.cos(angle)
+        y = f.pivot.y + drop
+        z = f.pivot.z + Math.sign(f.z) * reach * Math.sin(angle)
+      }
+      offset(f.position, body, x, y, z)
+      f.up.copy(body.up)
+      f.uv.set(0.092 * s, 0.055 * c)
     }
     return pose
   }
@@ -204,6 +249,7 @@ export function makeFieldInsect({ model, phase = 0, ...providers } = {}) {
     if (typeof providers[surface]?.sample !== 'function') throw new TypeError('Expected a ' + surface + ' surface')
   }
   const options = { model, phase, ...providers }
-  if (model.joints) return fieldWalk(options)
+  if (model.joints || motion === 'skate' || insectLeap(model.key)) return fieldWalk(options)
+  if (motion === 'dive') return swimmer(options)
   return flight ? localFlight(options) ?? airborne(options, motion) : crawler(options, motion)
 }

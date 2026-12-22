@@ -1046,13 +1046,15 @@ export type CarnivoreActivityFor<K extends AnimalSpeciesKey> = CarnivoreGait
   | (K extends 'brown-bear' ? 'rear' : never)
 export type HoofActivity = 'walk' | 'trot' | 'gallop' | 'jump' | 'alert' | 'idle' | 'graze' | 'rest'
 export type HoofActivityFor<K extends AnimalSpeciesKey> = HoofActivity
-  | (AnimalSpeciesPack<K> extends 'equines' | 'paddock' ? 'canter' | 'roll' : never)
+  | (AnimalSpeciesPack<K> extends 'equines' | 'paddock' ? 'canter' | 'roll' | 'rise' : never)
   | (AnimalSpeciesPack<K> extends 'cattle' | 'dairy' | 'flock' | 'pasture' ? 'ruminate' | 'rise' :
     K extends 'alpaca-cria' | 'llama-cria' ? 'ruminate' | 'rise' : never)
-  | (K extends 'wild-boar' | 'wild-sow' | 'boar-piglet' ? 'root' : never)
-  | (K extends 'pig' | 'saddleback-pig' | 'piglet' | 'mangalica' | 'vietnamese-pig' | 'miniature-pig' ? 'root' | 'wallow' : never)
+  | (K extends 'wild-boar' | 'wild-sow' | 'boar-piglet' ? 'root' | 'rise' : never)
+  | (K extends 'pig' | 'saddleback-pig' | 'piglet' | 'mangalica' | 'vietnamese-pig' | 'miniature-pig' ? 'root' | 'wallow' | 'rise' : never)
   | (K extends 'fallow-deer' | 'fallow-doe' ? 'pronk' : never)
   | (K extends 'red-deer' ? 'roar' : never)
+  | (K extends 'red-deer' | 'red-hind' | 'red-deer-calf' | 'roe-deer' | 'roe-doe' | 'roe-fawn' | 'fallow-deer'
+    | 'fallow-doe' | 'sika-deer' | 'eurasian-elk' | 'reindeer' ? 'rise' : never)
 export type ProwlActivity = 'walk' | 'trot' | 'run' | 'bound' | 'forage' | 'alert' | 'idle' | 'rest' | 'shake'
 export type ProwlActivityFor<K extends AnimalSpeciesKey> = ProwlActivity | (K extends 'otter' ? 'swim' : never)
 export type WoodlandBoundActivity = 'idle' | 'alert' | 'forage' | 'bound' | 'run' | 'walk'

@@ -267,19 +267,21 @@ export function makeBird(options={}) {
         v.x+=ay*.702*k
         v.y-=ay*1.155*k
       }else if(flight){
-        v.y-=ay*(quick?0.54:0.368)
-        v.x+=ay*0.146
+        const k=wingControl?.settle??1
+        v.y-=ay*(quick?0.54:0.368)*k
+        v.x+=ay*0.146*k
       }
     }
-    if(!swan) transforms.head.makeRotationY(flight?look*0.16:look).multiply(temp.makeRotationZ(nod-dip*0.56)).setPosition(v)
+    if(!swan) transforms.head.makeRotationY(flight?look*(.16+.84*(1-(wingControl?.settle??1))):look).multiply(temp.makeRotationZ(nod-dip*0.56)).setPosition(v)
     if(cue?.roll)transforms.head.multiply(temp.makeRotationX(cue.roll))
     if(stream)transforms.head.scale(headForm)
     const flick=!flight&&key==='white-wagtail'
     const cock=profile==='wren'?-0.92:profile==='wagtail'?wagtailPitch(tick):swim&&!swan?-0.137:0.137
-    transforms.tail.makeRotationY(0.09*sway).multiply(temp.makeRotationZ(flight?-pose.pitch+tailBeat:cock+(flick?0:.049*sway))).setPosition(tail)
+    const rest=cock+(flick?0:.049*sway),folded=1-(wingControl?.settle??1)
+    transforms.tail.makeRotationY(0.09*sway).multiply(temp.makeRotationZ(flight?(tailBeat-pose.pitch)*(1-folded)+rest*folded:rest)).setPosition(tail)
     if(upright&&swim)transforms.tail.premultiply(transforms.body)
     if(stream||flight&&owl)transforms.tail.setPosition(v.copy(tail).applyMatrix4(transforms.body))
-    if(flight) transforms.tail.multiply(temp.makeScale(1,1,1.08+0.32*glide+0.63*(wingControl?.lift??0)))
+    if(flight) transforms.tail.multiply(temp.makeScale(1,1,1+(1-folded)*(.08+0.32*glide+0.63*(wingControl?.lift??0))))
     if(steps)steps(pose,t,plant)
     else if(legs&&!walking) for(let j=0;j<2;j++) {
       const sign=j*2-1,theta=t*cycle+phase+j*Math.PI

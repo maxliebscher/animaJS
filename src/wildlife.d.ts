@@ -109,6 +109,8 @@ export interface WildlifeClimb {
   readonly length: number
   readonly lead: number
   readonly stage: 'approach' | 'ascent' | 'perch' | 'turn' | 'descent'
+  /** A bird that hitches up the bark and leaves on the wing. */
+  readonly trunk?: boolean
 }
 
 export interface WildlifeSpawnOptions<K extends WildlifeSpeciesKey = WildlifeSpeciesKey> {
@@ -180,6 +182,20 @@ export interface WildlifeHop {
   duration: number
 }
 
+/** One hop of a songbird. The sampler evaluates the feet between take-off and landing. */
+export interface WildlifeBirdHop {
+  at: number
+  land: number
+  x: number
+  z: number
+  tx: number
+  tz: number
+  /** Heading at take-off and the turn completed in the air, in radians. */
+  h: number
+  turn: number
+  from: { x: number; z: number; heading: number; lead?: boolean }
+}
+
 /** Mutable individual retained by a WildlifeWorld between simulation steps. */
 export interface WildlifeActor<K extends WildlifeSpeciesKey = WildlifeSpeciesKey> extends WildlifePoint {
   id: WildlifeId
@@ -234,8 +250,13 @@ export interface WildlifeActor<K extends WildlifeSpeciesKey = WildlifeSpeciesKey
   /** Signed speed along the climb, in metres per second. */
   climbSpeed: number
   pickup?: { x: number; y: number; z: number; heading: number }
-  hop: WildlifeHop | null
-  recentHop?: WildlifeHop
+  hop: WildlifeHop | WildlifeBirdHop | null
+  recentHop?: WildlifeHop | WildlifeBirdHop | null
+  /** The leg push before a small bird flies, with `off` set at toe-off. */
+  launch: { at: number; speed: number; drift: number; off: boolean } | null
+  /** Small birds in flight between two supports. */
+  aloft: boolean
+  touch: { at: number; speed: number } | null
   attack: WildlifeAttack | null
   recentStrike?: WildlifeAttack
   brood: WildlifeBrood | null

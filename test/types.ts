@@ -639,7 +639,7 @@ type BlackbirdCanFlyOrPerch = Expect<Equal<BirdActivityFor<'blackbird'>, 'flight
 type OldPheasantGamebirdActivities = Expect<Equal<BirdActivityFor<'pheasant'>, BirdGamebirdActivity>>
 type NewPheasantGamebirdActivities = Expect<Equal<BirdActivityFor<'pheasant-hen'>, BirdGamebirdActivity>>
 type DeerHoofActionsAreNarrow = Expect<Equal<AnimalMotionActivityFor<'red-deer'>,
-  HoofActivity | 'roar'>>
+  HoofActivity | 'rise' | 'roar'>>
 type DogCanPant = Expect<Equal<CarnivoreActivityFor<'border-collie'>, CarnivoreGait | 'rise' | 'pant' | 'bark' | 'herd'>>
 type ShepherdDogCanPant = Expect<Equal<CarnivoreActivityFor<'shepherd-dog'>, CarnivoreGait | 'rise' | 'pant' | 'bark'>>
 type DachshundCanPant = Expect<Equal<CarnivoreActivityFor<'dachshund'>, CarnivoreGait | 'rise' | 'pant' | 'bark'>>
@@ -662,9 +662,9 @@ type SquirrelDoesNotWalk = Expect<Equal<Extract<AnimalMotionActivityFor<'red-squ
 type RiverbankRodentsKeepPaddleActions = Expect<Equal<AnimalMotionActivityFor<'water-vole'>, PaddleActivity>>
 type RedDeerModelOptionStaysExact = Expect<Equal<AnimalMotionOptions<'red-deer'>['model'], AnimalModel<'red-deer'>>>
 type FallowPronkIsSpeciesSpecific = Expect<Equal<AnimalMotionActivityFor<'fallow-deer'>,
-  HoofActivity | 'pronk'>>
+  HoofActivity | 'rise' | 'pronk'>>
 type BoarRootIsSpeciesSpecific = Expect<Equal<HoofActivityFor<'wild-boar'>,
-  HoofActivity | 'root'>>
+  HoofActivity | 'root' | 'rise'>>
 type BadgerDoesNotSwim = Expect<Equal<ProwlActivityFor<'badger'>, ProwlActivity>>
 type OtterCanSwim = Expect<Equal<ProwlActivityFor<'otter'>, ProwlActivity | 'swim'>>
 type HedgehogHasCurlAction = Expect<Equal<AnimalMotionActivityFor<'hedgehog'>,

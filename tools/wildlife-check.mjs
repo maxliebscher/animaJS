@@ -6,7 +6,7 @@ import {withBrowser,shot,output} from './browser.mjs'
 import {encounters} from '../example/encounters.js'
 
 const tests={
-  rain:[2.47,'catch'],cat:[3.49,'catch'],kestrel:[3.23,'catch'],frog:[2.11,'catch'],
+  rain:[2.71,'catch'],cat:[3.49,'catch'],kestrel:[3.23,'catch'],frog:[2.11,'catch'],
   swallow:[2.23,'catch'],dusk:[2.47,'catch'],fox:[3.89,'catch'],nest:[6.03,'birth'],
   bloom:[1.36,'feed'],bask:[2.56,'catch'],night:[3.23,'catch'],stream:[1.92,'group'],
   deer:[3.92,'feed'],boar:[4.11,'feed'],wolf:[1.27,'spot'],ridge:[4.12,'feed'],sett:[1.55,'catch'],

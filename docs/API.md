@@ -90,7 +90,7 @@ The [wildlife layer](WILDLIFE.md#render-a-tile) coordinates family movement, sca
 
 ### Farm actions
 
-Use `roll` for equines, `wallow` for domestic pigs and `ruminate` for ruminants. The Border Collie supports the low `herd` stance. A [drive order](WILDLIFE.md#drive-a-flock) controls where the dog actually runs. Dogs can also `bark`. Try `dust-bathe` on a hen and `display` on `indian-peacock`. Farm waterfowl accept `walk` on a ground surface and `swim` on a water surface.
+Use `roll` for equines, `wallow` for domestic pigs and `ruminate` for ruminants. Hoofed livestock, equines, pigs, wild boar and deer also support `rise`, a 16 second study of lying down and getting up. The Border Collie supports the low `herd` stance. A [drive order](WILDLIFE.md#drive-a-flock) controls where the dog actually runs. Dogs can also `bark`. Try `dust-bathe` on a hen and `display` on `indian-peacock`. Farm waterfowl accept `walk` on a ground surface and `swim` on a water surface.
 
 The motion frame can include `actionTime` in seconds from the start of a gesture. Use it when several animals share one world clock. Baths last 16 seconds for hoofed animals and 12 seconds for poultry. A display cycle lasts 12 seconds. The wildlife layer supplies local timing, early exits and the transition between walking and swimming. It also coordinates nursing, which requires a pair of actors.
 
