@@ -46,10 +46,10 @@ Both renderers reported the same median counts for each tile. The renderer’s o
 
 | Tile | Residents | Visible | Far | Close | Samples | Draws | Triangles |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Meadow | 254 | 97 | 91 | 0 | 20 | 61 | 350,011 |
-| Herd | 254 | 108 | 91 | 1 | 35 | 74 | 867,640 |
-| Herd with sculpts | 254 | 108 | 90 | 1 | 36 | 73 | 844,140 |
-| Farm | 254 | 97 | 72 | 0 | 48 | 130 | 1,037,879 |
+| Meadow | 254 | 97 | 91 | 0 | 19 | 62 | 371,103 |
+| Herd | 254 | 108 | 91 | 1 | 35 | 81 | 876,674 |
+| Herd with sculpts | 254 | 108 | 90 | 1 | 35 | 81 | 878,246 |
+| Farm | 254 | 96 | 72 | 0 | 48 | 133 | 1,055,161 |
 
 | Tile | Renderer | Simulation | Poses and grouping | Total CPU | CPU p95 | CPU maximum |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -62,7 +62,7 @@ Both renderers reported the same median counts for each tile. The renderer’s o
 | Farm | WebGL 2 | 0.890 | 3.895 | 6.410 | 11.780 | 21.620 |
 | Farm | WebGPU | 0.925 | 4.755 | 8.045 | 13.660 | 33.375 |
 
-Times are milliseconds. Simulation, poses and total CPU are separate medians. Total CPU includes submitting the animal pass through `renderer.render`. The maximum includes occasional frames above a 60 fps budget. The pass excludes asset loading, terrain, sky, host game logic, shadow maps, display conversion, post-processing and presentation. WebGPU timestamps were heavily quantised. Use the same test on your target machine and check the complete game before choosing a population limit.
+Times are milliseconds, recorded with 0.7.0. The counts above are from 0.7.1. Three alternating WebGL runs of the meadow under equal background load showed no consistent difference between the two versions. Simulation, poses and total CPU are separate medians. Total CPU includes submitting the animal pass through `renderer.render`. The maximum includes occasional frames above a 60 fps budget. The pass excludes asset loading, terrain, sky, host game logic, shadow maps, display conversion, post-processing and presentation. WebGPU timestamps were heavily quantised. Use the same test on your target machine and check the complete game before choosing a population limit.
 
 ## Core scene
 

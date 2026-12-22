@@ -25,9 +25,11 @@ animaJS brings wildlife to Three.js. Place a single animal on your terrain, or g
 
 ## European farm life · [0.7.0](https://github.com/maxliebscher/animaJS/releases/tag/v0.7.0)
 
-**[Watch the launch trailer](https://github.com/maxliebscher/animaJS/releases/download/v0.7.0/animaJS-0.7.0-Launch.mp4)** · **[Download 278 interactive motion studies](https://github.com/maxliebscher/animaJS/releases/download/v0.7.0/animaJS-0.7.0-Motion-Studies.html)** · [Behind the motion](docs/MOTION.md)
+**[Watch the launch trailer](https://github.com/maxliebscher/animaJS/releases/download/v0.7.0/animaJS-0.7.0-Launch.mp4)** · **[Download 289 interactive motion studies](https://github.com/maxliebscher/animaJS/releases/download/v0.7.1/animaJS-0.7.1-Motion-Studies.html)** · [Behind the motion](docs/MOTION.md)
 
-Open the downloaded HTML file (132 MB) in a WebGL 2 browser. It works offline. Press **←** and **→** to switch animals, **S** to reveal the rig and **Space** to pause. Drag to orbit, zoom into a paw and scrub at one eighth speed.
+Open the downloaded HTML file (133 MB) in a WebGL 2 browser. It works offline. Press **←** and **→** to switch animals, **S** to reveal the rig and **Space** to pause. Drag to orbit, zoom into a paw and scrub at one eighth speed.
+
+**New in [0.7.1](https://github.com/maxliebscher/animaJS/releases/tag/v0.7.1):** pigs, deer and horses lie down and get up in their own order. Songbirds hop, and woodpeckers climb trunks.
 
 A Border Collie swings wide to gather six sheep. A calf finds its mother's flank. Four ducklings follow the trail of an Indian runner duck, switching from footfalls to paddle strokes as they leave the bank.
 
@@ -246,10 +248,10 @@ Inspect the [ground beetle’s planted feet](https://maxliebscher.github.io/anim
 
 ## Quick start
 
-Install animaJS 0.7.0 with Three.js r185, or [run the lab locally](#run-the-lab-locally).
+Install animaJS 0.7.1 with Three.js r185, or [run the lab locally](#run-the-lab-locally).
 
 ```sh
-npm install three@0.185.1 https://github.com/maxliebscher/animaJS/archive/refs/tags/v0.7.0.tar.gz
+npm install three@0.185.1 https://github.com/maxliebscher/animaJS/archive/refs/tags/v0.7.1.tar.gz
 ```
 
 Copy `animals-waterbirds.glb` and `animals-waterbirds-far.glb` from `node_modules/animajs/assets/` into `public/animals/`. The following Node.js script does this for any pack by name.
