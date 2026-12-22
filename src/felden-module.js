@@ -26,7 +26,7 @@ export function createWildlifeModule({
 
   return {
     id,
-    version: '0.7.0',
+    version: '0.7.1',
     priority,
     cadence,
 
