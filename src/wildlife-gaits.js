@@ -311,7 +311,12 @@ export function travelGait(key,p,state,speed,afloat=true) {
   return motion==='amble'&&key!=='hedgehog'&&fast?'run':'walk'
 }
 
-export function gallopLength(key,run) {
+// Speed at which the bison covers its full gallop stride, in m/s.
+const bisonPace=7.24
+export function gallopLength(key,run,speed=0) {
+  // A heavy runner keeps its cadence and shortens the stride as it slows.
+  // The share between the two is estimated. Only one speed was filmed.
+  if(key==='european-bison'&&speed>0)return run*Math.min(1.12,Math.max(.42,(speed/bisonPace)**.7))
   // A young, short-backed animal cannot plant the hind pad inside the
   // forefoot. The same stride length drives both travel and the rig.
   if(key==='piglet'||key==='boar-piglet')return run*.756
@@ -345,7 +350,7 @@ export function strideLength(key,profile,state,speed=0,afloat=true) {
   const gait=travelGait(key,profile,state,speed,afloat)
   if(hoof){
     if(gait==='canter')return hoof[2]*.747
-    if(gait==='gallop')return gallopLength(key,hoof[2])
+    if(gait==='gallop')return gallopLength(key,hoof[2],speed)
     if(gait==='trot')return trotLength(key,hoof[1])
     return hoof[1]
   }

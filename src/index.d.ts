@@ -1133,7 +1133,7 @@ export interface AnimalMotionFrame<K extends AnimalSpeciesKey = AnimalSpeciesKey
   suspension?: number
   /** Stride cycle count, including fractional cycles. */
   stridePhase?: number
-  /** Time for one full cycle on a host path, in seconds. */
+  /** Time for one full cycle on a host path, in seconds. Path speed times this value sets the stride length. */
   strideSeconds?: number
   strideWeight?: number
   lookYaw?: number
