@@ -131,18 +131,6 @@ export const cattleRun={
   ]
 }
 
-// American bison profile. Only the upper outline and the horn base
-// are resolved reliably. Transfer the bovine limb arcs at lower gain.
-export const bisonRun={
-  ...calfRun,
-  body:[
-    [-9,3,-11,13],[10,-15,-18,14],[24,-20,-20,7],[27,-14,-17,-6],
-    [22,-3,-8,-21],[12,4,4,-31],[4,-1,14,-32],[2,-14,19,-23],
-    [6,-28,18,-7],[9,-32,13,8],[7,-21,6,18],[-3,2,2,19],
-    [-18,28,1,15],[-30,43,1,10],[-34,42,0,8],[-27,26,-4,10]
-  ]
-}
-
 // Two Swedish cows on pasture. Same paired foot channels as lambJump,
 // with muzzle height and reach centred on each animal's neutral pose.
 export const cattleJump=[

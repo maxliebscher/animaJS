@@ -4,7 +4,8 @@ import {greater,solver} from './joints.js'
 import {makeRepose} from './stock-repose.js'
 import {gallopLength,hoofMeasures,trotLength} from './wildlife-gaits.js'
 import {horseJump,horseTrot,horseCanter,horseGallop} from './equine-strides.js'
-import {cattleJump,cattleRun,calfRun,bisonRun,kidBound,camelRun,camelJump,pigRun,pigJump,cattleTrot,goatTrot,pigTrot,sheepTrot} from './stock-strides.js'
+import {bisonGallop} from './bison-strides.js'
+import {cattleJump,cattleRun,calfRun,kidBound,camelRun,camelJump,pigRun,pigJump,cattleTrot,goatTrot,pigTrot,sheepTrot} from './stock-strides.js'
 import {readTrack} from './stride-tracks.js'
 import {pastureWalk,readPasture,PASTURE_BODY as back,PASTURE_LIMB as leg} from './pasture-tracks.js'
 import {fallowTrot,stotProfile,deerJump,roeGather,kidReach,lambJump,caprineRun,ovineRun,fallowWalk,roeBack,roeFore,roeHind,trotRoll,horseBack,horseFore,horseHind,horseStepF,horseStepH,cattleCannon,cattleStepF,cattleStepH} from './hoof-tracks.js'
@@ -122,7 +123,7 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
     pig?(young?.844:.738):ox?(young?.907:.824):bison?.614:camel?.635:
     flock===ovineRun?young?.94:.746:flock===caprineRun?young?.779:.574:0
   const collected=key==='roe-doe'||key==='roe-fawn'||key==='red-deer-calf'
-  const herdRun=collected?roeGather:pig?pigRun:camel?camelRun:ox?(young?calfRun:cattleRun):bison?bisonRun:goat&&young?kidBound:flock
+  const herdRun=collected?roeGather:pig?pigRun:camel?camelRun:ox?(young?calfRun:cattleRun):goat&&young?kidBound:flock
   const jumpGuide=camel?camelJump:cervid?deerJump:pig?pigJump:ox||bison?cattleJump:lambJump
   const stockTrot=ox||bison?cattleTrot:pig?pigTrot:flock===caprineRun?goatTrot:flock===ovineRun?sheepTrot:null
   const brisk=key==='llama'||key==='llama-cria'?llamaFast:alpacaFast
@@ -268,7 +269,7 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
       else if(pig)period=.283*Math.pow(max(H,.477)/.477,.394)
       else if(flock===caprineRun)period=.557*Math.pow(H/.791,.206)
       else if(ox)period=(young?.408:.476)*Math.pow(H/(young?.848:1.482),.184)
-      else if(bison)period=.464
+      else if(bison)period=.55*Math.pow(H/1.813,.191)
       length=gallopLength(key,m.run)
     }
     if(mode==='pronk') {
@@ -565,14 +566,14 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
     const fastWalk=camel&&mode==='trot'
     const fast=mode==='gallop',bouncy=mode==='pronk',trotNow=mode==='trot'&&!fastWalk
     const cantering=mode==='canter',drive=fast||bouncy||cantering
-    const racingHorse=horse&&fast,bounding=cervid&&fast&&!herdRun
-    const stride=horse?(fast?horseGallop:cantering?horseCanter:trotNow?horseTrot:null):trotNow?stockTrot:null
-    const strideGain=!stride?0:horse?pace*(young?.762:donkey?.715:type==='draft'?.814:.954):
+    const racingHorse=horse&&fast,heavy=bison&&fast,bounding=cervid&&fast&&!herdRun
+    const stride=horse?(fast?horseGallop:cantering?horseCanter:trotNow?horseTrot:null):heavy?bisonGallop:trotNow?stockTrot:null
+    const strideGain=!stride?0:heavy?pace:horse?pace*(young?.762:donkey?.715:type==='draft'?.814:.954):
       pace*(young?.654:bison||mountain?.591:stride===sheepTrot?.574:pig?.703:.851)
     const deerTrot=cervid&&trotNow
     const run=deerTrot?fallowTrot:fast?herdRun:null
     const guidePower=run?pace*(deerTrot?(deerWalk?.914:.641):
-      run===kidBound?.891:collected?(roe?.771:.611):pig?(young?.779:.658):camel?.74:ox?(young?.827:.671):bison?.584:
+      run===kidBound?.891:collected?(roe?.771:.611):pig?(young?.779:.658):camel?.74:ox?(young?.827:.671):
       young&&wool?.918:goat?.82:mountain?.619:.724):0
     const weight=mode==='walk'?pace*influence:fastWalk?pace*influence*.814:0
     const timing=stride?stride.timing:fastWalk?brisk:run?run.timing:bouncy?pronk:trotNow?trot:bounding?deerRun:fast?solid||pig?lope:gallop:
@@ -647,9 +648,10 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
       // A paired trot preserves the independently measured pelvic roll.
       // Keep the rise ballistic in suspension and fit the loaded back.
       const level=.001*readTrack(stride.body,axialPhase,1,true)
-      if(!trotNow)bob=mix(bob,pace*(level-.017)-ballistic/H,.813*strideGain)
+      if(heavy)bob=pace*level-ballistic/H
+      else if(!trotNow)bob=mix(bob,pace*(level-.017)-ballistic/H,.813*strideGain)
       else if(!horse)bob=mix(bob,pace*level,strideGain)
-      push=mix(push,.001*readTrack(stride.body,axialPhase,0,true)*pace,.812*strideGain)
+      push=mix(push,.001*readTrack(stride.body,axialPhase,0,true)*pace,heavy?1:.812*strideGain)
     }
     // The projected shoulder and hip track includes camera drift.
     // Dampen the common rise and preserve the uneven beats.
@@ -703,11 +705,16 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
     if(fastWalk)pose.state='walking'
     if(mode==='rise')pose.state='standing'
     pose.action=fastWalk?'Fast walk':pose.state[0].toUpperCase()+pose.state.slice(1)
-    const spread=H*((run===roeGather||run===pigRun||run===ovineRun||run===kidBound||deerTrot?.000418*guidePower*readTrack(run.body,guidePhase,4,true):bounding?.000493*boundWeight*readTrack(roeBack,step,1,true):drive?.038*sin(beat+1.559)*pace:0)+air*.027-.029*coil)
+    // The pelvis tucks under while both hind hooves reach forward and
+    // opens as the forelegs take over. The back carries the difference.
+    const axis=lane=>heavy?pace*readTrack(stride.body,step,lane,true)*.001:0
+    const tuckUnder=axis(4),chestTilt=axis(5),croupShift=axis(6),chestShift=axis(7)
+    const spread=heavy?H*(chestShift-croupShift):H*((run===roeGather||run===pigRun||run===ovineRun||run===kidBound||deerTrot?.000418*guidePower*readTrack(run.body,guidePhase,4,true):bounding?.000493*boundWeight*readTrack(roeBack,step,1,true):drive?.038*sin(beat+1.559)*pace:0)+air*.027-.029*coil)
       -(jumpFit+hurdleFit)*(chest.x-hips.x)*(1-cos(pitch))
     hip.copy(hips)
     rib.copy(chest)
-    hip.x-=spread*.42;rib.x+=spread*.58
+    if(heavy){hip.x+=H*croupShift;rib.x+=H*chestShift}
+    else{hip.x-=spread*.42;rib.x+=spread*.58}
     if(suckle){
       hip.x+=H*.63*milk.push
       rib.x+=H*milk.push
@@ -718,9 +725,9 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
     mid.y+=H*(.019*coil+.005*breath+pace*(cowWalk?.0074*cos(2*beat+.831):.008*cos(beat+.597)))
     if(bouncy)mid.y+=H*pace*.000343*(readTrack(stotProfile,step,1,true)-91)
     if(cowWalk)mid.z+=.019*H*pace*sin(beat+.159)
-    delta(0,hips,hip,rock,bend,pitch*.802-.09*coil+tuck)
+    delta(0,hips,hip,rock,bend,pitch*(heavy?1:.802)-.09*coil+tuck+tuckUnder)
     delta(1,spine,mid,rock*.5,bend*.186,pitch,size.set(1+spread/(chest.x-hips.x),1+.011*breath,1+.012*breath))
-    delta(2,chest,rib,diagonal?-.337*rock:-rock,-bend,pitch*.879)
+    delta(2,chest,rib,diagonal?-.337*rock:-rock,-bend,pitch*(heavy?1:.879)+chestTilt)
     let lying=null
     if(mode==='rise'||mode==='rest'&&frame.actionRemaining!=null&&allowed.includes('rise')){
       repose??=makeRepose({m,key,cervid,pose,feet,toes,parts,hips,chest,spine,chain,solve,support,local,relative})
@@ -824,12 +831,13 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
     }
     if(stride){
       const high=.001*readTrack(stride.body,axialPhase,2,true)
-      const reach=.001*readTrack(stride.body,axialPhase,3,true)
-      const head=.001*readTrack(stride.body,axialPhase,4,true)
+      const reach=heavy?0:.001*readTrack(stride.body,axialPhase,3,true)
+      const head=.001*readTrack(stride.body,axialPhase,heavy?3:4,true)
       const tilt=!horse?(ox||bison?-.241:pig?-.086:-.12):racingHorse?-.404:cantering?-.138:-.164
-      neckAngle=mix(neckAngle,restAngle+tilt+high*H/span,strideGain)
+      // The bison track stores the angle of the neck itself.
+      neckAngle=mix(neckAngle,heavy?restAngle+.19+high:restAngle+tilt+high*H/span,strideGain)
       extension+=strideGain*.61*reach
-      pitchHead=mix(pitchHead,(trotNow?-.081:-.128)+head,strideGain)
+      pitchHead=mix(pitchHead,(heavy?0:trotNow?-.081:-.128)+head,strideGain)
     }
     if(weight){
       // A long camelid neck needs less rotation for the same nose travel.
@@ -1432,7 +1440,7 @@ export function makeUngulate({model,ground=makeSurface(),path,activity='walk',ph
       u.lerp(A,fore?.846:.661)
       u.y+=H*(fore?.017:.01)*fold
       delta(14+i,a,u,fore?diagonal?-.337*rock:-rock:rock,fore?-bend:bend,
-        pitch*.826+(fore?.55:.264)*load+(fore?0:.56*tuck))
+        pitch*.826+(fore?.55:.264)*load+(fore?chestTilt:.56*tuck+tuckUnder))
       segment(id,a,b,A,B)
       segment(id+1,b,h,B,C)
       segment(id+2,h,d,C,D)

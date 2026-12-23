@@ -5,6 +5,7 @@ import {Vector3} from 'three'
 import {makeSurface,offset} from '../src/frame.js'
 import {hoofGaits,makeUngulate} from '../src/ungulates.js'
 import {animalSpecies} from '../src/animals.js'
+import {strideLength} from '../src/wildlife-gaits.js'
 
 const models=new Map()
 for(const name of ['deer','highlands','boars','equines','cattle','flock','farmyard','dairy','pasture','paddock','smallholding']){
@@ -395,6 +396,61 @@ test('a fallow stot straightens every leg in flight, with one compression betwee
     assert.ok(high-low>.15)
     assert.equal(changes.length,1)
   }
+})
+
+test('the bison gallop holds its prints, closes its loop and rounds the back at any stride',()=>{
+  const model=models.get('european-bison'),{feet,toe,height:H}=model.anchors
+  const angle=m=>Math.atan2(m.elements[1],m.elements[0]),N=800,at=new Vector3(),world=new Vector3()
+  const hill=makeSurface({height:(x,z)=>.074*x-.047*z+.026*Math.sin(x*1.9+z*.87)})
+  // Metres per second and seconds per stride, from a slow lope to flat out.
+  for(const [speed,time] of [[7.24,.55],[4.8,.62],[4.8,.487],[8.1,.53]])for(const ground of [flat,hill]){
+    const sample=makeUngulate({model,ground,activity:'gallop',path:(t,out)=>out.set(speed*t,0)})
+    // The sole is pinned. On a rolling surface the toe turns with the normal.
+    const near=ground===flat?1e-6:.001
+    const shot=n=>{
+      const p=sample({seconds:n/N*time,stridePhase:n/N,strideSeconds:time,lookYaw:0})
+      return {down:p.paws.map(f=>f.toeDown),flat:p.paws.map(f=>f.planted),toe:p.paws.map(f=>f.toe.clone()),
+        sole:p.paws.map(f=>f.position.clone()),
+        pelvis:angle(p.skin[0]),chest:angle(p.skin[2]),face:angle(p.skin[4]),skin:p.skin.map(m=>m.clone()),pose:p}
+    }
+    const hit=[],lift=[]
+    let last=shot(0),air=0,tuck=[9,-9],face=[9,-9]
+    for(let n=1;n<=N;n++){
+      const now=shot(n)
+      if(now.down.every(v=>!v))air++
+      tuck=[Math.min(tuck[0],now.pelvis-now.chest),Math.max(tuck[1],now.pelvis-now.chest)]
+      face=[Math.min(face[0],now.face),Math.max(face[1],now.face)]
+      for(let i=0;i<4;i++){
+        if(now.down[i]&&last.down[i])assert.ok(now.toe[i].distanceTo(last.toe[i])<near,'slip '+i+' at '+n)
+        if(now.flat[i]&&last.flat[i])assert.ok(now.sole[i].distanceTo(last.sole[i])<1e-6,'sole '+i+' at '+n)
+        if(now.down[i]&&!last.down[i])hit[i]=n%N
+        if(!now.down[i]&&last.down[i])lift[i]=n%N
+        for(const x of [0,toe]){
+          at.fromArray(feet[i]).setX(feet[i][0]+x).applyMatrix4(now.skin[21+4*i])
+          offset(world,now.pose,at.x,at.y,at.z)
+          const depth=world.y-ground.point(world.x,world.z,0,at).y
+          assert.ok(depth>-near,'hoof '+i+' below ground at '+n+': '+depth)
+        }
+      }
+      // No joint may jump between two neighbouring samples.
+      for(let i=0;i<now.skin.length;i++)for(const k of [0,1,4,5,12,13])
+        assert.ok(Math.abs(now.skin[i].elements[k]-last.skin[i].elements[k])<.05,'joint '+i+' at '+n)
+      last=now
+    }
+    assert.deepEqual(hit.map(n=>Math.round(n/N*100)),[33,56,0,26])
+    assert.deepEqual(lift.map(n=>Math.round(n/N*100)),[67,92,44,62])
+    assert.ok(air/N>.075&&air/N<.087,'suspension '+air/N)
+    assert.ok(tuck[1]-tuck[0]>.4,'the pelvis tucks and opens')
+    assert.ok(face[1]-face[0]>.28,'the head nods')
+  }
+  // The preview clip repeats without a seam.
+  const loop=makeUngulate({model,activity:'gallop'}),read=t=>loop({seconds:t,lookYaw:0}).skin.map(m=>m.clone())
+  const a=read(0),b=read(16)
+  a.forEach((m,i)=>m.elements.forEach((v,k)=>assert.ok(Math.abs(v-b[i].elements[k])<1e-6,'seam '+i)))
+  // Slower animals shorten the stride instead of running in slow motion.
+  const travel=v=>strideLength('european-bison',{speed:.934},'flee',v)
+  assert.ok(Math.abs(travel(7.24)-3.98)<1e-9)
+  assert.ok(travel(5.1)<3.2&&travel(5.1)/5.1<.63)
 })
 
 test('the pig jump loads each foreleg without folding the carpus up through the brisket',()=>{
