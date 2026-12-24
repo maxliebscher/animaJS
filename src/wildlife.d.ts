@@ -19,6 +19,8 @@ export interface WildlifeProfile<K extends WildlifeSpeciesKey = WildlifeSpeciesK
   readonly dash: number
   /** Overrides the world's `calm` for this species. */
   readonly calm?: number
+  /** Overrides the world's `spread` for this species. */
+  readonly spread?: number
   readonly vision: number
   readonly alarm: number
   readonly reach: number
@@ -373,6 +375,8 @@ export interface WildlifeWorldOptions {
   needRate?: number
   /** 0 through 1: how long animals on the ground stand, graze or peck between short walks. Defaults to 0. */
   calm?: number
+  /** 1 through 6: how much ground each adult of a group keeps to itself, as a multiple of its usual distance. Defaults to 1. */
+  spread?: number
   immigration?: number
   site?: Partial<HabitatSite>
   bounds?: WildlifeBounds

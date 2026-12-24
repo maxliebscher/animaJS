@@ -310,6 +310,37 @@ test('calm animals stand and feed between short walks, and the default stays as 
   assert.throws(()=>herd('sheep',{profiles:{sheep:{calm:-1}}}),RangeError)
 })
 
+test('a spread group uses more ground, stays inside it and does not walk more',()=>{
+  const free=(x,z)=>Math.hypot(x-6,z)>2.5
+  const herd=(key,options)=>createWildlife({seed:11,needRate:0,limit:9,bounds:{minX:-13,maxX:13,minZ:-10,maxZ:10},walkable:free,calm:.8,
+    site:{biome:'farmland',month:6,hour:10,nearWater:true},animals:Array.from({length:8},(_,i)=>animal(key,(i%4)*1.6-7,i>3?1.5:-1,{sex:'f'})),...options})
+  function watch(w) {
+    let near=0,walk=0,n=0
+    for(let i=0;i<1800;i++) {
+      w.step(.1)
+      if(i<500||i%5) continue
+      for(const a of w.actors) {
+        near+=Math.min(...w.actors.filter(b=>b!==a).map(b=>Math.hypot(a.x-b.x,a.z-b.z)))
+        if(a.moving>.05) walk++
+        assert.ok(free(a.x,a.z)&&Math.abs(a.x)<=13&&Math.abs(a.z)<=10,a.key)
+        n++
+      }
+    }
+    return {near:near/n,walk:walk/n}
+  }
+  for(const key of ['sheep','domestic-duck','hen']) {
+    const close=watch(herd(key)),wide=watch(herd(key,{spread:2.5}))
+    assert.ok(wide.near>close.near*1.6,key+' '+wide.near+' '+close.near)
+    assert.ok(wide.walk<close.walk*1.35,key+' '+wide.walk+' '+close.walk)
+  }
+  const plain=herd('sheep'),one=herd('sheep',{spread:1}),only=herd('sheep',{profiles:{sheep:{spread:2}}}),all=herd('sheep',{spread:2})
+  for(const w of [plain,one,only,all]) for(let i=0;i<300;i++) w.step(.1)
+  assert.deepEqual(population(plain),population(one))
+  assert.deepEqual(population(only),population(all))
+  assert.throws(()=>herd('sheep',{spread:.5}),RangeError)
+  assert.throws(()=>herd('sheep',{profiles:{sheep:{spread:9}}}),RangeError)
+})
+
 test('two hens at one spot of grain both eat instead of blocking each other',()=>{
   const w=createWildlife({seed:3,needRate:0,site:{biome:'farmland',month:6,hour:10},
     animals:[animal('hen',-1.4,0,{sex:'f',hunger:.8}),animal('hen',1.4,.02,{sex:'f',hunger:.8,heading:Math.PI})],

@@ -1208,4 +1208,4 @@ if (swiss) {
 }
 // @ts-expect-error horses keep their coat
 if (bay) repaintCoat(bay)
-createWildlife({ calm: 0.8, profiles: { hen: { calm: 0.5 } } })
+createWildlife({ calm: 0.8, spread: 2, profiles: { hen: { calm: 0.5, spread: 3 } } })
