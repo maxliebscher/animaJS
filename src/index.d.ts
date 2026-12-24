@@ -714,7 +714,7 @@ export type BirdActivityFor<K extends BirdSpeciesKey> =
         : K extends BirdPackSpecies['poultry' | 'farmBirds' | 'gamebirds'] | 'pheasant' ? BirdGamebirdActivity
             | (K extends DustBird ? 'dust-bathe' : never)
             | (K extends DisplayBird ? 'display' : never)
-          : 'flight' | BirdHabitatFor<K>
+          : 'flight' | BirdHabitatFor<K> | (K extends 'magpie' | 'starling' ? 'ground' : never)
 
 export type BirdDefaultActivityFor<K extends BirdSpeciesKey> =
   K extends 'buzzard' | 'red-kite' | 'kestrel' | 'peregrine' | 'sparrowhawk'

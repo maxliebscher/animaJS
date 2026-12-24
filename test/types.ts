@@ -639,6 +639,7 @@ type WormPackIsLitter = Expect<Equal<AnimalSpeciesPack<'earthworm'>, 'litter'>>
 type MoleMotionIsDig = Expect<Equal<AnimalSpeciesMotionFor<'european-mole'>, 'dig'>>
 type BirdMotionIsBird = Expect<Equal<AnimalSpeciesMotionFor<'blackbird'>, 'bird'>>
 type BlackbirdCanFlyOrPerch = Expect<Equal<BirdActivityFor<'blackbird'>, 'flight' | 'perch'>>
+type MagpieAlsoWalks = Expect<Equal<BirdActivityFor<'magpie'>, 'flight' | 'perch' | 'ground'>>
 type OldPheasantGamebirdActivities = Expect<Equal<BirdActivityFor<'pheasant'>, BirdGamebirdActivity>>
 type NewPheasantGamebirdActivities = Expect<Equal<BirdActivityFor<'pheasant-hen'>, BirdGamebirdActivity>>
 type DeerHoofActionsAreNarrow = Expect<Equal<AnimalMotionActivityFor<'red-deer'>,
