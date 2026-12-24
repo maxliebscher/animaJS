@@ -123,6 +123,28 @@ Call `addCloseDetail` once **before** creating any groups for that model. It ret
 
 With paired files, the view switches to the far level beyond `nearSpans × model.span`. Inside `closeSpans × model.span` it uses the optional close level if present. Set `closeSpans: 0` to disable it. `stats.close` is part of `stats.near`, so `near + far === visible`. The base domestic cat uses 1,848 triangles at distance, 42,023 at standard detail or 53,563 with the full coat. Its optional sculpt uses 2,260, 32,758 and 44,298 respectively. Each uses one draw for an individual. Compare [automatic](https://maxliebscher.github.io/animaJS/?species=domestic-cat&activity=walk&panel), [standard](https://maxliebscher.github.io/animaJS/?species=domestic-cat&activity=walk&detail=standard&panel) and [far](https://maxliebscher.github.io/animaJS/?species=domestic-cat&activity=walk&detail=far&panel) in the lab.
 
+### Harness for horses and donkeys
+
+```js
+import { addHarness, disposeHarness } from 'animajs/harness'
+
+const cabHorse = addHarness(models.get('horse'), { set: 'shafts', reinEnd: [-1.6, 0.9, 0.12] })
+const horses = makeAnimalGroup(scene, cabHorse, 6)
+```
+
+`addHarness` returns a copy of the model that wears tack. The original stays bare, so one herd can hold both. Every strap is fitted to the slices of the coat it lies on. The same recipe suits all keys in `harnessKeys`: `horse`, `grey-horse`, `draft-horse`, `pony`, `donkey`, `haflinger`, `friesian` and `mule`. The straps join the coat geometry and follow its joints through every activity, without another draw.
+
+| `set` | Parts |
+| --- | --- |
+| `halter` | Headcollar |
+| `bridle` | Bridle with bit rings and blinkers |
+| `shafts` | Bridle, collar with hames, saddle with shaft loops, breeching, traces and reins for a single horse |
+| `pole` | Bridle, collar, girth, traces and reins for a pair at a pole |
+
+Pass a list such as `['bridle', 'collar']` for another combination. `traceEnd` and `reinEnd` say where the traces and reins stop, as forward, up and half their distance in metres of model space. `leather`, `metal` and `pad` take colours, `blinkers: false` leaves out the plates beside the eyes. Fitting takes about half a second for a full set, so prepare a model once while loading. If you want close detail too, call `addCloseDetail` first. Dispose the groups, then `disposeHarness(cabHorse)`, then the library. The textured horse sculpt cannot wear a harness yet. The collar is stiff, so a deeply lowered neck can pass through it.
+
+Run `npm run dev` and open `/example/harness.html` to walk through the breeds, sets and gaits.
+
 ### Load just the distant models
 
 For a flock that stays in the distance, request only the file returned by `animalPackFiles(pack).far`. The farmland file is 398,196 bytes. The paired files are 7,952,872 bytes. The GLB records its own level. Loading it alone skips the high-detail slots, uses the distant legs where applicable and reports each submission in `stats.far`, even when the camera is close.

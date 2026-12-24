@@ -39,6 +39,10 @@
       "types": "./src/detail.d.ts",
       "import": "./src/detail.js"
     },
+    "./harness": {
+      "types": "./src/harness.d.ts",
+      "import": "./src/harness.js"
+    },
     "./wildlife-motion": {
       "types": "./src/wildlife-motion.d.ts",
       "import": "./src/wildlife-motion.js"

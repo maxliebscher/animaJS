@@ -95,6 +95,7 @@ import type {
 import { makeWildlifeLayer, makeWildlifePose } from '../src/wildlife-motion.js'
 import type { WildlifeLayerStats } from '../src/wildlife-motion.js'
 import { addCloseDetail, type CloseDetailOptions } from '../src/detail.js'
+import { addHarness, disposeHarness, harnessKeys, type HarnessOptions } from '../src/harness.js'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2)
   ? true
@@ -1176,3 +1177,18 @@ if (kestrel && vole) {
   // @ts-expect-error a mouse cannot be used as the bird model
   makeKestrelHunt({kestrel:vole, vole, ground, site:summerMeadow})
 }
+const equines = await loadAnimalPack('assets', 'equines', manager)
+const bay = equines.get('horse'), hen = kestrel
+if (bay) {
+  const tack: HarnessOptions = { set: 'shafts', leather: 0x241a14, blinkers: false, reinEnd: [-1.6, 0.9, 0.12] }
+  const dressed = addHarness(bay, tack)
+  dressed.key satisfies 'horse'
+  addHarness(bay, { set: ['bridle', 'collar'] })
+  makeAnimalMotion({ model: dressed, ground, activity: 'trot' })({ seconds: 1 })
+  disposeHarness(dressed)
+  harnessKeys.includes('mule') satisfies boolean
+  // @ts-expect-error only the listed sets and parts exist
+  addHarness(bay, { set: 'saddlebag' })
+}
+// @ts-expect-error birds do not wear a harness
+if (hen) addHarness(hen)
