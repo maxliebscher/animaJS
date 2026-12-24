@@ -9,6 +9,10 @@ import { birdFlightTrack, flightGuide, buzzardGlide } from './bird-flight-tracks
 import { birdGroundTrack,birdWaterTrack,sampleBirdGroundTrack,perchedGaze,pigeonGaze,wagtailPitch } from './bird-behavior-tracks.js'
 import { gamebirdKeys, yardSwimmers, youngBirdKeys, makeGamebird } from './gamebirds.js'
 
+// These rest on a perch and walk over open ground to feed. Other perching
+// birds hop there, which the walking gait cannot show.
+export const strollingBirdKeys=new Set(['magpie','starling'])
+
 export function makeBird(options={}) {
   const {model,ground,water,bed,perch,path,phase=0,wingControl}=options
   let {activity}=options
@@ -16,9 +20,10 @@ export function makeBird(options={}) {
     return makeGamebird(options)
   const entry=animalSpecies[model.key], profile=entry.profile
   activity=activity??entry.activity
+  const {key}=model
   if(youngBirdKeys.has(model.key)&&['flight','flush'].includes(activity))throw new RangeError('Downy young birds cannot fly')
   const flight=activity==='flight', branch=activity==='perch', swim=activity==='swim', wade=activity==='wade'
-  if (!flight&&activity!==entry.habitat) throw new RangeError('Unsupported bird activity')
+  if (!flight&&activity!==entry.habitat&&!(activity==='ground'&&strollingBirdKeys.has(key))) throw new RangeError('Unsupported bird activity')
   if (path!=null&&typeof path!=='function') throw new TypeError('Expected path(seconds, outVector2)')
   const surface=swim||wade?water:ground
   if (branch?typeof perch!=='function':typeof surface?.sample!=='function') {
@@ -27,7 +32,7 @@ export function makeBird(options={}) {
   if(wade&&bed!=null&&typeof bed.sample!=='function') throw new TypeError('Expected bed surface for wade')
   const support=activity==='ground'?ground:wade?bed:null
   const plant=support?makeBirdSupport(model,support):null
-  const {length:L,span:S,beat,key}=entry
+  const {length:L,span:S,beat}=entry
   const flyHigh=['kite','soar','stork','crane','gull'].includes(profile)
   const quick=['swift','swallow','martin','tern','kingfisher'].includes(profile)
   const owl=profile==='owl', swan=!!model.anchors.airHead

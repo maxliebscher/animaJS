@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {BufferGeometry} from 'three'
+import {BufferGeometry,Float32BufferAttribute,Matrix4} from 'three'
 import {birdGroundTrack,birdWaterTrack,sampleBirdGroundTrack,pigeonGaze,pigeonDip,wagtailPitch} from '../src/bird-behavior-tracks.js'
 import {makeBird} from '../src/birds.js'
 import {makeSurface} from '../src/frame.js'
@@ -96,4 +96,24 @@ test('adult mallard and greylag swim tracks do not invent a dabble',()=>{
     const sample=makeBird({model:specimen(key),water,activity:'swim'})
     for(const seconds of [0.2,1.4,2.8,4.0])assert.equal(sample({seconds}).action,'Swimming',key)
   }
+})
+
+test('magpies and starlings walk to feed, hopping birds do not',()=>{
+  for(const key of ['magpie','starling']) {
+    const model=specimen(key)
+    for(const p of model.parts) p.geo.setAttribute('position',new Float32BufferAttribute([-.02,-.11,-.01,.015,-.13,0,.04,-.12,.01],3))
+    const sample=makeBird({model,ground:makeSurface(),activity:'ground',path:(t,out)=>out.set(.3*t,0)})
+    let low=Infinity,high=-Infinity,planted=0
+    for(let t=0;t<3;t+=1/30) {
+      const pose=sample({seconds:t})
+      assert.ok(pose.transforms.mantle&&!pose.transforms.armL,'wings stay folded')
+      assert.ok(Math.abs(pose.position.x-.3*t)<.05)
+      const soles=pose.transforms.feet.map(m=>m.clone().premultiply(new Matrix4().makeTranslation(pose.position)).elements[13])
+      low=Math.min(low,...soles);high=Math.max(high,...soles)
+      if(Math.min(...soles)<low+.004)planted++
+    }
+    assert.ok(high-low>.004,'feet are lifted in turn')
+    assert.ok(planted>60,'one foot carries the bird')
+  }
+  assert.throws(()=>makeBird({model:specimen('blackbird'),ground:makeSurface(),activity:'ground'}),RangeError)
 })
