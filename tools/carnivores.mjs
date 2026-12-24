@@ -34,6 +34,9 @@ const animals={
   'farm-terrier':[1.56,178,.91,.98,.90,1.04,76,45,145,10,.86, 0xe7dfd0,0xf4eee2,0xf5ebd8,0x4a3429],
   labrador:[2.34,215,1.1,1.16,1.12,1.11,88,68,186,20,1.04, 0x987044,0xc39c63,0xe5cc9d,0x30241c],
   puppy:[1.52,164,.86,.96,.91,1.12,68,56,124,15,.80, 0x71492f,0xa8784e,0xf2e5d3,0x39271f],
+  'airedale-terrier':[2.10,224,.84,1.0,1.34,1.05,114,44,112,17,1.03, 0x1d1a19,0x985c2a,0xb0743a,0x262120],
+  'chow-chow':[1.90,193,.80,1.27,1.34,1.24,74,25,196,39,1.02, 0x75341a,0x9b4c25,0xc48854,0x231d20],
+  pomeranian:[1.24,162,.72,1.14,.80,1.04,64,33,214,42,.80, 0x8a4a20,0xc87a35,0xecbd80,0x33221a],
   'black-cat':[.92,211,.97,.99,.97,1.02,58,46,192,15,.98, 0x101113,0x242528,0x3c3b3e,0x09090b],
   'white-cat':[.94,215,.98,1,1,1.04,58,47,196,15,.98, 0xdedacc,0xf7f4eb,0xfffcf4,0x35343a],
   'calico-cat':[.96,217,1,1,1,1.05,59,48,199,15,1, 0xe7dfd1,0xf4ebda,0xfbf0de,0x28252a]
@@ -43,21 +46,22 @@ function anatomy(key,far){
   const [scale,leg,body,girth,limb,skull,reach,ear,length,brush,tempo,...colors]=animals[key]
   const fox=key==='red-fox',lynx=key==='lynx',kit=key.endsWith('kitten'),wild=key==='wildcat'
   const berner=key==='bernese-mountain-dog',farmDog=key==='farm-dog',terrier=key==='farm-terrier',lab=key==='labrador',puppy=key==='puppy'
+  const airedale=key==='airedale-terrier',chow=key==='chow-chow',pom=key==='pomeranian',spitz=chow||pom
   const blackCat=key==='black-cat',whiteCat=key==='white-cat',calico=key==='calico-cat'
   const siam=key.startsWith('siamese-'),forest=key.startsWith('norwegian-'),persian=key.startsWith('persian-')
   const longhair=persian||forest
   const cat=key==='domestic-cat'||lynx||kit||wild||siam||longhair||blackCat||whiteCat||calico
   const bear=key==='brown-bear',bandit=key==='raccoon',maskDog=key==='raccoon-dog'
   const collie=key==='border-collie',shepherd=key==='shepherd-dog',short=key==='dachshund'
-  const dog=collie||shepherd||short||berner||farmDog||terrier||lab||puppy
-  const floppy=berner||farmDog||lab||puppy
+  const dog=collie||shepherd||short||berner||farmDog||terrier||lab||puppy||airedale||spitz
+  const floppy=berner||farmDog||lab||puppy,drop=floppy||terrier||airedale
   const round=bear||bandit,low=round||maskDog||short
-  const heavy=bear||maskDog||lynx||key==='wolf'||wild||shepherd||collie||berner||lab||longhair
+  const heavy=bear||maskDog||lynx||key==='wolf'||wild||shepherd||collie||berner||lab||longhair||chow
   const hips=[-120*body,bear?0:shepherd?-16:forest?7:siam?5:-3,0],chest=[96*body,-7,0]
-  const head=[chest[0]+(bear?105:bandit?86:short?96:berner?99:lab?91:terrier?85:puppy?73:persian?67:siam?93:forest?85:cat?80:87),bear?17:maskDog?32:bandit?23:berner?80:lab?71:terrier?83:puppy?76:farmDog?72:dog?57:siam?52:forest?48:persian?34:cat?39:45,0]
+  const head=[chest[0]+(bear?105:bandit?86:short?96:berner?99:lab?91:terrier?85:airedale?83:chow?84:pom?74:puppy?73:persian?67:siam?93:forest?85:cat?80:87),bear?17:maskDog?32:bandit?23:berner?80:lab?71:terrier?83:airedale?103:chow?77:pom?84:puppy?76:farmDog?72:dog?57:siam?52:forest?48:persian?34:cat?39:45,0]
   const neck=[mix(chest[0],head[0],.428),mix(chest[1],head[1],.428)-3,0]
-  const nose=[head[0]+reach*skull,head[1]-(persian?3.96:siam?kit?14.68:17.745:cat?kit?12.36:14.2:bear?24:bandit?21:fox?18:short?13:berner?14:lab?15:terrier?12:puppy?11:16)*skull,0]
-  const tail=[hips[0]-(bear?57:short?39:44),hips[1]+(bear?18:cat?17:24),0]
+  const nose=[head[0]+reach*skull,head[1]-(persian?3.96:siam?kit?14.68:17.745:cat?kit?12.36:14.2:bear?24:bandit?21:fox?18:short?13:berner?14:lab?15:terrier?12:airedale?13.4:chow?14:pom?16:puppy?11:16)*skull,0]
+  const tail=[hips[0]-(bear?57:short?39:chow?36:pom?33:airedale?31:44),hips[1]+(bear?18:cat?17:airedale?31:chow?44:pom?38:24),0]
   const legs=[]
   for(let i=0;i<4;i++){
     const s=i%2?1:-1,z=(siam?35.6:longhair?34.7:cat?38:fox?36:bear?42:38)*girth*s,front=i<2
@@ -75,8 +79,9 @@ function anatomy(key,far){
           [a+22*m,heel+.8*sole,z*.827]])
       }else{
         const h=(leg+hips[1]-sole)/.961
-        legs.push([[a,hips[1],z],[a+.103*h,hips[1]-.404*h,z*1.066],
-          [a-.035*h,heel+sole+.255*h,z*1.079],[a+2,heel+sole,z*.923],
+        // The spitz from China stands on a nearly upright stifle and hock.
+        legs.push([[a,hips[1],z],[a+(chow?.061:.103)*h,hips[1]-.404*h,z*1.066],
+          [a-(chow?.012:.035)*h,heel+sole+.255*h,z*1.079],[a+2,heel+sole,z*.923],
           [a+18*m,heel+.8*sole,z*.923]])
       }
       continue
@@ -97,7 +102,7 @@ function anatomy(key,far){
         [a+(round?-11:2),heel+sole,z*.923],[a+18*m,heel+.8*sole,z*.923]])
   }
   return {key,far,scale,leg,body,girth,limb,skull,reach,ear,length,brush,tempo,colors:colors.map(rgb),
-    siam,forest,persian,longhair,fox,lynx,kit,wild,cat,bear,bandit,maskDog,collie,shepherd,short,dog,berner,farmDog,terrier,lab,puppy,floppy,blackCat,whiteCat,calico,round,low,heavy,hips,chest,neck,head,nose,tail,legs}
+    siam,forest,persian,longhair,fox,lynx,kit,wild,cat,bear,bandit,maskDog,collie,shepherd,short,dog,berner,farmDog,terrier,lab,puppy,floppy,drop,airedale,chow,pom,spitz,blackCat,whiteCat,calico,round,low,heavy,hips,chest,neck,head,nose,tail,legs}
 }
 
 function paint(geo,s,base) {
@@ -167,6 +172,28 @@ function paint(geo,s,base) {
       const breast=ease(-18,-5,bibLine)*ease(45,4,y)
       const tan=max(ease(-9,-47,y)*ease(41,58,z)*ease(38,97,x),stockings)
       out.copy(side).lerp(dark,.24+.63*top).lerp(rust,tan).lerp(bib,max(feet,breast))
+    }else if(s.airedale){
+      // Black or dark grizzle from the nape over the back and flanks.
+      // Thighs, elbows, brisket and the whole of the limbs are tan.
+      const arch=y+edge*1.3+9*sin(.043*x+.6)
+      const shoulder=ease(70,112,x-.5*y)
+      const saddle=ease(-19,-3,arch-34*shoulder)*ease(-153,-128,x+.36*y)*ease(s.neck[0]+27,s.neck[0]-9,X-.35*(Y-s.neck[1]))
+      const thigh=ease(-60,-92,x)*ease(12,-14,arch)
+      out.copy(side).lerp(back,saddle*(1-.8*thigh)*.97)
+      out.lerp(rgb(0x74706c),saddle*.13*ease(.3,.95,noise))
+      out.lerp(bib,.3*underside+.22*throat*(1-saddle))
+    }else if(s.chow){
+      // Self red. The breeches, the frill and the underline are lighter.
+      const breech=ease(-122,-158,x+.2*y)*ease(38,-8,y)
+      out.copy(side).lerp(back,.44*top).lerp(bib,sat(.74*breech+.34*underside+.24*legMix+.36*ease(82,128,x-.3*y)*ease(52,4,y)))
+      out.lerp(back,.2*ease(.2,.9,sin(.09*x-.16*y+edge)))
+    }else if(s.pom){
+      // Orange sable: black tips lie along the back and the shoulders.
+      const breech=ease(-108,-146,x+.2*y)*ease(38,-8,y)
+      const frill=ease(70,118,x-.35*y)*ease(46,6,y)
+      const tips=ease(2,48,y+edge*1.4)*ease(150,118,x)*(.62+.38*sin(.31*x+.17*y+.23*Z))
+      out.copy(side).lerp(back,.3*top).lerp(dark,.5*tips)
+      out.lerp(bib,sat(.76*breech+.68*frill+.5*underside+.34*legMix))
     }else if(s.terrier){
       const rump=ease(1.13,.91,hypot((x+120-.23*Z+edge)/49,(y-31)/62))
       const spot=ease(1.07,.72,hypot((x+36+.42*Z+edge)/18,(y-5)/24))*ease(7,29,Z)
@@ -250,6 +277,36 @@ function body(root,s) {
     ball(3,[neck[0]-7,neck[1]-14,0],[47*b,62*g,53*g],19,.226)
     ball(0,[-102*b,-34*g,0],[49*b,52*g,49*g],14,-.121)
   }
+  if(s.airedale){
+    // Deep, flat ribs under a level back, a high set-on and long thighs.
+    ball(2,[78*b,-26*g,0],[62*b,62*g,41*g],15,.06)
+    link(1,[-104*b,38*g,0],[74*b,38*g,0],19*g,20*g,14*g)
+    link(3,[84*b,30*g,0],[head[0]-26,head[1]+1,0],37*g,29*g,18)
+  }
+  if(s.chow){
+    // The ruff stands off from the withers to the jaw. Keep the coat
+    // short enough to show daylight between the elbows and the ground.
+    ball(1,[-12*b,3*g,0],[124*b,67*g,58*g],20,0)
+    ball(0,[-97*b,-4*g,0],[60*b,69*g,57*g],16,0)
+    ball(0,[-139*b,-22*g,0],[37*b,45*g,43*g],16,-.12)
+    ball(2,[84*b,-10*g,0],[66*b,72*g,59*g],20,.1)
+    ball(2,[121*b,-22*g,0],[42*b,57*g,48*g],18,.3)
+    link(3,[86*b,24*g,0],[head[0]-34,head[1]-8,0],57*g,54*g,20)
+    ball(3,[head[0]-32,head[1]-14,0],[36,80,90],16,.2)
+    ball(3,[head[0]-16,head[1]-46,0],[35,35,54],16,-.3)
+  }
+  if(s.pom){
+    // A stand-off coat rounds the trunk. The frill covers the forechest
+    // and the breeches reach the hocks, leaving fine-boned lower limbs.
+    ball(1,[-14*b,5*g,0],[122*b,64*g,57*g],20,.02)
+    ball(0,[-98*b,-2*g,0],[60*b,66*g,56*g],16,0)
+    ball(0,[-141*b,-18*g,0],[40*b,47*g,45*g],16,-.18)
+    ball(2,[78*b,-8*g,0],[70*b,71*g,60*g],20,.12)
+    ball(2,[110*b,-17*g,0],[46*b,56*g,51*g],18,.34)
+    link(3,[86*b,22*g,0],[head[0]-26,head[1]-10,0],55*g,45*g,20)
+    ball(3,[head[0]-30,head[1]-12,0],[36,62,64],16,.3)
+    ball(3,[head[0]-14,head[1]-46,0],[33,32,44],16,-.3)
+  }
   const throat=short?36:fox?43:bear?47:s.siam?32:s.longhair?47:cat?39:45
   link(3,chest,neck,(heavy?49:46)*g,throat*g,18*g)
   link(3,neck,head,throat*g,(cat?31:bear?36:33)*g,16*g)
@@ -323,7 +380,7 @@ function paws(root,s) {
     const front=i<2
     const toes=bear||bandit?5:4
     const color=(s.siam?dark:s.persian?side:fox||bandit?black:bear?dark:s.collie||cat&&!s.lynx&&!s.wild?white:
-      s.short||s.shepherd||s.berner||s.terrier?bib:s.lab?side:side.clone().lerp(bib,.417))
+      s.short||s.shepherd||s.berner||s.terrier?bib:s.lab||s.airedale?side:side.clone().lerp(bib,.417))
     if(far){
       if(bear||bandit){
         // Keep the claw pivot on the silhouette at distance. One
@@ -340,7 +397,7 @@ function paws(root,s) {
     }
     for(let j=0;j<toes;j++) {
       const t=j-(toes-1)*.5
-      const soft=s.floppy||s.terrier
+      const soft=s.drop
       const dx=x+((soft?8.82:10.63)-2.418*t*t)*c
       const dz=z+t*depth*(front?7.617:6.917)
       const h=depth*(bear?8.36:cat?6.734:soft?7.22:6.11)
@@ -362,12 +419,14 @@ function tail(root,s) {
   const {far,tail:start,length,brush,cat,fox,bear,bandit,kit,wild,lynx,collie,short,colors:[back,side,bib,dark]}=s
   const rows=far?12:48
   const mesh=grid(root,rows,far?6:15,(u,v,put)=>{
-    const tip=sqrt(max(.00001,1-ease(fox?.693:wild||lynx?.879:cat?.916:.769,1,u)))
-    const bush=s.lab||s.terrier||s.puppy?1.19-.82*u:s.longhair||s.berner?(.647+.542*sin(2.897*u)+.076*sin(7*tau*v+5.66*u)):
+    const tip=sqrt(max(.00001,1-ease(fox?.693:wild||lynx||s.airedale?.879:cat?.916:.769,1,u)))
+    const bush=s.spitz?.5+.62*sin(2.6*u+.16)+.07*sin(7*tau*v+5*u):s.airedale?1.24-.5*u:s.lab||s.terrier||s.puppy?1.19-.82*u:s.longhair||s.berner?(.647+.542*sin(2.897*u)+.076*sin(7*tau*v+5.66*u)):
       short||s.siam?1.113-u*(short?.671:.473):cat&&!lynx?.943+.119*cos(3*u):.511+.587*sin(3.017*u)
     const width=brush*tip*bush
     const col=side.clone().lerp(back,ease(-.78,.61,cos(tau*v))*.691)
     if(s.berner)col.lerp(dark,.66).lerp(bib,ease(.806,.864,u+.015*sin(3*tau*v)))
+    else if(s.airedale)col.copy(side).lerp(back,.96*ease(-.62,.14,cos(tau*v)))
+    else if(s.spitz)col.copy(side).lerp(bib,(s.chow?.5:.7)*ease(.5,-.5,cos(tau*v))+.2*u).lerp(dark,s.pom?.3*ease(.84,.98,u):0)
     else if(s.terrier)col.lerp(rust,ease(.4,.25,u))
     else if(s.blackCat||s.whiteCat)col.lerp(back,.17)
     else if(s.calico)col.lerp(rust,ease(.02,.22,u)).lerp(dark,ease(.54,.61,u+.06*sin(tau*v)))
@@ -395,9 +454,131 @@ function tail(root,s) {
   }
   assign(mesh.mesh)
   if(!far){
-    fur(mesh,bear?176:brush>=26?1670:697,min(17,brush*.536),min(1.71,brush*.059),1,83)
+    fur(mesh,bear?176:s.spitz?2300:brush>=26?1670:697,s.spitz?25:min(17,brush*.536),s.spitz?2.3:min(1.71,brush*.059),1,83)
     assign(root.children.at(-1))
   }
+}
+
+// Long hair breaks the outline of a stand-off or a wire coat. Sample the
+// finished skin by area, inherit its colour and its bind weights, and let
+// each tuft leave the surface at the angle of that region.
+function guardHairs(root,s) {
+  const {far,head,skull:k,leg,body:b,girth:g,airedale,chow,reach}=s,low=(s.nose[1]-head[1])/k
+  let seed=airedale?719:chow?263:947
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+  // A distant model keeps the few tufts that show in its outline.
+  // Length, lift and the fall of the hair at a point of the bind pose.
+  const row=(p,bone)=>{
+    const x=(p.x-head[0])/k,y=(p.y-head[1])/k,z=abs(p.z)/k
+    if(bone===4){
+      if(airedale){
+        const beard=ease(reach-62,reach-40,x)*ease(low+5,low-4,y)
+        const brow=ease(39,46,x)*ease(58,50,x)*ease(11,15,y)*ease(8,13,z)
+        if(brow>.3)return [13,.3,.9,-.5]
+        return beard>.1&&x<reach-3?[7+18*beard*(.6+.4*ease(reach-60,reach-22,x)),.2,.3,-1]:[0]
+      }
+      if(x>22)return [0]
+      return [(chow?26:16)*ease(24,-8,x),chow?.72:.6,-.8,y>14?.1:-.42]
+    }
+    if(airedale){
+      if(far)return [0]
+      if(bone<18||bone>=34)return [bone>=10&&bone<18?7:10.5,.3,-1,-.42]
+      const part=(bone-18)%4
+      // Bare the front of the stifle. It carries the sleeping dog.
+      if(bone>=26&&part===0&&p.y<-.36*leg)return [0]
+      // The furnishings fill the limb to a straight column.
+      return part<2?[10+6*ease(-leg*.3,-leg*.6,p.y),.34,-.3,-1]:part===2?[11,.3,-.1,-1]:[0]
+    }
+    if(far&&bone>=18)return [0]
+    if(bone>=18&&bone<34)return (bone-18)%4<1?[chow?14:17,.34,-.6,-1]:p.x<-60&&(bone-18)%4<2?[chow?11:15,.42,-1,-.6]:[0]
+    const breech=ease(-112*b,-142*b,p.x)*ease(30*g,-6*g,p.y)
+    const frill=ease(66*b,112*b,p.x)*ease(46*g,8*g,p.y)
+    const skirt=ease(-22*g,-52*g,p.y)
+    if(far&&max(breech,frill,skirt)<.62)return [0]
+    // Lay the frill flat where the folded wrists pass in a jump.
+    const trim=ease(68*b,92*b,p.x)*ease(9*g,-14*g,p.y)
+    return [((chow?15:18)+(chow?9:12)*max(breech,frill,.7*skirt))*(1-.42*trim),
+      (.62-.26*max(breech,frill,skirt))*(1-.6*trim),-.72,-.34-.6*max(breech,frill,skirt)]
+  }
+  const pos=[],nor=[],tint=[],ids=[],mass=[]
+  const P=[0,1,2].map(()=>new T.Vector3()),N=new T.Vector3(),q=N.clone(),d=N.clone(),w=N.clone(),e=N.clone(),c=new T.Color(),c1=c.clone()
+  root.updateMatrixWorld(true)
+  const skins=root.children.filter(o=>o.geometry?.attributes._bones)
+  const budget=far?airedale?64:130:airedale?7600:5200
+  let total=0
+  const faces=[]
+  for(const o of skins){
+    const {position:p,_bones:id}=o.geometry.attributes,index=o.geometry.index.array
+    for(let i=0;i<index.length;i+=3){
+      for(let j=0;j<3;j++)P[j].fromBufferAttribute(p,index[i+j])
+      N.subVectors(P[1],P[0]).cross(q.subVectors(P[2],P[0]))
+      const area=N.length()
+      q.copy(P[0]).add(P[1]).add(P[2]).multiplyScalar(1/3)
+      const bone=id.array[4*index[i]],r=row(q,bone)
+      if(!r[0]||!area)continue
+      total+=area*(airedale&&bone===4?7.4:airedale&&bone>=18&&bone<34?3.4:bone===4?2.1:1)
+      faces.push([total,o.geometry,i,r])
+    }
+  }
+  let f=0
+  for(let n=0;n<budget;n++){
+    const at=(n+random())/budget*total
+    while(f<faces.length-1&&faces[f][0]<at)f++
+    const [,geo,i,[length,lift,fx,fy]]=faces[f]
+    const {position:p,normal,color,_bones:id,_blend:m}=geo.attributes,index=geo.index.array
+    const u=sqrt(random()),v=random(),share=[1-u,u*(1-v),u*v]
+    q.set(0,0,0);N.set(0,0,0);c.setRGB(0,0,0)
+    for(let j=0;j<3;j++){
+      const a=index[i+j]
+      q.addScaledVector(w.fromBufferAttribute(p,a),share[j])
+      N.addScaledVector(w.fromBufferAttribute(normal,a),share[j])
+      c1.fromBufferAttribute(color,a)
+      c.r+=c1.r*share[j];c.g+=c1.g*share[j];c.b+=c1.b*share[j]
+    }
+    N.normalize()
+    d.set(fx,fy,.5*(random()-.5)).projectOnPlane(N)
+    if(d.lengthSq()<.0001)d.set(-1,0,0).projectOnPlane(N)
+    d.normalize()
+    w.crossVectors(N,d).normalize()
+    const l=length*(far?.8:.5+.62*random()),half=l*(far?.36:airedale?.125:.135)*(.7+.5*random())
+    const light=.8+.34*random(),near=index[i+share.indexOf(max(...share))]
+    e.copy(q).addScaledVector(d,l*(1-lift*.5)).addScaledVector(N,l*lift*(.7+.6*random()))
+    // Never let a feather hang below the sole.
+    e.y=max(e.y,-leg+11)
+    q.addScaledVector(N,-.05*l)
+    // Wind each tuft with the skin below, so both catch the same light.
+    for(const [side,gain] of [[1,.86],[-1,.95],[0,1.13]]){
+      const x=side?w.clone().multiplyScalar(side*half).add(q):e
+      pos.push(x.x,x.y,x.z)
+      nor.push(N.x,N.y,N.z)
+      tint.push(c.r*light*gain,c.g*light*gain,c.b*light*gain)
+      for(let j=0;j<4;j++){ids.push(id.array[4*near+j]);mass.push(m.array[4*near+j])}
+    }
+  }
+  if(airedale){
+    // The goatee hangs from the mandible and opens with it. The
+    // moustache above stays on the upper lip.
+    const X=s.nose[0],Y=s.nose[1]-.98*s.front*k,wide=.86*s.front*k
+    for(let n=0;n<(far?14:330);n++){
+      const u=random(),z=(random()*2-1)*wide,x=X-(8+34*u)*k,l=(far?22:10+15*random())*k*(1-.45*u)
+      const y=Y-.3*s.front*k*sqrt(max(0,1-(z/wide)**2))+2*k,half=l*(far?.3:.1),light=.78+.34*random()
+      c.copy(s.colors[1]).lerp(s.colors[2],random()*.7).multiplyScalar(light)
+      const side=z<0?-1:1
+      for(const [dx,dy,dz] of [[-half*side,0,0],[half*side,0,0],[.2*l,-l,.22*z]]){
+        pos.push(x+dx,y+dy,z+dz)
+        nor.push(.1,-.35,side*.93)
+        tint.push(c.r,c.g,c.b)
+        ids.push(9,0,0,0);mass.push(255,0,0,0)
+      }
+    }
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  geo.setAttribute('normal',new T.Float32BufferAttribute(nor,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(tint,3))
+  geo.setAttribute('_bones',new T.Uint8BufferAttribute(ids,4))
+  geo.setAttribute('_blend',new T.Uint8BufferAttribute(mass,4,true))
+  root.add(new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})))
 }
 
 export function buildCarnivore(key,far=false) {
@@ -406,6 +587,7 @@ export function buildCarnivore(key,far=false) {
   const face=features(root,s,geo)
   tail(root,s)
   paws(root,s)
+  if(s.airedale||s.spitz)guardHairs(root,s)
   const unit=s.scale*.001
   const geometry=weightedGeometry(root,unit)
   const m=a=>a.map(v=>v*unit)
@@ -413,9 +595,10 @@ export function buildCarnivore(key,far=false) {
     ears:face.ears.map(m),eyes:face.eyes.map(m),jaw:m(face.jaw),nose:m(s.nose),
     tail:m(s.tail),tailLength:s.length*unit,brush:s.brush*unit,
     legs:s.legs.map(row=>row.map(m)),scale:s.scale,tempo:s.tempo}
-  const tip=s.nose[0]+s.skull*9,end=s.tail[0]-s.length
+  // A tail carried over the back does not lengthen the silhouette.
+  const tip=s.nose[0]+s.skull*9,end=s.tail[0]-(s.spitz?46*s.body:s.length)
   const span=(tip-end)*unit
   const fit=max((s.leg+s.head[1]+s.ear+46)*.957,(tip-end)*.771)*unit
-  const focus=m([(tip+s.tail[0]-s.length*.584)*.5,(s.head[1]+s.ear+52-s.leg)*.5,0])
+  const focus=m([(tip+s.tail[0]-(s.spitz?20:s.length*.584))*.5,(s.head[1]+s.ear+52-s.leg)*.5,0])
   return {geometry,anchors,span,foot:-s.leg*unit,fit,focus}
 }

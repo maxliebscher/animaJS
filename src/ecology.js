@@ -144,6 +144,7 @@ patch('domestic-pigeon','farmland garden town','buildings')
 patch('german-giant dwarf-rabbit domestic-rabbit-kit guinea-pig','farmland garden','grass','any')
 patch('house-mouse brown-rat black-rat','town farmland garden','ground','night')
 patch('bernese-mountain-dog farm-dog farm-terrier labrador puppy black-cat white-cat calico-cat','farmland garden town','ground','any')
+patch('airedale-terrier chow-chow pomeranian','farmland garden town','ground','any')
 export const habitatRules=Object.freeze(locations)
 
 const seasonMonths={spring:5,summer:7,autumn:9,winter:1}

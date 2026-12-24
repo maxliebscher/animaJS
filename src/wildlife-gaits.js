@@ -78,6 +78,7 @@ const alternate={
   'lop-rabbit':[.583,.562],'dwarf-rabbit':[.811,.793],'german-giant':[.326,.316],
   'black-cat':[.624,.674],'white-cat':[.6,.656],'calico-cat':[.582,.634],
   'bernese-mountain-dog':[.419,.422],'farm-terrier':[.896,.884],labrador:[.495,.506],
+  'airedale-terrier':[.53,.634],'chow-chow':[.68,.741],pomeranian:[1.251,1.404],
   'border-collie':[.621,.636],'shepherd-dog':[.509,.502],dachshund:[1.71,.96],
   'runner-duck':[.258,.423]
 }
@@ -252,6 +253,7 @@ export const boundMeasures = {
 export const walk={
   'black-cat':.401,'white-cat':.39,'calico-cat':.374,
   'bernese-mountain-dog':1.113,'farm-dog':.746,'farm-terrier':.52,labrador:.943,puppy:.467,
+  'airedale-terrier':.882,'chow-chow':.687,pomeranian:.374,
   'turkey-hen':.243381,'turkey-poult':.073667,'guinea-keet':.045282,'domestic-quail':.036937,
   'domestic-pigeon':.073648,'indian-peacock':.411368,peahen:.30775,
   'runner-duck':.192708,'domestic-drake':.14075,'muscovy-duck':.153441,duckling:.045771,gosling:.072904,
@@ -269,7 +271,7 @@ export const walk={
   'hazel-grouse':.116,'rock-ptarmigan':.098
 }
 export const farmDogs=new Set(['border-collie','shepherd-dog','dachshund','bernese-mountain-dog',
-  'farm-dog','farm-terrier','labrador','puppy'])
+  'farm-dog','farm-terrier','labrador','puppy','airedale-terrier','chow-chow','pomeranian'])
 export function felineKey(key) {
   return key.endsWith('kitten')||key.endsWith('-cat')||key==='lynx'||key==='wildcat'
 }

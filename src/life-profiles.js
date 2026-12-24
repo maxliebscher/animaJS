@@ -277,6 +277,13 @@ assign('farm-terrier',mouse,{family:'farm-dog',young:'puppy',speed:.657,dash:3.7
   prey:'brown-rat black-rat house-mouse common-vole',hit:.12,stealth:.51})
 assign('bernese-mountain-dog farm-dog labrador',mouse,{family:'farm-dog',young:'puppy',speed:.811,dash:4.3,vision:7.8,
   alarm:2.43,food:'bowl',refuge:'barn shade tree',nursery:'barn',reach:.34,clearance:.311,social:2.4})
+assign('airedale-terrier',mouse,{family:'farm-dog',young:'puppy',speed:.79,dash:4.3,vision:7.8,alarm:1.9,
+  food:'bowl',refuge:'barn shade tree',nursery:'barn',reach:.34,clearance:.3,social:2.3,attack:'pounce',
+  prey:'brown-rat black-rat house-mouse common-vole',hit:.16,stealth:.47})
+assign('chow-chow',mouse,{family:'farm-dog',young:'puppy',speed:.61,dash:2.9,vision:6.1,alarm:2.2,
+  food:'bowl',refuge:'porch barn shade tree',nursery:'porch barn',reach:.27,clearance:.28,social:2.5})
+assign('pomeranian',mouse,{family:'farm-dog',young:'puppy',speed:.46,dash:2.4,vision:4.6,alarm:1.6,
+  food:'bowl',refuge:'porch barn shade tree',nursery:'porch barn',reach:.16,clearance:.17,social:1.7})
 assign('puppy',mouse,{family:'farm-dog',juvenile:true,mother:'farm-dog',adultFemale:'farm-dog',adultMale:'farm-dog',
   speed:.471,dash:1.87,vision:3.6,alarm:.63,food:'bowl',refuge:'barn shade',reach:.147,clearance:.156,social:1.52})
 assign('black-cat white-cat calico-cat',mouse,{family:'domestic-cat',young:'kitten',speed:.504,dash:2.07,vision:5.47,alarm:.638,food:'bowl',

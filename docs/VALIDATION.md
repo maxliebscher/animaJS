@@ -12,7 +12,7 @@ Choose a capacity close to the expected visible population. The optional batched
 
 ### File sizes
 
-The 104 standard GLBs total 272,394,680 bytes. The 52 distant files together total 16,813,216 bytes. A flock of farmland birds can start with one 398,196-byte file. File sizes, model counts and checksums are in the [core](../assets/insects.json), [extended](../assets/extended.json) and [wildlife](../assets/animals.json) manifests.
+The 106 standard GLBs total 278,965,388 bytes. The 53 distant files together total 17,021,816 bytes. A flock of farmland birds can start with one 398,196-byte file. File sizes, model counts and checksums are in the [core](../assets/insects.json), [extended](../assets/extended.json) and [wildlife](../assets/animals.json) manifests.
 
 The [ten new farm packs](REGIONS.md#farm-and-yard) account for 53,951,420 bytes of near geometry and 2,914,356 bytes of distant geometry. All five working dogs share one 285,516-byte distant pack.
 
@@ -20,7 +20,7 @@ The online specimen viewer requests a standard pair or one optional sculpt on fi
 
 ## Collection coverage
 
-- `npm test` covers assembly, motion, deterministic replay, shared resources and the TypeScript API. Each of the 52 distant files also works alone. Birds have habitat and flight poses except for the five young birds that cannot fly. Motion checks include contact on slopes and inverted terrain, replay across different frame rates, growing young and limb continuity.
+- `npm test` covers assembly, motion, deterministic replay, shared resources and the TypeScript API. Each of the 53 distant files also works alone. Birds have habitat and flight poses except for the five young birds that cannot fly. Motion checks include contact on slopes and inverted terrain, replay across different frame rates, growing young and limb continuity.
 - Farm checks trace the muzzle and feeding point of 27 mother and young pairings from both sides. A separate check samples both ends of a kneeling Haflinger and Friesian against the ground, including the tail as each horse rises. A separate test interrupts a roll with rain. The tests also exercise both directions of the shoreline transition for seven farm birds and reverse a six-sheep drive.
 - The [sculpt tests](https://github.com/maxliebscher/animaJS/blob/main/test/sculpts.test.mjs) bind each GLB and sample every supported action at both resolutions. They also measure edge stretch in selected poses. A separate horse test samples 24 poses each for walk, trot, canter, gallop, jump and grazing. The [feline tests](https://github.com/maxliebscher/animaJS/blob/main/test/carnivores.test.mjs) follow the raised paw through three grooming strokes and a pause at 120 samples per second.
 - `npm run collection` covers every model on a plane at 3.2 s and on a globe at 1.16 s, at 640 × 416 on both renderers. The 1,260 comparisons match time, camera, wind, season, weather and hour against a hidden control. Near views used 1–15 animal draws and 2,213–63,692 triangles. The swimming swan used eight draws and 34,612 triangles. The domestic cat used one draw and 53,563 triangles, the horse one and 52,064, and the Roman snail one and 35,226. The peacock used 12 draws and 44,776 triangles. Four of those draws carried 17 moving train sectors. Ripples, reflections and shadows have separate counters.

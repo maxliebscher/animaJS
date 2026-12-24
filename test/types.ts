@@ -430,7 +430,7 @@ const allAnimalPackKeys = [
   'waterbirds', 'twilight', 'freshwater', 'gastropods', 'carnivores', 'woodlandEdge', 'reptiles',
   'deer', 'boars', 'highlands', 'mustelids', 'predators', 'burrows', 'riverbank', 'gamebirds',
   'equines', 'cattle', 'flock', 'farmyard', 'companions', 'cats', 'poultry',
-  'farmWater', 'farmBirds', 'paddock', 'dairy', 'pasture', 'smallholding', 'workingDogs', 'barnCats', 'rabbitry', 'farmSmall',
+  'farmWater', 'farmBirds', 'paddock', 'dairy', 'pasture', 'smallholding', 'workingDogs', 'heritageDogs', 'barnCats', 'rabbitry', 'farmSmall',
 ] as const satisfies readonly AnimalPackKey[]
 type AllAnimalPacksAreListed = Expect<Equal<typeof allAnimalPackKeys[number], AnimalPackKey>>
 
@@ -610,6 +610,9 @@ const addedAnimalSpecies = {
   'farm-terrier': ['workingDogs', 'mammal', 'stride'],
   'labrador': ['workingDogs', 'mammal', 'stride'],
   'puppy': ['workingDogs', 'mammal', 'stride'],
+  'airedale-terrier': ['heritageDogs', 'mammal', 'stride'],
+  'chow-chow': ['heritageDogs', 'mammal', 'stride'],
+  'pomeranian': ['heritageDogs', 'mammal', 'stride'],
   'black-cat': ['barnCats', 'mammal', 'stride'],
   'white-cat': ['barnCats', 'mammal', 'stride'],
   'calico-cat': ['barnCats', 'mammal', 'stride'],
@@ -647,6 +650,7 @@ type DeerHoofActionsAreNarrow = Expect<Equal<AnimalMotionActivityFor<'red-deer'>
 type DogCanPant = Expect<Equal<CarnivoreActivityFor<'border-collie'>, CarnivoreGait | 'rise' | 'pant' | 'bark' | 'herd'>>
 type ShepherdDogCanPant = Expect<Equal<CarnivoreActivityFor<'shepherd-dog'>, CarnivoreGait | 'rise' | 'pant' | 'bark'>>
 type DachshundCanPant = Expect<Equal<CarnivoreActivityFor<'dachshund'>, CarnivoreGait | 'rise' | 'pant' | 'bark'>>
+type HeritageDogsCanBark = Expect<Equal<CarnivoreActivityFor<'airedale-terrier' | 'chow-chow' | 'pomeranian'>, CarnivoreGait | 'rise' | 'pant' | 'bark'>>
 type DucklingsStayGrounded = Expect<Equal<Extract<BirdActivityFor<'duckling'>,'flight' | 'flush'>,never>>
 type DisplayPeacock = Expect<Equal<Extract<BirdActivityFor<'indian-peacock'>,'display'>,'display'>>
 type MerinoChews = Expect<Equal<AnimalMotionActivityFor<'merino'>, HoofActivity | 'ruminate' | 'rise'>>

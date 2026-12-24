@@ -15,14 +15,14 @@ async function read(name){
   return new GLTFLoader().parseAsync(new Uint8Array(buf).buffer,'')
 }
 const models=new Map()
-for(const pack of ['companions','carnivores','predators','cats','workingDogs','barnCats']) {
+for(const pack of ['companions','carnivores','predators','cats','workingDogs','barnCats','heritageDogs']) {
   for(const [key,model] of insectLibrary(await read(pack),await read(pack+'-far')))models.set(key,model)
 }
 const flat=makeSurface(),slope=makeSurface({up:new Vector3(0,-1,0),radius:21,
   origin:new Vector3(0,-21,0),height:(x,z)=>.054*x-.039*z+.027*Math.sin(1.73*x+z*1.14)})
 
 test('a moving shoulder cannot pull a sheet of belly skin to the lower foreleg',()=>{
-  assert.equal(models.size,27)
+  assert.equal(models.size,30)
   assert.deepEqual([...models.keys()].sort(),Object.keys(animalSpecies).filter(k=>animalSpecies[k].motion==='stride').sort())
   for(const model of models.values())for(const lod of [model,model.distant]){
     const {key,anchors,parts}=lod
@@ -251,7 +251,7 @@ test('timed washes, hunting leaps and low approaches respect each build',()=>{
     }
   }
   assert.equal(cats,13)
-  assert.equal(dogs,8)
+  assert.equal(dogs,11)
 })
 
 test('the leg chain stays connected, resists knee snaps and is independent of playback rate',()=>{
@@ -477,7 +477,7 @@ test('the hurdle pass transfers staggered contacts, counter-rotation and fixed p
       }
     }
   }
-  assert.equal(dogs,12)
+  assert.equal(dogs,15)
 })
 
 test('gap jumps load the wrists before the hind feet recover, even on a bank',()=>{
@@ -612,7 +612,7 @@ test('sitting and rising transfer the load in order without moving any planted p
       assert.deepEqual(rig({seconds:3.98}).skin.flatMap(m=>m.toArray()),first)
     }
   }
-  assert.equal(count,25)
+  assert.equal(count,28)
 })
 
 test('the sleeping cat tucks its wrists, reaches in sequence and leads the rise with its pelvis',()=>{

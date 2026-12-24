@@ -1,8 +1,8 @@
-# Central Europe · 262 shortlisted models
+# Central Europe · 265 shortlisted models
 
 [![Six animals from the regional selection](media/wildlife.webp)](https://maxliebscher.github.io/animaJS/?catalog=regional&pause)
 
-The 0.7 catalogue contains **315 models**. Its **262-key regional shortlist** comprises 35 insects, 82 birds, 129 mammals, six reptiles, five amphibians, two freshwater fish, two gastropods and one earthworm. The other 53 entries from the initial insect collection remain opt-in. Some may also occur in Central Europe, so verify local records for each map. The shortlist includes managed farm and companion animals and range-limited candidates. Of the 84 entries in the original [insect catalogue](../src/species.js), 71 have a species or subspecies label and 13 are identified to genus. The [full catalogue](../src/animals.js) lists every key.
+The catalogue contains **318 models**. Its **265-key regional shortlist** comprises 35 insects, 82 birds, 132 mammals, six reptiles, five amphibians, two freshwater fish, two gastropods and one earthworm. The other 53 entries from the initial insect collection remain opt-in. Some may also occur in Central Europe, so verify local records for each map. The shortlist includes managed farm and companion animals and range-limited candidates. Of the 84 entries in the original [insect catalogue](../src/species.js), 71 have a species or subspecies label and 13 are identified to genus. The [full catalogue](../src/animals.js) lists every key.
 
 Use the windows below as broad adult activity cues. Weather, altitude, generation and latitude can shift the dates. Confirm the location, period and contact surface before enabling a population. The lab keeps its sample controls independent of these notes so any specimen can be studied.
 
@@ -123,6 +123,14 @@ The 0.7 farm collection contains 95 entries, including 23 juvenile models. These
 | `rabbitry` | 3 | German giant rabbit, dwarf rabbit and domestic kit |
 | `farmSmall` | 4 | House mouse, brown rat, black rat and guinea pig |
 
+`heritageDogs` was added later. Its three dogs follow the breed type of about 1910:
+
+- **Airedale terrier** (`airedale-terrier`) · About 59 cm at the withers. Long flat skull, whiskered foreface, V-shaped ears, black saddle on a tan coat and a high-set tail docked in the custom of the period. The furnishings on the legs are shorter than on a modern show dog.
+- **Chow chow** (`chow-chow`) · About 48 cm. A moderate coat, a slightly longer muzzle and more leg than today's type, with a mane ruff, small thick ears, a blue-black tongue, upright hind legs and the tail curled over the back.
+- **Pomeranian** (`pomeranian`) · About 28 cm, larger and closer to the small German spitz than the modern toy. Foxy head, stand-off orange sable coat and a plume carried flat over the back.
+
+Size, coat and head proportions are estimates from general breed descriptions. They were not measured on dated photographs.
+
 Import `farmAnimalKeys` from `animajs` to build a collection picker. Choose a subset for each farm. A poultry run with no water, a hillside pasture, a stable and an ornamental estate call for different populations. Use a separate source for each animal the host may bring in. Keep livestock and pets under the host's placement rules, including regional breeds and introduced species kept in captivity.
 
 See [farm studies](WILDLIFE.md#farm-life) for a working flock, two nursing families, wet and dry baths, and farm waterfowl at a shoreline. The butterfly keeps its original `peacock` key. The bird uses `indian-peacock`.
@@ -135,7 +143,7 @@ See [farm studies](WILDLIFE.md#farm-life) for a working flock, two nursing famil
 
 ## Host filtering and placement
 
-The [ecology presets](../src/ecology.js) help a host choose candidates for an authored tile. `selectAnimals(site)` filters the 262-key shortlist by biome, range, season or month, local hour relative to sunrise and sunset, weather, after-rain state, nearby water, moisture, cover, flowers and artificial light. `animalActivity(key, site)` gives the active state, a reason when inactive, and a surface layer. Query these when a tile or its conditions change, then map the returned layer—such as grass, soil, litter, flowers, shrubs, wood, canopy, buildings, water, shore or air—to a real host surface before placing or loading the animal. The selector returns keys, not world coordinates or geometry.
+The [ecology presets](../src/ecology.js) help a host choose candidates for an authored tile. `selectAnimals(site)` filters the 265-key shortlist by biome, range, season or month, local hour relative to sunrise and sunset, weather, after-rain state, nearby water, moisture, cover, flowers and artificial light. `animalActivity(key, site)` gives the active state, a reason when inactive, and a surface layer. Query these when a tile or its conditions change, then map the returned layer—such as grass, soil, litter, flowers, shrubs, wood, canopy, buildings, water, shore or air—to a real host surface before placing or loading the animal. The selector returns keys, not world coordinates or geometry.
 
 Month windows, moisture and cover thresholds are adjustable game parameters. Set `range: 'central'` for Central European maps because `range: 'europe'` is the default and leaves the reindeer eligible in woodland or alpine tiles. The Central preset excludes it. The code does not test latitude or local records. The 53 opt-in insect models have no regional ecology preset, so `animalActivity` reports them outside the regional collection.
 

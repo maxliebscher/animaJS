@@ -36,8 +36,8 @@ try {
     assert.equal(downloads.size,2,'Only the core pack should load initially')
     await page.locator('#more').click()
     const catalogue=page.locator('#catalogList button:visible')
-    assert.equal(await catalogue.count(),315)
-    for (const [collection,size] of [['farm',95],['all-mammals',129],['regional',262],['birds',82]]) {
+    assert.equal(await catalogue.count(),318)
+    for (const [collection,size] of [['farm',98],['all-mammals',132],['regional',265],['birds',82]]) {
       await page.locator('#packs').selectOption(collection)
       assert.equal(await catalogue.count(),size,collection)
     }

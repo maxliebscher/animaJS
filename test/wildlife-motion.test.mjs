@@ -129,7 +129,7 @@ test('a leaning host contact supplies the root, forward direction and soles on a
   layer.dispose()
 })
 
-test('the 262 regional motion samplers can be driven by the same world interface with far assets only',()=>{
+test('the 265 regional motion samplers can be driven by the same world interface with far assets only',()=>{
   let count=0
   for(const key of regionalAnimalKeys) {
     const rule=habitatRules[key]
@@ -153,7 +153,7 @@ test('the 262 regional motion samplers can be driven by the same world interface
     assert.equal(parent.children.length,0)
     assert.throws(()=>layer.update(),/Disposed/)
   }
-  assert.equal(count,262)
+  assert.equal(count,265)
 })
 
 test('a waterline separates planted bank poses from swimming, floating and feeding',()=>{

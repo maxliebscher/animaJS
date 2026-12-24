@@ -194,7 +194,7 @@ await withBrowser(async (browser, url) => {
       'shepherd-dog':.419,kitten:.65,'grey-horse':.23,'wild-boar':.254,otter:.41,badger:.31,
       roach:.74,stickleback:.344,'red-slug':.87,'roman-snail':.229,
       'indian-peacock':4.83,'runner-duck':.091,'domestic-pigeon':.126,'turkey-hen':.371,'guinea-keet':.128,
-      haflinger:.39,friesian:.298,'bernese-mountain-dog':.52,labrador:.209,'farm-terrier':.733,puppy:.536,
+      haflinger:.39,friesian:.298,'bernese-mountain-dog':.52,labrador:.209,'farm-terrier':.733,'airedale-terrier':.24,'chow-chow':.31,pomeranian:.6,puppy:.536,
       'dwarf-rabbit':.6,'domestic-rabbit-kit':.306,'german-giant':.082,'black-cat':.694,'calico-cat':.528,
     }
     const poses={
@@ -204,7 +204,7 @@ await withBrowser(async (browser, url) => {
       'eurasian-beaver':'walk',muskrat:'walk',coypu:'walk','water-vole':'alert',otter:'walk',
       'alpine-marmot':'alert','european-ground-squirrel':'alert','european-hamster':'walk',
       'persian-kitten':'sit','norwegian-forest-kitten':'groom','siamese-kitten':'sit',
-      kitten:'sit','shepherd-dog':'walk','border-collie':'sit',dachshund:'walk',lynx:'walk',
+      kitten:'sit','airedale-terrier':'walk','chow-chow':'walk','shepherd-dog':'walk','border-collie':'sit',dachshund:'walk',lynx:'walk',
       'brown-bear':'walk','red-deer':'walk','wild-boar':'root', 'fallow-deer':'walk',
       capercaillie:'alert',turkey:'alert',rooster:'walk','black-grouse':'alert',
       'domestic-duck':'walk','domestic-goose':'walk',cow:'walk',calf:'walk','grey-horse':'trot',

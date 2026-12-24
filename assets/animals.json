@@ -2231,6 +2231,42 @@
           "parts": 1
         }
       ]
+    },
+    "heritageDogs": {
+      "source": "animaJS",
+      "near": {
+        "file": "animals-heritageDogs.glb",
+        "bytes": 6362108,
+        "sha256": "30b1938c02638cd47f636e15b06efacc6d6f040fcffadc6e8b72606fd7a0cae3"
+      },
+      "far": {
+        "file": "animals-heritageDogs-far.glb",
+        "bytes": 208600,
+        "sha256": "ff2cb3cadd9c4c999335bb2e7c12e2ff264610775c610df3b2c6b4793de7c21a"
+      },
+      "entries": [
+        {
+          "key": "airedale-terrier",
+          "span": 1.126839,
+          "near": 49633,
+          "far": 2038,
+          "parts": 1
+        },
+        {
+          "key": "chow-chow",
+          "span": 0.8217880000000001,
+          "near": 48278,
+          "far": 1978,
+          "parts": 1
+        },
+        {
+          "key": "pomeranian",
+          "span": 0.4607344,
+          "near": 47894,
+          "far": 1978,
+          "parts": 1
+        }
+      ]
     }
   }
 }

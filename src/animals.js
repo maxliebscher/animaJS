@@ -32,6 +32,7 @@ export const animalPacks = Object.freeze({
   barnCats: 'Barn cats',
   rabbitry: 'Garden rabbits',
   farmSmall: 'Barn rodents & cavies',
+  heritageDogs: 'Heritage dogs, about 1910',
 })
 
 // Length and open span in cm. Flight rates in Hz use observed beats
@@ -362,11 +363,16 @@ for (const [pack, kind, animals] of [
     ['black-rat','Black rat','Rattus rattus','amble'],
     ['guinea-pig','Guinea pig','Cavia porcellus','amble'],
   ]],
+  ['heritageDogs','mammal',[
+    ['airedale-terrier','Airedale terrier','Canis lupus familiaris','stride'],
+    ['chow-chow','Chow chow','Canis lupus familiaris','stride'],
+    ['pomeranian','Pomeranian','Canis lupus familiaris','stride'],
+  ]],
 ]) for(const [key,name,latin,motion] of animals) entries.push({key,name,latin,kind,pack,motion})
 export const animalSpecies=Object.freeze(Object.fromEntries(entries.map(e=>[e.key,Object.freeze(e)])))
 export const birdKeys=Object.freeze(entries.filter(e=>e.kind==='bird').map(e=>e.key))
 const farmPacks=new Set(['equines','cattle','flock','farmyard','companions','cats','poultry',
-  'farmWater','farmBirds','paddock','dairy','pasture','smallholding','workingDogs','barnCats','rabbitry','farmSmall'])
+  'farmWater','farmBirds','paddock','dairy','pasture','smallholding','workingDogs','barnCats','rabbitry','farmSmall','heritageDogs'])
 export const farmAnimalKeys=Object.freeze(entries.filter(e=>farmPacks.has(e.pack)||e.key==='domestic-cat').map(e=>e.key))
 export const regionalAnimalKeys=Object.freeze([...centralEuropeanKeys,...entries.filter(e=>!insectSpecies[e.key]).map(e=>e.key)])
 export function animalPackFiles(pack) {

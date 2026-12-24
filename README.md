@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://maxliebscher.github.io/animaJS/?catalog&amp;pause">315 models</a> ·
+  <a href="https://maxliebscher.github.io/animaJS/?catalog&amp;pause">318 models</a> ·
   <a href="https://maxliebscher.github.io/animaJS/?catalog=sculpts&amp;pause">12 optional sculpts</a> ·
   <a href="docs/WILDLIFE.md#try-the-encounters">37 live encounters</a> ·
   <a href="#quick-start">Quick start</a> ·
@@ -129,9 +129,9 @@ Switch the lights on [under the hedge](https://maxliebscher.github.io/animaJS/?l
 
 ## Animal library
 
-**315 models · 52 packs · 262 European habitat profiles**
+**318 models · 53 packs · 265 European habitat profiles**
 
-Browse [88 insects, an earthworm and two molluscs](https://maxliebscher.github.io/animaJS/?catalog=invertebrates&pause), [82 birds](https://maxliebscher.github.io/animaJS/?catalog=birds&pause), [129 mammals](https://maxliebscher.github.io/animaJS/?catalog=all-mammals&pause), [six reptiles](https://maxliebscher.github.io/animaJS/?catalog=reptiles&pause), [five amphibians](https://maxliebscher.github.io/animaJS/?catalog=amphibians&pause) and [two fish](https://maxliebscher.github.io/animaJS/?catalog=freshwater&pause). The counts include breeds, life stages and sex variants. The [regional guide](docs/REGIONS.md) covers wild and managed populations.
+Browse [88 insects, an earthworm and two molluscs](https://maxliebscher.github.io/animaJS/?catalog=invertebrates&pause), [82 birds](https://maxliebscher.github.io/animaJS/?catalog=birds&pause), [132 mammals](https://maxliebscher.github.io/animaJS/?catalog=all-mammals&pause), [six reptiles](https://maxliebscher.github.io/animaJS/?catalog=reptiles&pause), [five amphibians](https://maxliebscher.github.io/animaJS/?catalog=amphibians&pause) and [two fish](https://maxliebscher.github.io/animaJS/?catalog=freshwater&pause). The counts include breeds, life stages and sex variants. The [regional guide](docs/REGIONS.md) covers wild and managed populations.
 
 **←** and **→** cycle through your selection. Press **/** to search, drag to orbit, scroll to zoom and press **Space** to pause. On a phone, flick sideways to change animals.
 
