@@ -1,9 +1,10 @@
-// A small herd of breeds that all come from one polled cow. Drag to orbit, `?view=near` for the heads.
+// A small herd with horns, all from one polled cow. Drag to orbit, `?view=near` for the heads.
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { makeAnimalGroup, makeAnimalMotion, makeAnimalView, makeSurface } from '../src/index.js'
 import { loadAnimalPack } from '../src/loader.js'
-import { deriveBreed } from '../src/breeds.js'
+import { repaintCoat } from '../src/coat.js'
+import { addHorns } from '../src/horns.js'
 
 const $ = id => document.getElementById(id), near = new URLSearchParams(location.search).get('view') === 'near'
 const base = (await loadAnimalPack(new URL('../assets/', import.meta.url), 'dairy')).get('limousin')
@@ -24,8 +25,11 @@ camera.position.set(...(near ? [4.6, 1.9, 3.2] : [5, 2.6, 11]))
 orbit.target.set(...(near ? [1.2, 1.3, 0] : [0, 0.8, 0]))
 orbit.maxPolarAngle = 1.5
 const herd = [
-  [base, -3.4, -1.6], [deriveBreed(base, 'steppe'), 0, 0], [deriveBreed(base, 'steppeDark'), 0.4, -3.2],
-  [deriveBreed(base, 'whiteOx'), 3.6, -1.4], [deriveBreed(base, { coat: 0x7c3f22, horns: { shape: 'crescent', length: 0.4 } }), -3.6, 1.6],
+  [base, -3.4, -1.6],
+  [addHorns(repaintCoat(base, 'steppe-grey'), { length: 0.72 }), 0, 0],
+  [addHorns(repaintCoat(base, 'dun-grey'), { shape: 'crescent', length: 0.66, radius: 0.04 }), 0.4, -3.2],
+  [addHorns(repaintCoat(base, { main: 0xe2dccd, dark: 0xb0a898, muzzle: 0x332f2e }), { shape: 'short', length: 0.34 }), 3.6, -1.4],
+  [addHorns(repaintCoat(base, 'red-hill'), { shape: 'crescent', length: 0.4 }), -3.6, 1.6],
 ].map(([model, x, z], i) => {
   const group = makeAnimalGroup(scene, model, 1)
   for (const part of group.parts) part.mesh.castShadow = true

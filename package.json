@@ -43,9 +43,13 @@
       "types": "./src/harness.d.ts",
       "import": "./src/harness.js"
     },
-    "./breeds": {
-      "types": "./src/breeds.d.ts",
-      "import": "./src/breeds.js"
+    "./horns": {
+      "types": "./src/horns.d.ts",
+      "import": "./src/horns.js"
+    },
+    "./coat": {
+      "types": "./src/coat.d.ts",
+      "import": "./src/coat.js"
     },
     "./wildlife-motion": {
       "types": "./src/wildlife-motion.d.ts",

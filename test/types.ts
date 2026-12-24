@@ -95,7 +95,8 @@ import type {
 import { makeWildlifeLayer, makeWildlifePose } from '../src/wildlife-motion.js'
 import type { WildlifeLayerStats } from '../src/wildlife-motion.js'
 import { addCloseDetail, type CloseDetailOptions } from '../src/detail.js'
-import { breedPresets, deriveBreed, disposeBreed, type BreedOptions } from '../src/breeds.js'
+import { coatKeys, disposeCoat, repaintCoat, type CoatTones } from '../src/coat.js'
+import { addHorns, disposeHorns, type HornOptions } from '../src/horns.js'
 import { addHarness, disposeHarness, harnessKeys, type HarnessOptions } from '../src/harness.js'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2)
@@ -1181,11 +1182,6 @@ if (kestrel && vole) {
 const equines = await loadAnimalPack('assets', 'equines', manager)
 const bay = equines.get('horse'), hen = kestrel
 if (bay) {
-  const local: BreedOptions = { coat: 0xb9b3a6, horns: { shape: 'lyre', length: 0.7 } }
-  disposeBreed(deriveBreed(bay, local))
-  breedPresets.steppe.coat satisfies number | undefined
-  // @ts-expect-error unknown preset
-  deriveBreed(bay, 'unicorn')
   const tack: HarnessOptions = { set: 'shafts', leather: 0x241a14, blinkers: false, reinEnd: [-1.6, 0.9, 0.12] }
   const dressed = addHarness(bay, tack)
   dressed.key satisfies 'horse'
@@ -1198,3 +1194,16 @@ if (bay) {
 }
 // @ts-expect-error birds do not wear a harness
 if (hen) addHarness(hen)
+const dairy = await loadAnimalPack('assets', 'dairy', manager), swiss = dairy.get('brown-swiss')
+if (swiss) {
+  const tones: CoatTones = { main: 0x75331b, muzzle: 0xb98872 }
+  const red = repaintCoat(swiss, tones)
+  red.key satisfies 'brown-swiss'
+  makeAnimalMotion({ model: repaintCoat(red, 'red-hill'), ground, activity: 'graze' })({ seconds: 1 })
+  disposeCoat(red)
+  coatKeys.includes('limousin') satisfies boolean
+  // @ts-expect-error only the listed coats exist
+  repaintCoat(swiss, 'tartan')
+}
+// @ts-expect-error horses keep their coat
+if (bay) repaintCoat(bay)

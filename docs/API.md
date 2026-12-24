@@ -145,18 +145,33 @@ Pass a list such as `['bridle', 'collar']` for another combination. `traceEnd` a
 
 Run `npm run dev` and open `/example/harness.html` to walk through the breeds, sets and gaits.
 
-### Local breeds from one animal
+### Other coats for cattle
 
 ```js
-import { deriveBreed, disposeBreed } from 'animajs/breeds'
+import { repaintCoat, disposeCoat } from 'animajs/coat'
 
-const greyCow = deriveBreed(models.get('limousin'), 'steppe')
-const redOx = deriveBreed(models.get('limousin'), { coat: 0x7c3f22, horns: { shape: 'short', length: 0.3 } })
+const redHill = repaintCoat(models.get('brown-swiss'), 'red-hill')
+const herd = makeAnimalGroup(scene, redHill, 12)
 ```
 
-`deriveBreed` returns a copy of a hoofed animal with another coat, darker `quarters` (neck, shoulders and thighs) and horns. The original stays as it is. Dark skin, hooves and eyes keep their colour. The horns join the coat geometry and follow the skull, so there is no extra draw. Horn shapes are `lyre`, `crescent` and `short`, or your own points. Presets are `steppe` for grey steppe cattle, a darker `steppeDark` and `whiteOx`. Take a polled animal such as `limousin` as the base when you add horns. Body, udder, gait and size stay those of the base; scale the pose for a smaller breed. Dispose the groups, then `disposeBreed(greyCow)`, then the library.
+Many regional and historic breeds differ from a modelled breed in little more than the coat. `repaintCoat` returns a copy in other colours and leaves the original alone. Horns, eyes and claws keep their colour, and the light and dark parts of the coat stay where they are, including the patches of pied breeds. It suits all keys in `coatKeys`. The ready-made coats in `coatTones` are `red-hill`, `red-pied`, `yellow`, `dun-grey`, `steppe-grey` and `black`. They are colour sketches, not breed standards. Pass `{ main, dark, light, muzzle, quarters }` for your own, where only `main` is required. `quarters` darkens neck, shoulders and thighs. Choose the base for its build and horns: `brown-swiss` has short horns, `limousin` has none.
 
-`/example/breeds.html` shows a small herd.
+The copy shares the material and joints of the original and adds no draw. If you want close detail too, call `addCloseDetail` first. Dispose the groups, then `disposeCoat(redHill)`, then the library. The textured sculpts cannot be repainted yet.
+
+Run `npm run dev` and open `/example/coat.html` to compare breeds and coats.
+
+### Horns for polled cattle
+
+```js
+import { addHorns, disposeHorns } from 'animajs/horns'
+
+const steppe = repaintCoat(models.get('limousin'), 'steppe-grey')
+const greyCow = addHorns(steppe, { shape: 'lyre', length: 0.72 })
+```
+
+`addHorns` returns a copy of polled cattle with horns of the given `length` in metres. Shapes are `lyre`, `crescent` and `short`, or your own points per metre of horn: forward, up, outward. `radius`, `colour` and `tip` are optional. It suits all keys in `hornKeys`: `cow`, `angus`, `galloway` and `limousin`. The horns join the coat geometry and follow the head, without another draw. Repaint the coat first or afterwards, the horns keep their colour. Each step makes its own copy of the geometry, so release the steppe coat with `disposeCoat` once the horned copy exists, and that one with `disposeHorns` after its groups.
+
+`/example/horns.html` shows a small herd.
 
 ### Load just the distant models
 
