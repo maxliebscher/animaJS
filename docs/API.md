@@ -170,6 +170,18 @@ function placeFlock(seconds, view) {
 
 Here `paths` contains 18 functions with the [bird path signature](#sample-an-animal). A host can also pass its single preloaded GLTF to `animalLibrary`. A single level stays fixed. Use both files from the start for animals the camera will approach, or replace the group with a paired one at a tile change. Dispose the old group before releasing its library.
 
+### Pack your own selection
+
+A town or a farmyard rarely needs a whole pack. `tools/pick.mjs` copies chosen animals from any packs into one near and one far file, unchanged.
+
+```sh
+node tools/pick.mjs ./public town horse farm-dog hen feral-pigeon
+```
+
+```js
+const town = await loadAnimalWorld('/town.glb', '/town-far.glb')
+```
+
 ### Reduce distant draws
 
 `makeAnimalGroup(parent, model, capacity, { batchFar: true })` optionally combines compatible distant opaque parts with the same standard material. Each slot is a rigid bone using the original placement matrix. Its index range follows the active part counts. Close meshes, transparent parts, the swan's display neck and mantle, and folding webbed feet keep their instanced draws. A combined mesh needs additional storage proportional to the requested capacity. Groups fall back to instancing above 65,534 vertices or 240 joints per material, and for materials with fewer than three eligible parts. Keep the default for dense single-species colonies until measured. See [WebGPU measurements](VALIDATION.md#distant-draws).
