@@ -244,7 +244,7 @@ export const encounters={
     patches:[patch('grass',1.64,.32),patch('hay',-1.81,-.95),patch('shade',3.76,-1.53)]
   },
   grazing:{
-    title:'Chewing the cud',focus:'jersey',biome:'farmland',hour:14,rate:.89,needRate:.645,
+    title:'Chewing the cud',focus:'jersey',biome:'farmland',hour:14,rate:.89,needRate:.645,calm:.8,
     spread:7.5,lens:3.77,tilt:.085,az:.75,clock:4.32,
     note:'Watch the Jersey tear off a mouthful, pause and begin to chew. The jaw moves sideways and pauses between strokes.',
     actors:[animal('jersey',0,0,{sex:'f',hunger:.51}),animal('galloway',-1.82,-2.49,{heading:.106,hunger:.558}),
@@ -333,7 +333,7 @@ function sinus(i){return Math.sin(2.399*i)}
 export function setupFor(id,overrides={}) {
   const d=encounters[id]
   const r=d.spread
-  return {seed:d.seed??1982,needRate:d.needRate??1.93,limit:d.limit??38,
+  return {seed:d.seed??1982,needRate:d.needRate??1.93,calm:d.calm??0,limit:d.limit??38,
     animals:d.actors,patches:d.patches,bounds:d.bounds??{minX:-r,maxX:r,minZ:-r*0.46,maxZ:r*0.43},
     herds:d.herds,
     site:{...now,biome:d.biome,nearWater:d.nearWater??false,moisture:d.moisture,
