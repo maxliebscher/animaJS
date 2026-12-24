@@ -141,9 +141,26 @@ const horses = makeAnimalGroup(scene, cabHorse, 6)
 | `shafts` | Bridle, collar with hames, saddle with shaft loops, breeching, traces and reins for a single horse |
 | `pole` | Bridle, collar, girth, traces and reins for a pair at a pole |
 
-Pass a list such as `['bridle', 'collar']` for another combination. `traceEnd` and `reinEnd` say where the traces and reins stop, as forward, up and half their distance in metres of model space. `leather`, `metal` and `pad` take colours, `blinkers: false` leaves out the plates beside the eyes. Fitting takes about half a second for a full set, so prepare a model once while loading. If you want close detail too, call `addCloseDetail` first. Dispose the groups, then `disposeHarness(cabHorse)`, then the library. The textured horse sculpt cannot wear a harness yet. The collar is stiff, so a deeply lowered neck can pass through it.
+Pass a list such as `['bridle', 'collar']` for another combination. `traceEnd` and `reinEnd` say where the traces and reins stop, as forward, up and half their distance in metres of model space. There the ground lies at `model.foot`, below the origin. Two points instead of one set each side by itself, first −Z, then +Z. `leather`, `metal`, `pad` and `wood` take colours, `blinkers: false` leaves out the plates beside the eyes. Fitting takes about half a second for a full set, so prepare a model once while loading. If you want close detail too, call `addCloseDetail` first. Dispose the groups, then `disposeHarness(cabHorse)`, then the library. The textured horse sculpt cannot wear a harness yet. The collar is stiff, so a deeply lowered neck can pass through it.
 
-Run `npm run dev` and open `/example/harness.html` to walk through the breeds, sets and gaits.
+A pair stands left and right of the pole, so each horse needs its own copy. Take the hooks, the seat and the tip of the pole from the vehicle and subtract the place of the horse:
+
+```js
+const horse = models.get('horse')
+const beside = side => ([forward, up, across]) => [forward - 3.4, up + horse.foot, across - side * 0.45]
+const [left, right] = [-1, 1].map(side => {
+  const from = beside(side)
+  return addHarness(horse, {
+    set: 'pole', swingletree: true, poleEnd: from([3.96, 0.96, 0]),
+    traceEnd: [from([1.98, 0.74, side < 0 ? -0.66 : 0.08]), from([1.98, 0.74, side < 0 ? -0.08 : 0.66])],
+    reinEnd: [from([1.7, 1.75, side * 0.1 - 0.04]), from([1.7, 1.75, side * 0.1 + 0.04])],
+  })
+})
+```
+
+`swingletree` joins the ends of the traces with a bar. Leave it out if they hook straight on the vehicle. `poleEnd` draws the strap from the collar to the pole.
+
+Run `npm run dev` and open `/example/harness.html` to walk through the breeds, sets and gaits. The set `pair` shows two horses at a pole.
 
 ### Other coats for cattle
 

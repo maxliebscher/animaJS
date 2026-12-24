@@ -107,3 +107,27 @@ test('sets, single parts and ends are checked',()=>{
   assert.throws(()=>addHarness(models.get('foal')),TypeError)
   assert.throws(()=>addHarness(null),TypeError)
 })
+
+test('a horse beside a pole pulls at uneven points',()=>{
+  const bare=models.get('horse'),count=p=>p.parts[0].triangles,base={set:'pole'},left=[-1.4,.74,-.16],right=[-1.4,.74,.42],tip=[.6,.96,.45]
+  const near=(model,q)=>{
+    const p=model.parts[0].geo.attributes.position
+    let d=Infinity
+    for(let i=0;i<p.count;i++) d=Math.min(d,Math.hypot(p.getX(i)-q[0],p.getY(i)-q[1],p.getZ(i)-q[2]))
+    return d
+  }
+  const plain=addHarness(bare,{...base,traceEnd:[left,right]}),full=addHarness(bare,{...base,traceEnd:[left,right],reinEnd:[[-1.8,1.7,.3],[-1.8,1.7,.4]],poleEnd:tip,swingletree:true})
+  for(const model of [plain,full]) for(const q of [left,right]) assert.ok(near(model,q)<.03)
+  for(const q of [[-1.8,1.7,.3],[-1.8,1.7,.4]]) assert.ok(near(full,q)<.02)
+  // Only the swingletree reaches the middle between the hooks, only the strap reaches the pole.
+  const middle=left.map((x,i)=>(x+right[i])/2)
+  for(const q of [middle,tip]) assert.ok(near(full,q)<.05&&near(plain,q)>.1)
+  assert.ok(near(full.distant,middle)<.08&&near(full.distant,tip)<.08)
+  assert.ok(count(full)>count(plain))
+  const w=full.parts[0].geo.attributes.skinWeight
+  for(let i=0;i<w.count;i++) assert.ok(Math.abs(w.getX(i)+w.getY(i)+w.getZ(i)+w.getW(i)-1)<1e-4)
+  assert.throws(()=>addHarness(bare,{traceEnd:[left,right,left]}),RangeError)
+  assert.throws(()=>addHarness(bare,{poleEnd:[1,2]}),RangeError)
+  assert.throws(()=>addHarness(bare,{set:'halter',poleEnd:tip}),RangeError)
+  assert.throws(()=>addHarness(bare,{...base,swingletree:true}),RangeError)
+})

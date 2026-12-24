@@ -13,6 +13,8 @@ export const harnessSets=Object.freeze({
   pole:Object.freeze(['bridle','collar','girth','traces','reins']),
 })
 const trunk=new Set([0,1,2,3,14,15,16,17]),front=new Set([2,3,14,15]),rear=new Set([0,1,16,17]),skull=new Set([4,9,13])
+// The body with its legs: traces pass outside the thighs.
+const flank=new Set(Array.from({length:34},(_,i)=>i).filter(i=>!skull.has(i)))
 const fixed=id=>[{id,w:1}],v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 
 /** Convex outline of 2D points, counterclockwise. */
@@ -166,12 +168,12 @@ function tailor(model,geo,coarse) {
   }
 
   /** Strap pulled tight between points. It runs straight and lies on the coat where the body is in its way. */
-  function taut({points,width,thick=.005,bones,colour,n=coarse?6:16,flat=false,pin=0}) {
+  function taut({points,width,thick=.005,bones,over=bones,colour,n=coarse?6:16,flat=false,pin=0}) {
     const rows=[],sources=[],q=v(),x=v(1,0,0),lifted=[]
     let contact=0
     for(let j=0;j<points.length-1;j++) for(let i=j?1:0;i<=n;i++) {
       q.lerpVectors(points[j],points[j+1],i/n)
-      const s=slice(v(q.x,0,0),x,bones)
+      const s=slice(v(q.x,0,0),x,over)
       if(s) {
         const dy=q.y-s.middle[1],dz=q.dot(s.right)-s.middle[0],a=atan2(dy,dz),r=reach(s,s.middle,a)+(pin?.014:thick*1.4)
         if(hypot(dy,dz)<r) {
@@ -193,6 +195,17 @@ function tailor(model,geo,coarse) {
     })
     weave(rows,colour,sources)
   }
+  /** Round bar or cord between two points. */
+  function rod(a,b,r,colour,source,sag=0) {
+    const along=b.clone().sub(a).normalize(),up=v(0,1,0).addScaledVector(along,-along.y).normalize(),side=along.clone().cross(up)
+    const n=coarse?4:sag?14:8,m=coarse?4:8,rows=[]
+    for(let i=0;i<=n;i++) {
+      const u=i/n,q=a.clone().lerp(b,u),thick=r*(sag?1:.72+.28*sin(PI*u))
+      q.y-=sag*4*u*(1-u)
+      rows.push(Array.from({length:m+1},(_,j)=>q.clone().addScaledVector(up,thick*cos(TAU*j/m)).addScaledVector(side,thick*sin(TAU*j/m))))
+    }
+    weave(rows,colour,rows.map((_,i)=>typeof source==='function'?source(i/n):source))
+  }
   /** Small metal ring or loop. */
   function ring(at,normal,radius,wire,colour,source,stretch=1) {
     const side=abs(normal.y)>.9?v(1,0,0):v(0,1,0),up=side.addScaledVector(normal,-side.dot(normal)).normalize(),right=up.clone().cross(normal)
@@ -211,7 +224,7 @@ function tailor(model,geo,coarse) {
     }
   }
   const area=c=>c.reduce((s,q,i)=>{const r=c[(i+1)%c.length];return s+q.x*r.y-r.x*q.y},0)
-  return {band,taut,ring,plate,joint,slice,reach,done(part) {
+  return {band,taut,rod,ring,plate,joint,slice,reach,done(part) {
     const count=p.count,mass=count+pos.length/3,out=new BufferGeometry()
     const join=(source,extra,Type)=>{
       const data=new Type(mass*source.itemSize)
@@ -230,6 +243,11 @@ function tailor(model,geo,coarse) {
     return {...part,geo:out,triangles:faces.length/3}
   }}
 }
+
+// One point stands for both sides, two points are taken as they are: first the side of -Z, then that of +Z.
+const paired=q=>Array.isArray(q?.[0])
+const ending=(q,s)=>paired(q)?new Vector3(...q[s<0?0:1]):new Vector3(q[0],q[1],s*abs(q[2]))
+const isPoint=q=>q?.length===3&&q.every(Number.isFinite)
 
 function dress(lod,wear,o) {
   const m=lod.anchors,H=m.height,part=lod.parts[0],coarse=lod.lod===1,t=tailor(lod,part.geo,coarse)
@@ -291,13 +309,25 @@ strap({name:'throat lash',at:v(head.x-.016*H,m.jaw[1],0),normal:v(1,-.12,0).norm
   }
   if(has('traces')) for(const s of [-1,1]) {
     // From the hames at the height of the shoulder, through the loop, to the vehicle.
-    const y=traceY+.085*H,u=(neckTop.y-y)/(neckTop.y-chestLow.y),end=o.traceEnd?v(o.traceEnd[0],o.traceEnd[1],s*abs(o.traceEnd[2])):v(m.tail[0]-.12*H,traceY-.06*H,s*.21*H)
-    t.taut({points:[v(neckTop.x+(chestLow.x-neckTop.x)*u-.012*H,y,s*.185*H),v(saddleX,traceY-.02*H,s*.2*H),end],width:.022*H,bones:trunk,colour:leather})
+    const y=traceY+.085*H,u=(neckTop.y-y)/(neckTop.y-chestLow.y),end=o.traceEnd?ending(o.traceEnd,s):v(m.tail[0]-.12*H,traceY-.06*H,s*.21*H)
+    t.taut({points:[v(neckTop.x+(chestLow.x-neckTop.x)*u-.012*H,y,s*.185*H),v(saddleX,traceY-.02*H,s*.2*H),end],width:.022*H,bones:trunk,over:flank,colour:leather})
   }
   if(has('reins')) for(const s of [-1,1]) {
-    const terret=v(saddleX,m.tail[1]+.10*H,s*.055*H),end=o.reinEnd?v(o.reinEnd[0],o.reinEnd[1],s*abs(o.reinEnd[2])):v(m.tail[0]-.2*H,m.tail[1]+.22*H,s*.05*H)
+    const terret=v(saddleX,m.tail[1]+.10*H,s*.055*H),end=o.reinEnd?ending(o.reinEnd,s):v(m.tail[0]-.2*H,m.tail[1]+.22*H,s*.05*H)
     t.taut({pin:4,points:[v(bit.x-.018*H,bit.y,s*bit.z),v(m.neck[0]+.08*H,m.neck[1]+.12*H,s*.13*H),terret],width:.013*H,thick:.0025,bones:front,colour:leather})
     t.taut({points:[terret,end],width:.013*H,thick:.0025,bones:trunk,colour:leather})
+  }
+  if(o.traceEnd&&o.swingletree) {
+    // The traces hook on just inside its tips, a ring in the middle takes the hook of the vehicle.
+    const a=ending(o.traceEnd,-1),b=ending(o.traceEnd,1),mid=a.clone().lerp(b,.5),over=b.clone().sub(a).setLength(.04*H),held=t.joint(mid,trunk)
+    t.rod(a.sub(over),b.add(over),.020*H,new Color(o.wood),held)
+    t.ring(mid.add(v(-.03*H,0,0)),Y,.020*H,.0045*H,metal,held)
+  }
+  if(o.poleEnd) {
+    // From the foot of the collar to the tip of the pole. It slackens when the head of the pole comes closer.
+    const from=v(chestLow.x+.055*H,chestLow.y+.02*H,0),to=point(o.poleEnd),tail=t.joint(v(chestLow.x-.05*H,chestLow.y,0),trunk),head=fixed(2)
+    t.rod(from,to,.008*H,leather,u=>u<.5?head:tail,.025*H)
+    if(!coarse) t.ring(to,X,.022*H,.004*H,metal,tail)
   }
   const dressed=t.done(part)
   return {...lod,parts:[dressed,...lod.parts.slice(1)],radius:max(lod.radius,dressed.geo.boundingSphere.center.length()+dressed.geo.boundingSphere.radius)}
@@ -307,14 +337,17 @@ strap({name:'throat lash',at:v(head.x-.016*H,m.jaw[1],0),normal:v(1,-.12,0).norm
  * Returns a copy of an equid that wears tack. The original stays as it is, the material is shared.
  * Apply addCloseDetail first if both are wanted. Release it with disposeHarness.
  */
-export function addHarness(model,{set='shafts',leather=0x241a14,metal=0xa8823c,pad=0x15110f,blinkers=true,traceEnd,reinEnd}={}) {
+export function addHarness(model,{set='shafts',leather=0x241a14,metal=0xa8823c,pad=0x15110f,wood=0x7a5c3a,blinkers=true,traceEnd,reinEnd,poleEnd,swingletree=false}={}) {
   if(!model?.parts||!harnessKeys.includes(model.key)) throw new TypeError('Expected a horse, pony, donkey or mule')
   if(typeof set==='string'?!Object.hasOwn(harnessSets,set):!Array.isArray(set)) throw new RangeError('Unknown harness: '+set)
   const wear=typeof set==='string'?harnessSets[set]:set,known=new Set(Object.values(harnessSets).flat())
   for(const name of wear) if(!known.has(name)) throw new RangeError('Unknown harness part: '+name)
-  for(const q of [traceEnd,reinEnd]) if(q!=null&&!(q.length===3&&q.every(Number.isFinite))) throw new RangeError('Expected [x, y, z] in metres')
+  for(const q of [traceEnd,reinEnd]) if(q!=null&&!isPoint(q)&&!(q.length===2&&q.every(isPoint))) throw new RangeError('Expected [x, y, z] in metres, or two of them')
+  if(poleEnd!=null&&!isPoint(poleEnd)) throw new RangeError('Expected poleEnd as [x, y, z] in metres')
+  if(poleEnd!=null&&!wear.includes('collar')) throw new RangeError('poleEnd needs a collar')
+  if(swingletree&&!(traceEnd&&wear.includes('traces'))) throw new RangeError('A swingletree needs traces and traceEnd')
   if(model.parts[0].geo.attributes.uv) throw new TypeError('Textured models cannot wear a harness yet')
-  const o={leather,metal,pad,blinkers,traceEnd,reinEnd},out=dress(model,wear,o)
+  const o={leather,metal,pad,wood,blinkers,traceEnd,reinEnd,poleEnd,swingletree},out=dress(model,wear,o)
   if(model.distant) out.distant=dress(model.distant,wear,o)
   if(model.close) out.close=dress(model.close,wear,o)
   return out
