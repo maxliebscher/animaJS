@@ -145,6 +145,21 @@ Pass a list such as `['bridle', 'collar']` for another combination. `traceEnd` a
 
 Run `npm run dev` and open `/example/harness.html` to walk through the breeds, sets and gaits.
 
+### Other coats for cattle
+
+```js
+import { repaintCoat, disposeCoat } from 'animajs/coat'
+
+const redHill = repaintCoat(models.get('brown-swiss'), 'red-hill')
+const herd = makeAnimalGroup(scene, redHill, 12)
+```
+
+Many regional and historic breeds differ from a modelled breed in little more than the coat. `repaintCoat` returns a copy in other colours and leaves the original alone. Horns, eyes and claws keep their colour, and the light and dark parts of the coat stay where they are, including the patches of pied breeds. It suits all keys in `coatKeys`. The ready-made coats in `coatTones` are `red-hill`, `red-pied`, `yellow`, `dun-grey` and `black`. They are colour sketches, not breed standards. Pass `{ main, dark, light, muzzle }` for your own, where only `main` is required. Choose the base for its build and horns: `brown-swiss` has short horns, `limousin` has none.
+
+The copy shares the material and joints of the original and adds no draw. If you want close detail too, call `addCloseDetail` first. Dispose the groups, then `disposeCoat(redHill)`, then the library. The textured sculpts cannot be repainted yet.
+
+Run `npm run dev` and open `/example/coat.html` to compare breeds and coats.
+
 ### Load just the distant models
 
 For a flock that stays in the distance, request only the file returned by `animalPackFiles(pack).far`. The farmland file is 398,196 bytes. The paired files are 7,952,872 bytes. The GLB records its own level. Loading it alone skips the high-detail slots, uses the distant legs where applicable and reports each submission in `stats.far`, even when the camera is close.
