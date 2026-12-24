@@ -95,6 +95,7 @@ import type {
 import { makeWildlifeLayer, makeWildlifePose } from '../src/wildlife-motion.js'
 import type { WildlifeLayerStats } from '../src/wildlife-motion.js'
 import { addCloseDetail, type CloseDetailOptions } from '../src/detail.js'
+import { breedPresets, deriveBreed, disposeBreed, type BreedOptions } from '../src/breeds.js'
 import { addHarness, disposeHarness, harnessKeys, type HarnessOptions } from '../src/harness.js'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2)
@@ -1180,6 +1181,11 @@ if (kestrel && vole) {
 const equines = await loadAnimalPack('assets', 'equines', manager)
 const bay = equines.get('horse'), hen = kestrel
 if (bay) {
+  const local: BreedOptions = { coat: 0xb9b3a6, horns: { shape: 'lyre', length: 0.7 } }
+  disposeBreed(deriveBreed(bay, local))
+  breedPresets.steppe.coat satisfies number | undefined
+  // @ts-expect-error unknown preset
+  deriveBreed(bay, 'unicorn')
   const tack: HarnessOptions = { set: 'shafts', leather: 0x241a14, blinkers: false, reinEnd: [-1.6, 0.9, 0.12] }
   const dressed = addHarness(bay, tack)
   dressed.key satisfies 'horse'

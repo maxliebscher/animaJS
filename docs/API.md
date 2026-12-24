@@ -145,6 +145,19 @@ Pass a list such as `['bridle', 'collar']` for another combination. `traceEnd` a
 
 Run `npm run dev` and open `/example/harness.html` to walk through the breeds, sets and gaits.
 
+### Local breeds from one animal
+
+```js
+import { deriveBreed, disposeBreed } from 'animajs/breeds'
+
+const greyCow = deriveBreed(models.get('limousin'), 'steppe')
+const redOx = deriveBreed(models.get('limousin'), { coat: 0x7c3f22, horns: { shape: 'short', length: 0.3 } })
+```
+
+`deriveBreed` returns a copy of a hoofed animal with another coat, darker `quarters` (neck, shoulders and thighs) and horns. The original stays as it is. Dark skin, hooves and eyes keep their colour. The horns join the coat geometry and follow the skull, so there is no extra draw. Horn shapes are `lyre`, `crescent` and `short`, or your own points. Presets are `steppe` for grey steppe cattle, a darker `steppeDark` and `whiteOx`. Take a polled animal such as `limousin` as the base when you add horns. Body, udder, gait and size stay those of the base; scale the pose for a smaller breed. Dispose the groups, then `disposeBreed(greyCow)`, then the library.
+
+`/example/breeds.html` shows a small herd.
+
 ### Load just the distant models
 
 For a flock that stays in the distance, request only the file returned by `animalPackFiles(pack).far`. The farmland file is 398,196 bytes. The paired files are 7,952,872 bytes. The GLB records its own level. Loading it alone skips the high-detail slots, uses the distant legs where applicable and reports each submission in `stats.far`, even when the camera is close.
