@@ -168,14 +168,14 @@ function tailor(model,geo,coarse) {
   }
 
   /** Strap pulled tight between points. It runs straight and lies on the coat where the body is in its way. */
-  function taut({points,width,thick=.005,bones,over=bones,colour,n=coarse?6:16,flat=false,pin=0}) {
+  function taut({points,width,thick=.005,bones,over=bones,colour,n=coarse?6:16,flat=false,pin=0,gap=pin?.014:thick*1.4}) {
     const rows=[],sources=[],q=v(),x=v(1,0,0),lifted=[]
     let contact=0
     for(let j=0;j<points.length-1;j++) for(let i=j?1:0;i<=n;i++) {
       q.lerpVectors(points[j],points[j+1],i/n)
       const s=slice(v(q.x,0,0),x,over)
       if(s) {
-        const dy=q.y-s.middle[1],dz=q.dot(s.right)-s.middle[0],a=atan2(dy,dz),r=reach(s,s.middle,a)+(pin?.014:thick*1.4)
+        const dy=q.y-s.middle[1],dz=q.dot(s.right)-s.middle[0],a=atan2(dy,dz),r=reach(s,s.middle,a)+gap
         if(hypot(dy,dz)<r) {
           q.copy(place(s,s.middle,a,r))
           if(lifted.length>1) contact||=lifted.length
@@ -315,7 +315,8 @@ strap({name:'throat lash',at:v(head.x-.016*H,m.jaw[1],0),normal:v(1,-.12,0).norm
   if(has('reins')) for(const s of [-1,1]) {
     const terret=v(saddleX,m.tail[1]+.10*H,s*.055*H),end=o.reinEnd?ending(o.reinEnd,s):v(m.tail[0]-.2*H,m.tail[1]+.22*H,s*.05*H)
     t.taut({pin:4,points:[v(bit.x-.018*H,bit.y,s*bit.z),v(m.neck[0]+.08*H,m.neck[1]+.12*H,s*.13*H),terret],width:.013*H,thick:.0025,bones:front,colour:leather})
-    t.taut({points:[terret,end],width:.013*H,thick:.0025,bones:trunk,colour:leather})
+    // It lies over the croup, also where it runs down to a low or distant hold.
+    t.taut({points:[terret,end],width:.013*H,thick:.0025,bones:trunk,over:flank,gap:.012,n:coarse?8:28,colour:leather})
   }
   if(o.traceEnd&&o.swingletree) {
     // The traces hook on just inside its tips, a ring in the middle takes the hook of the vehicle.

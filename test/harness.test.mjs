@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {Vector3} from 'three'
+import {Mesh,Raycaster,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {animalPackFiles,animalSpecies,makeAnimalMotion,makeSurface} from '../src/index.js'
 import {insectLibrary} from '../src/catalog.js'
@@ -78,6 +78,21 @@ test('left and right tack match and the straps lie close to the coat',()=>{
   }
 })
 
+test('reins to a low hold lie over the croup',()=>{
+  for(const key of ['horse','draft-horse']) {
+    const bare=models.get(key),geo=bare.parts[0].geo,body=new Mesh(geo),{position}=addHarness(bare,{set:['reins'],reinEnd:[-2.2,.2,.1]}).parts[0].geo.attributes
+    const down=new Raycaster(),from=new Vector3(),to=new Vector3(0,-1,0)
+    let checked=0
+    for(let i=geo.attributes.position.count;i<position.count;i++) {
+      const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+      if(x>-.1||x<-.75) continue
+      down.set(from.set(x,3,z),to)
+      const [hit]=down.intersectObject(body)
+      if(hit) {checked++;assert.ok(y>hit.point.y-.001,`${key}: rein ${((hit.point.y-y)*1000).toFixed(1)} mm below the coat at ${x.toFixed(2)}`)}
+    }
+    assert.ok(checked>20,key)
+  }
+})
 test('straps keep their width through every gait',()=>{
   const ground=makeSurface()
   for(const key of ['horse','pony','mule']) for(const activity of ['idle','walk','trot','gallop']) {
