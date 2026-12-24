@@ -37,7 +37,7 @@ function newSeed(value) {
 export function createWildlife(options={}) {
   const {
     seed=1982, limit=256, population={}, patches:initialPatches=[],animals:initial=[],
-    near=7,far=26,needRate=1,calm=0,immigration=16,environmentAt,canSee,walkable,climbAt,profiles={},
+    near=7,far=26,needRate=1,calm=0,spread=1,immigration=16,environmentAt,canSee,walkable,climbAt,profiles={},
     bounds={minX:-8,maxX:8,minZ:-8,maxZ:8}
   }=options
   const {minX,maxX,minZ,maxZ}=bounds
@@ -46,6 +46,7 @@ export function createWildlife(options={}) {
   positive(immigration,'immigration period')
   if(!(needRate>=0&&Number.isFinite(needRate))) throw new RangeError('Invalid need rate')
   if(!(calm>=0&&calm<=1)) throw new RangeError('Invalid calm')
+  if(!(spread>=1&&spread<=6)) throw new RangeError('Invalid spread')
   const rules={...wildlifeProfiles}
   function checkKey(key) {
     if(!Object.hasOwn(wildlifeProfiles,key)) throw new RangeError('Unknown regional animal '+key)
@@ -55,6 +56,7 @@ export function createWildlife(options={}) {
     const p={...checkKey(key),...changes,key}
     for(const field of ['speed','dash','vision','alarm','reach','hit']) positive(p[field],key+' '+field)
     if(p.calm!=null&&!(p.calm>=0&&p.calm<=1)) throw new RangeError('Invalid '+key+' calm')
+    if(p.spread!=null&&!(p.spread>=1&&p.spread<=6)) throw new RangeError('Invalid '+key+' spread')
     for(const prey of p.prey) checkKey(prey)
     rules[key]=Object.freeze(p)
   }
@@ -1070,6 +1072,30 @@ export function createWildlife(options={}) {
     if(eats&&random()<.72) state(a,'feed',(p.kind==='bird'?1.4:7)*(.6+random())*(.4+quiet))
     else state(a,'idle',(.9+random()*4.2)*(.4+quiet))
   }
+  // Drift away from everyone inside the wider gap, on ground that is free.
+  // Animals already between neighbours on both sides stay where they are.
+  function part(a,p,gap) {
+    let x=0,z=0
+    grid.visit(a,gap,(b,r2)=>{
+      if(b===a||!b.active||b.removed||bodyCover(b)||rules[b.key].juvenile||
+        b.key!==a.key&&!groupRelated(a,b))return
+      stats.neighbors++
+      const d=sqrt(r2),weight=1-d/gap
+      if(weight<=0)return
+      x+=(d>1e-5?(a.x-b.x)/d:cos(a.phase))*weight
+      z+=(d>1e-5?(a.z-b.z)/d:sin(a.phase))*weight
+    })
+    if(hypot(x,z)<.16)return false
+    const away=atan2(z,x),reach=min(gap*.7,p.speed*3)
+    for(const turn of [0,.6,-.6,1.2,-1.2]) {
+      const gx=a.x+reach*cos(away+turn),gz=a.z+reach*sin(away+turn)
+      if(gx<=minX||gx>=maxX||gz<=minZ||gz>=maxZ||walkable&&!walkable(gx,gz,a))continue
+      goal(a,gx,gz,a.y>.05?a.y:0)
+      state(a,'wander',1.6+random())
+      return true
+    }
+    return false
+  }
   function wander(a,p) {
     if(p.submerged&&p.social&&school(a,p))return
     const parent=leaderFor(a,p)
@@ -1078,12 +1104,14 @@ export function createWildlife(options={}) {
     const quiet=p.submerged||a.y>.05?0:p.calm??calm
     // Close up from further off and then stay a while. Without this gap
     // an animal beside its neighbour sets off and turns back at once.
-    const gap=quiet?p.social*(a.state==='group'?.42:.42+.62*quiet):p.social*.36
+    const wide=p.submerged?1:p.spread??spread
+    const gap=wide*(quiet?p.social*(a.state==='group'?.42:.42+.62*quiet):p.social*.36)
+    if(wide>1&&p.social&&!(a.until>clock&&a.state==='wander')&&part(a,p,.42*wide*p.social))return
     if(p.social&&neighbor&&distance(a,neighbor)>gap&&!neighbor.hidden&&
-      distance(a,neighbor)<p.social*1.8&&!pursuits.has(neighbor.state)) {
-      const spread=p.social*0.33
-      const x=neighbor.x+neighbor.vx*0.38+spread*cos(a.phase)
-      const z=neighbor.z+neighbor.vz*0.38+spread*sin(a.phase)
+      distance(a,neighbor)<p.social*1.8*wide&&!pursuits.has(neighbor.state)) {
+      const beside=p.social*0.33*wide
+      const x=neighbor.x+neighbor.vx*0.38+beside*cos(a.phase)
+      const z=neighbor.z+neighbor.vz*0.38+beside*sin(a.phase)
       goal(a,x,z,neighbor.y+0.012*sin(a.phase))
       state(a,'group',0.71)
       return
