@@ -95,6 +95,7 @@ import type {
 import { makeWildlifeLayer, makeWildlifePose } from '../src/wildlife-motion.js'
 import type { WildlifeLayerStats } from '../src/wildlife-motion.js'
 import { addCloseDetail, type CloseDetailOptions } from '../src/detail.js'
+import { coatKeys, disposeCoat, repaintCoat, type CoatTones } from '../src/coat.js'
 import { addHarness, disposeHarness, harnessKeys, type HarnessOptions } from '../src/harness.js'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2)
@@ -1192,3 +1193,16 @@ if (bay) {
 }
 // @ts-expect-error birds do not wear a harness
 if (hen) addHarness(hen)
+const dairy = await loadAnimalPack('assets', 'dairy', manager), swiss = dairy.get('brown-swiss')
+if (swiss) {
+  const tones: CoatTones = { main: 0x75331b, muzzle: 0xb98872 }
+  const red = repaintCoat(swiss, tones)
+  red.key satisfies 'brown-swiss'
+  makeAnimalMotion({ model: repaintCoat(red, 'red-hill'), ground, activity: 'graze' })({ seconds: 1 })
+  disposeCoat(red)
+  coatKeys.includes('limousin') satisfies boolean
+  // @ts-expect-error only the listed coats exist
+  repaintCoat(swiss, 'tartan')
+}
+// @ts-expect-error horses keep their coat
+if (bay) repaintCoat(bay)
