@@ -277,3 +277,48 @@ test('neighbours in a school separate and travel together, without breeding outs
   w.step(.43,{players:[{x:0,z:0}]})
   assert.ok(has(w,'alarm'))
 })
+
+test('calm animals stand and feed between short walks, and the default stays as it was',()=>{
+  const herd=(key,options)=>createWildlife({seed:5,needRate:0,bounds:{minX:-30,maxX:30,minZ:-30,maxZ:30},
+    site:{biome:'farmland',month:6,hour:10},animals:Array.from({length:8},(_,i)=>animal(key,(i%4)*3-4,i>3?3:-1,{sex:'f'})),...options})
+  function watch(w) {
+    const last=w.actors.map(a=>[a.state,a.heading]),seen={changes:0,turn:0,feed:0,walk:0}
+    for(let i=0;i<1200;i++) {
+      w.step(.1)
+      w.actors.forEach((a,k)=>{
+        const [state,heading]=last[k]
+        if(a.state!==state) seen.changes++
+        seen.turn+=Math.abs(Math.atan2(Math.sin(a.heading-heading),Math.cos(a.heading-heading)))
+        if(a.state==='feed') seen.feed++
+        if(a.moving>.1) seen.walk++
+        last[k]=[a.state,a.heading]
+      })
+    }
+    return seen
+  }
+  for(const key of ['cow','sheep','hen']) {
+    const restless=watch(herd(key)),calm=watch(herd(key,{calm:.8}))
+    assert.ok(calm.changes<restless.changes*.6,key+' '+calm.changes+' '+restless.changes)
+    assert.ok(calm.turn<restless.turn*.6,key+' '+calm.turn+' '+restless.turn)
+    assert.ok(calm.feed>1200*8*.2&&calm.walk>1200*8*.02,key+' '+calm.feed+' '+calm.walk)
+  }
+  const plain=herd('sheep'),zero=herd('sheep',{calm:0}),only=herd('sheep',{profiles:{sheep:{calm:.8}}}),all=herd('sheep',{calm:.8})
+  for(const w of [plain,zero,only,all]) for(let i=0;i<300;i++) w.step(.1)
+  assert.deepEqual(population(plain),population(zero))
+  assert.deepEqual(population(only),population(all))
+  assert.throws(()=>herd('sheep',{calm:2}),RangeError)
+  assert.throws(()=>herd('sheep',{profiles:{sheep:{calm:-1}}}),RangeError)
+})
+
+test('two hens at one spot of grain both eat instead of blocking each other',()=>{
+  const w=createWildlife({seed:3,needRate:0,site:{biome:'farmland',month:6,hour:10},
+    animals:[animal('hen',-1.4,0,{sex:'f',hunger:.8}),animal('hen',1.4,.02,{sex:'f',hunger:.8,heading:Math.PI})],
+    patches:[{kind:'grain',x:0,z:0,radius:.1,amount:4,capacity:4}]})
+  const fed=new Set()
+  for(let i=0;i<300;i++) {
+    w.step(.1)
+    for(const e of w.drainEvents()) if(e.type==='feed') fed.add(e.actor)
+  }
+  assert.equal(fed.size,2,JSON.stringify([...fed]))
+  assert.ok(w.actors.every(a=>a.hunger<.8))
+})

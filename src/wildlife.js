@@ -37,7 +37,7 @@ function newSeed(value) {
 export function createWildlife(options={}) {
   const {
     seed=1982, limit=256, population={}, patches:initialPatches=[],animals:initial=[],
-    near=7,far=26,needRate=1,immigration=16,environmentAt,canSee,walkable,climbAt,profiles={},
+    near=7,far=26,needRate=1,calm=0,immigration=16,environmentAt,canSee,walkable,climbAt,profiles={},
     bounds={minX:-8,maxX:8,minZ:-8,maxZ:8}
   }=options
   const {minX,maxX,minZ,maxZ}=bounds
@@ -45,6 +45,7 @@ export function createWildlife(options={}) {
     !Number.isFinite(minX+minZ+maxX+maxZ)||minX>=maxX||minZ>=maxZ) throw new RangeError('Invalid wildlife world')
   positive(immigration,'immigration period')
   if(!(needRate>=0&&Number.isFinite(needRate))) throw new RangeError('Invalid need rate')
+  if(!(calm>=0&&calm<=1)) throw new RangeError('Invalid calm')
   const rules={...wildlifeProfiles}
   function checkKey(key) {
     if(!Object.hasOwn(wildlifeProfiles,key)) throw new RangeError('Unknown regional animal '+key)
@@ -53,6 +54,7 @@ export function createWildlife(options={}) {
   for(const [key,changes] of Object.entries(profiles)) {
     const p={...checkKey(key),...changes,key}
     for(const field of ['speed','dash','vision','alarm','reach','hit']) positive(p[field],key+' '+field)
+    if(p.calm!=null&&!(p.calm>=0&&p.calm<=1)) throw new RangeError('Invalid '+key+' calm')
     for(const prey of p.prey) checkKey(prey)
     rules[key]=Object.freeze(p)
   }
@@ -1002,7 +1004,9 @@ export function createWildlife(options={}) {
     // A cow stops with its muzzle at the patch. Driving both body
     // centres to one point traps a pair nose to nose before either eats.
     const crops=!flower&&p.clearance&&p.kind==='mammal'
-    const reach=crops?max(p.clearance,p.reach*.954)*a.rigLength:0
+    // Hens crowd round one spot too. Each eats from its own side.
+    const pecks=!flower&&p.clearance&&p.kind==='bird'&&!p.submerged&&patch.y<.05&&a.y<.05
+    const reach=crops?max(p.clearance,p.reach*.954)*a.rigLength:pecks?1.42*p.clearance*a.rigLength:0
     const radius=flower?.008:max(.02,min(.13,patch.radius),reach)
     if(distanceToGoal(a)<radius&&Math.abs(a.y-a.gy)<(flower?.009:.087)) {
       const bite=min(patch.amount,0.216)
@@ -1059,12 +1063,23 @@ export function createWildlife(options={}) {
     state(a,'group',.71)
     return true
   }
+  // Grazers crop and ground birds peck where they stand. Others look about.
+  function pause(a,p,quiet) {
+    stay(a)
+    const eats=a.y<.05&&(p.kind==='mammal'?/\bgrass\b/.test(p.food??''):p.kind==='bird'&&/\b(grain|seed)\b/.test(p.food??''))
+    if(eats&&random()<.72) state(a,'feed',(p.kind==='bird'?1.4:7)*(.6+random())*(.4+quiet))
+    else state(a,'idle',(.9+random()*4.2)*(.4+quiet))
+  }
   function wander(a,p) {
     if(p.submerged&&p.social&&school(a,p))return
     const parent=leaderFor(a,p)
     if(parent) {follow(a,parent,p);return}
     const neighbor=byId.get(a.senses.same)
-    if(p.social&&neighbor&&distance(a,neighbor)>p.social*0.36&&!neighbor.hidden&&
+    const quiet=p.submerged||a.y>.05?0:p.calm??calm
+    // Close up from further off and then stay a while. Without this gap
+    // an animal beside its neighbour sets off and turns back at once.
+    const gap=quiet?p.social*(a.state==='group'?.42:.42+.62*quiet):p.social*.36
+    if(p.social&&neighbor&&distance(a,neighbor)>gap&&!neighbor.hidden&&
       distance(a,neighbor)<p.social*1.8&&!pursuits.has(neighbor.state)) {
       const spread=p.social*0.33
       const x=neighbor.x+neighbor.vx*0.38+spread*cos(a.phase)
@@ -1074,6 +1089,10 @@ export function createWildlife(options={}) {
       return
     }
     if(a.until>clock&&a.state==='wander'&&distanceToGoal(a)>0.041) return
+    if(quiet&&(a.state==='group'||random()<.3+.55*quiet&&a.state!=='feed'&&a.state!=='idle')) {
+      pause(a,p,quiet)
+      return
+    }
     const fly=airborne(p)&&(p.aloft||p.kind!=='bird')
     if(fly&&p.aloft&&p.attack==='snatch') {
       state(a,'wander',1.8)
@@ -1084,7 +1103,7 @@ export function createWildlife(options={}) {
       state(a,'idle',0.61+random()*1.23)
       return
     }
-    const turn=a.heading+(random()-0.5)*(fly?1.63:4.7)
+    const turn=a.heading+(random()-0.5)*(fly?1.63:4.7*(1-.68*quiet))
     const radius=p.speed*(1.15+1.92*random())
     const h=fly?p.air*(0.78+0.41*random()):p.submerged?-0.087-0.073*random():0
     const x=a.x+radius*cos(turn),z=a.z+radius*sin(turn)
