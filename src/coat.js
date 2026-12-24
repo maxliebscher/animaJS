@@ -6,12 +6,13 @@ import {BufferAttribute,Color} from 'three'
 const {max,min}=Math
 export const coatKeys=Object.freeze(['cow','simmental-cow','highland-cow','bull','calf','water-buffalo',
   'brown-swiss','angus','galloway','limousin','jersey','simmental-calf','highland-calf','buffalo-calf'])
-const tones=(dark,main,light,muzzle)=>Object.freeze({dark,main,light,muzzle})
+const tones=(dark,main,light,muzzle,quarters)=>Object.freeze({dark,main,light,muzzle,...(quarters!=null&&{quarters})})
 export const coatTones=Object.freeze({
   'red-hill':tones(0x34160d,0x75331b,0x9c5230,0xb98872),
   'red-pied':tones(0x5a2414,0x8a3d20,0xf0e6d2,0xc79a88),
   yellow:tones(0x7d5527,0xb98544,0xdcbb80,0xc49a83),
   'dun-grey':tones(0x37322c,0x81796c,0xb5ab99,0x29272a),
+  'steppe-grey':tones(0x5e5850,0xaaa498,0xd8d2c5,0x2b2827,0x625c55),
   black:tones(0x0d0c0c,0x1c1917,0x3a322b,0x171618),
 })
 const EYES=new Set([7,8]),HORN=12,NOSTRIL=13,JAW=9
@@ -51,16 +52,22 @@ function sort(lod) {
   return {coat,nostrils}
 }
 
-function paint(lod,{dark,main,light,muzzle}) {
+function paint(lod,{dark,main,light,muzzle,quarters}) {
   const part=lod.parts[0],geo=part.geo.clone(),from=part.geo.attributes.color,at=geo.attributes.position
   const out=new Float32Array(from.count*3),c=new Color(),{coat,nostrils}=sort(lod),[nx,ny]=lod.anchors.nose
   for(let i=0;i<from.count;i++) out.set([from.getX(i),from.getY(i),from.getZ(i)],i*3)
   const order=coat.map(i=>luminance(from,i)).sort((a,b)=>a-b),share=q=>order[Math.floor(q*(order.length-1))]
   const low=share(.04),middle=share(.5),high=share(.96),reach=.085*lod.anchors.height
+  const {hips,chest,head,nose,legs,height}=lod.anchors
   for(const i of coat) {
     const y=luminance(from,i)
     if(y<middle) c.copy(dark).lerp(main,ease(low,middle,y))
     else c.copy(main).lerp(light,ease(middle,max(high,middle+1e-4),y))
+    if(quarters) {
+      // Neck, shoulders and the lower thighs, fading towards the face.
+      const x=at.getX(i),fore=ease(hips[0]+.35*(chest[0]-hips[0]),chest[0],x)*ease(nose[0],head[0]-.03*height,x)
+      c.lerp(quarters,ease(low*.5,middle*.8,y)*max(.75*fore,.4*ease(legs[1][0][1]+.04*height,legs[1][0][1]-.15*height,at.getY(i))))
+    }
     // The bare pad between the nostrils and the lips.
     if(muzzle) c.lerp(muzzle,ease(1.35,.75,Math.hypot(at.getX(i)-nx,at.getY(i)-ny)/reach))
     c.toArray(out,i*3)
@@ -78,10 +85,11 @@ export function repaintCoat(model,coat='red-hill') {
   if(!model?.parts||!coatKeys.includes(model.key)) throw new TypeError('Expected a cow, bull, buffalo or calf')
   if(typeof coat==='string'?!Object.hasOwn(coatTones,coat):!coat) throw new RangeError('Unknown coat: '+coat)
   if(model.parts[0].geo.attributes.uv) throw new TypeError('Textured models cannot be repainted yet')
-  const {main,dark,light,muzzle}=typeof coat==='string'?coatTones[coat]:coat
+  const {main,dark,light,muzzle,quarters}=typeof coat==='string'?coatTones[coat]:coat
   if(main==null) throw new RangeError('A coat needs a main colour')
   const base=new Color(main),o={main:base,dark:dark==null?base.clone().multiplyScalar(.35):new Color(dark),
-    light:light==null?base.clone().lerp(new Color(0xffffff),.18):new Color(light),muzzle:muzzle==null?null:new Color(muzzle)}
+    light:light==null?base.clone().lerp(new Color(0xffffff),.18):new Color(light),muzzle:muzzle==null?null:new Color(muzzle),
+    quarters:quarters==null?null:new Color(quarters)}
   const out=paint(model,o)
   if(model.distant) out.distant=paint(model.distant,o)
   if(model.close) out.close=paint(model.close,o)

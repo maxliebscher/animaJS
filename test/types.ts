@@ -96,6 +96,7 @@ import { makeWildlifeLayer, makeWildlifePose } from '../src/wildlife-motion.js'
 import type { WildlifeLayerStats } from '../src/wildlife-motion.js'
 import { addCloseDetail, type CloseDetailOptions } from '../src/detail.js'
 import { coatKeys, disposeCoat, repaintCoat, type CoatTones } from '../src/coat.js'
+import { addHorns, disposeHorns, type HornOptions } from '../src/horns.js'
 import { addHarness, disposeHarness, harnessKeys, type HarnessOptions } from '../src/harness.js'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2)
