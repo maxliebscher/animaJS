@@ -8,9 +8,9 @@ The [declarations](../src/index.d.ts) describe the core. It imports Three.js and
 
 ## Animal catalogue
 
-`animalSpecies` contains 315 immutable records with `key`, `kind`, `name`, `latin`, `pack` and `motion`. `animalPacks` gives 52 display labels, `animalPackFiles(pack)` returns the near and far filenames, and `birdKeys` selects the 82 bird entries. `farmAnimalKeys` selects all 95 farm and companion entries, including the small mammals that frequent barns. Bird records also give `length`, `span` in metres, `beat` in display cycles per second, `profile`, `habitat` and the default `activity`. The 84-key `insectSpecies` table is retained for existing hosts. Use the animal table to include both glow-worms, the house mosquito and the plumed midge.
+`animalSpecies` contains 318 immutable records with `key`, `kind`, `name`, `latin`, `pack` and `motion`. `animalPacks` gives 53 display labels, `animalPackFiles(pack)` returns the near and far filenames, and `birdKeys` selects the 82 bird entries. `farmAnimalKeys` selects all 98 farm and companion entries, including the small mammals that frequent barns. Bird records also give `length`, `span` in metres, `beat` in display cycles per second, `profile`, `habitat` and the default `activity`. The 84-key `insectSpecies` table is retained for existing hosts. Use the animal table to include both glow-worms, the house mosquito and the plumed midge.
 
-`animalLibrary(nearGltf, farGltf?)` and `loadAnimalWorld(nearUrl, farUrl?, manager?)` use the same validated format as the insect entry points below. `loadAnimalPack(baseFolder, pack, manager?)` resolves the pair for any of the 52 packs. Load one map per required pack and share its models. The 41 [additional packs](../assets/animals.json) cover these groups.
+`animalLibrary(nearGltf, farGltf?)` and `loadAnimalWorld(nearUrl, farUrl?, manager?)` use the same validated format as the insect entry points below. `loadAnimalPack(baseFolder, pack, manager?)` resolves the pair for any of the 53 packs. Load one map per required pack and share its models. The 42 [additional packs](../assets/animals.json) cover these groups.
 
 | Pack | Count | Motion |
 | --- | ---: | --- |
@@ -33,6 +33,7 @@ The [declarations](../src/index.d.ts) describe the core. It imports Three.js and
 | `farmyard`, `companions`, `cats` | 15 | Pigs, rabbits, dogs, kittens and adult cat breeds |
 | `paddock`, `dairy`, `pasture`, `smallholding` | 25 | Riding and working horses, cattle, sheep, goats, pigs and young stock |
 | `workingDogs`, `barnCats` | 8 | Dogs, a puppy and three barn cat coats |
+| `heritageDogs` | 3 | Airedale terrier, chow chow and Pomeranian in the type of about 1910 |
 | `rabbitry`, `farmSmall` | 7 | Rabbits, mice, rats and a guinea pig |
 | `farmWater`, `farmBirds` | 12 | Waterfowl, poultry, pigeon, quail and peafowl |
 
@@ -235,7 +236,7 @@ Distant weighted skins can also share a draw. The group allocates a block on dem
 
 ## Choose a site
 
-The [optional ecology module](../src/ecology.js) imports no renderer or GLB loader. Query it when streaming a tile, when conditions change or at scheduled activity boundaries. The 262 keys in `regionalAnimalKeys` have explicit presets in `habitatRules`. Other keys stay available in the manual catalogue.
+The [optional ecology module](../src/ecology.js) imports no renderer or GLB loader. Query it when streaming a tile, when conditions change or at scheduled activity boundaries. The 265 keys in `regionalAnimalKeys` have explicit presets in `habitatRules`. Other keys stay available in the manual catalogue.
 
 ```js
 import { animalSpecies } from 'animajs'
@@ -458,7 +459,7 @@ Species keys and their biological templates appear in the [catalogue](../src/spe
 
 ## Reproducible views
 
-Use `?catalog&pause` to open all 315 models or `?catalog=regional&pause` to start with the regional selection. Pass a pack key such as `?catalog=butterflies&pause` for one pack. Use `?catalog=birds&pause` for all 82 birds and `?catalog=farm&pause` for the farm and companion collection. Use `?catalog=sculpts&pause` to see the optional collection. Left and right change animal within the selection. Up and down change motion. Press **/** to search, use a short horizontal swipe to browse or drag to orbit. Use `?species=indian-peacock&activity=display&t=4.8&pause` for the bird with its train open, or `?species=peacock&t=3.2&pause` for the butterfly.
+Use `?catalog&pause` to open all 318 models or `?catalog=regional&pause` to start with the regional selection. Pass a pack key such as `?catalog=butterflies&pause` for one pack. Use `?catalog=birds&pause` for all 82 birds and `?catalog=farm&pause` for the farm and companion collection. Use `?catalog=sculpts&pause` to see the optional collection. Left and right change animal within the selection. Up and down change motion. Press **/** to search, use a short horizontal swipe to browse or drag to orbit. Use `?species=indian-peacock&activity=display&t=4.8&pause` for the bird with its train open, or `?species=peacock&t=3.2&pause` for the butterfly.
 
 Use `?living=cat`, `?living=rain` or another [encounter key](WILDLIFE.md#try-the-encounters) for the live simulation. A specimen accepts `?species=domestic-cat&activity=stalk&detail=close`. The detail choices are `auto`, `close`, `standard` and `far`.
 

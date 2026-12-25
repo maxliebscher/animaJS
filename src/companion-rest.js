@@ -15,7 +15,8 @@ const restingHeights={
   'siamese-cat':[261,322,327],  'siamese-kitten':[294,365,415],  'bernese-mountain-dog':[491,513,348],
   'farm-dog':[422,445,243],  'farm-terrier':[472,504,257],  'labrador':[451,475,317],
   'puppy':[502,538,307],  'black-cat':[391,392,354],  'white-cat':[387,388,354],
-  'calico-cat':[384,384,354]
+  'calico-cat':[384,384,354],  'airedale-terrier':[402,440,352],
+  'chow-chow':[608,630,616],  'pomeranian':[672,722,706]
 }
 
 // Fold the forearm under the sternum. Solve the forward distance from

@@ -83,10 +83,11 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
   const {key}=model
   const fox=key==='red-fox',bear=key==='brown-bear',short=key==='dachshund'
   const berner=key==='bernese-mountain-dog',farmDog=key==='farm-dog',terrier=key==='farm-terrier',lab=key==='labrador',puppy=key==='puppy'
+  const airedale=key==='airedale-terrier',chow=key==='chow-chow',pom=key==='pomeranian',spitz=chow||pom
   const bandit=key==='raccoon'||key==='raccoon-dog'
   // Short necks fold the ears into the shoulders if the head curls far round.
   const thickNeck=key==='brown-bear'||key==='raccoon'
-  const dog=farmDogs.has(key),drop=berner||farmDog||lab||puppy||terrier
+  const dog=farmDogs.has(key),drop=berner||farmDog||lab||puppy||terrier||airedale
   const kitten=key.endsWith('kitten'),persian=key.startsWith('persian-')
   const siam=key.startsWith('siamese-'),forest=key.startsWith('norwegian-')
   const feline=felineKey(key)
@@ -102,11 +103,11 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
   const half=hips.clone().lerp(chest,0.5)
   const restSpan=(chest.x-hips.x)*.5
   const tempo=anchors.tempo??(fox?1.07:1)
-  const stride=short?.563:terrier?.827:puppy?.728:berner?.96:lab?1.02:farmDog?1.04:bear?.896:bandit?.784:fox?1.043:canine?1.106:walk[key]/(scale*gaits.walk[0]*gaits.walk[1])
+  const stride=short?.563:terrier?.827:puppy?.728:berner?.96:lab?1.02:farmDog?1.04:airedale?.96:chow?.83:pom?.76:bear?.896:bandit?.784:fox?1.043:canine?1.106:walk[key]/(scale*gaits.walk[0]*gaits.walk[1])
   const leg=-model.foot/(.215*scale)
   const H=-model.foot
   const bearFore=bear?makeBearFore(H):null
-  const trackPower=short?.547:puppy?.78:terrier?.88:berner?.91:lab?.96:bear?.56:bandit?.757:persian?.822:kitten?.915:1
+  const trackPower=short?.547:puppy?.78:terrier?.88:berner?.91:lab?.96:airedale?.98:chow?.74:pom?.8:bear?.56:bandit?.757:persian?.822:kitten?.915:1
   const retrieverClock=.33+.67*sqrt(H/.503)
   const bed=restGeometry(key,H,legs[0])
   // A forward-facing chin rests on a different part of the ruff.
@@ -302,7 +303,7 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
     const spacing=catJog?clamp(
       .42*felineTrotTravel(key)+.214*H-(legs[0][3].x-legs[2][3].x),0,.258*H)*weight:
       strideFit&&trotting?clamp(
-        .53*(path?canidTravel(key,mode):speed*period)+.259*H-(legs[0][3].x-legs[2][3].x),0,.393*H)*weight:0
+        .53*(path?canidTravel(key,mode):speed*period)+.259*H-(legs[0][3].x-legs[2][3].x),0,(airedale?.425:.393)*H)*weight:0
     const track=running?(feline?catRun:dogRun):trotting?trot:step
     const unit=mod(cycleAt,1)
     // A watch dog barks from a planted stance. Once it faces the
@@ -412,7 +413,7 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
     rib.y+=counter
     hip.y-=counter
     if(sit){
-      hip.y=H*(short?.501:bear?(anchors.restHip??.581):bandit?(key==='raccoon'?.599:.582):key==='border-collie'?.38:berner?.402:puppy?.407:terrier?.381:canine?.363:persian?kitten?.565:.532:forest?kitten?.445:.413:kitten?.354:key==='wildcat'?.363:.33)-h
+      hip.y=H*(short?.501:bear?(anchors.restHip??.581):bandit?(key==='raccoon'?.599:.582):key==='border-collie'?.38:berner?.402:puppy?.407:terrier?.381:chow?.522:pom?.624:canine?.363:persian?kitten?.565:.532:forest?kitten?.445:.413:kitten?.354:key==='wildcat'?.363:.33)-h
       if(restPose){
         const lift=((nap?napLevel:1)-restLevel)*sit
         hip.y=interpolate(hips.y+H*lift,hip.y,sit)
@@ -537,6 +538,8 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
       skull.x+=H*.12*power
       if(chin&&!recline)skull.y=interpolate(skull.y,(bed?.chin??H*(bear?anchors.restHead??.487:.406))-h,chin)
       if(thickNeck)skull.x+=H*(bear?.137:.094)*nap
+      // Lay the chin on the forepaws and keep the ears clear of the ruff.
+      if(spitz)skull.x+=H*.16*nap
       if(nap&&anchors.chinDepth)skull.y=max(skull.y,anchors.chinDepth-h)
       if(listening){
         const radius=(head.x-chest.x)*.46
@@ -553,7 +556,7 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
         // their excursion from the neutral angle of this neck. Otherwise
         // the muzzle drops into the wrists on short, thick-necked breeds.
         const neutral=Math.atan2(head.y-chest.y,head.x-chest.x)
-        const angle=.312+.214*(neutral-.541)+headDir*backScale
+        const angle=.312+.214*(neutral-.541)+headDir*backScale+(spitz?.13:0)+(pom?.28*bell(0,30,tick):chow?.06*bell(0,30,tick):0)
         temp.set(cos(angle),sin(angle),0).multiplyScalar(neckReach).add(rib)
         skull.lerp(temp,leap)
         gaze=interpolate(gaze,-.114+.564*headDir,leap)
@@ -663,6 +666,11 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
     const neckAngle=Math.atan2(skull.y-rib.y,skull.x-rib.x)-Math.atan2(head.y-chest.y,head.x-chest.x)
     scruff.copy(rib).lerp(skull,0.428)
     scruff.y-=0.003*scale
+    if(spitz){
+      // The deep ruff sinks with the head instead of closing over the ears.
+      scruff.y-=H*.17*chin
+      scruff.x-=H*.07*chin
+    }
     if(feline&&(!nap||recline)){
       // Distribute motion across the same material point on the ribs and
       // skull. The chin can turn without dragging a strip of chest sideways.
@@ -756,11 +764,26 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
         pitch=interpolate(pitch,.001*interpolate(base,tip,smooth(.168,.951,u)),cross)
       }
       pitch=interpolate(pitch,-.657+.713*u,tailRest)
+      // A docked terrier tail stands on the croup. It dips a little at speed.
+      if(airedale)pitch=interpolate(pitch,1.13-.29*run-.16*crouch+.13*u+.04*sin(time*2.761-u*2.87),1-.86*tailRest)
       const wave=(persian?.117:feline?.239:.157)*sin(2.62*time-3.8*u+phase)+.12*weight*sin(beat-3.5*u)+
         (short&&!gait&&mode!=='jump'?(1-rest)*(.00074+.00062*u)*readTrack(tailWag,mod(time*1.63-.193*u+phase/TAU,1),0,true):
          dog?(.141+.513*pant)*sin(10.47*time-u*1.93+phase):0)
       const yaw=wave*(1-.724*leap)*(1-.871*tailRest)+tailRest*(.12+(canid?2.176:2.724)*smooth(-.043,.927,u))
         +(persian?.119:forest?.259:feline?.47:.193)*u*u*sin(time*4.43-u*2.75)*(1-tailRest*.854)
+      if(spitz){
+        // The plume follows the line of the back in every action. Roll it
+        // forward through more than a right angle. Euler angles keep the
+        // hair from twisting as the links pass over the vertical.
+        const curl=(chow?1.06:.92)+(chow?2.46:2.34)*smooth(-.06,chow?.62:.54,u)-(chow?.34:.12)*smooth(.6,1,u)
+        const carry=curl-(chow?1.02:.68)*sit*smooth(.05,.7,u)+slope*(.35+.65*u)-.07*run*(1-u)+.035*sin(beat*2-2.4*u)*weight+.02*breath
+        const lean=(chow?.34:.16)*smooth(.1,.8,u)+.4*wave*(1-.8*tailRest)*(1-.5*u)
+        target.set(-cos(lean)*cos(carry),sin(carry),sin(lean)*cos(carry)).multiplyScalar(link).add(tip)
+        delta(10+i,hinge,tip,0,lean,-carry)
+        tip.copy(target)
+        hinge.x-=link
+        continue
+      }
       const clearance=anchors.brush?anchors.brush*(short?1.12:persian||forest?1.537:feline?1.158:berner?1.53:1.284):scale*(fox?.049:.018)
       if(tailRest&&bed){
         // Lay the brush down progressively. A fixed angular curl can
@@ -1032,7 +1055,7 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
             const lift=release*max(.027*H,clearance)
             D.y=interpolate(height+lift+(fore?.297:.765)*tuck,D.y,flex*(fore?.613:.352))
             // The ruff occupies more of the folded wrist's arc on these builds.
-            if(fore)D.y-=H*arc*(bandit?.263:berner?.206:.137)*bell(-17,21,tick)
+            if(fore)D.y-=H*arc*(pom?.38:chow?.31:bandit?.263:berner?.206:.137)*bell(-17,21,tick)
           }
         }
       } else {
@@ -1121,7 +1144,7 @@ export function makeCarnivore({model,ground=makeSurface(),path,activity='walk',p
       if(sit&&fore)A.y+=H*(short?.042:bear?.019:bandit?.065:canine?.077:.111)*sit
       if(restPose&&fore)A.y+=H*.095*(rest-restPose.elbows[i])
       const shin=c0.distanceTo(d)
-      let tilt=(fore?-.283:-.449)-flex*(fore?.348:.267)+
+      let tilt=(fore?-.283:chow?-.27:-.449)-flex*(fore?.348:.267)+
         clamp(-excursion/scale*(fore?4.6:3.37),-.64,1.02)-nap*.861
       if(fore&&sit&&!groom)tilt=interpolate(tilt,-.131,sit)
       if(!fore&&(rest||restPose))tilt=interpolate(tilt,-1.271-.219*sit,restPose?.hock??rest)

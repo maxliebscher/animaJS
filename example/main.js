@@ -211,7 +211,7 @@ async function start() {
       'domestic-quail':'dust','guinea-fowl':'dust',hen:'dust'})[species]??
       ({deer:'deer',boars:'boar',highlands:'ridge',predators:'wolf',mustelids:'sett',gamebirds:'flush',riverbank:'lodge',
         equines:'stable',flock:'pasture',cattle:'pasture',poultry:'yard',companions:'kittens',cats:'kittens',farmyard:'wallow',
-        workingDogs:'watchdog',barnCats:'granary',rabbitry:'rabbitry',farmBirds:'yard',farmWater:'ducklings',pasture:'sheepdog',
+        workingDogs:'watchdog',heritageDogs:'watchdog',barnCats:'granary',rabbitry:'rabbitry',farmBirds:'yard',farmWater:'ducklings',pasture:'sheepdog',
         dairy:'grazing',paddock:'rolling',smallholding:'wallow'})[entry.pack]??
       ({amphibian:'frog',fish:'stream',reptile:'bask',mollusc:'night'})[entry.kind]??'rain'
     $('fieldLink').href='?living='+destination+'&backend='+settings.backend+(settings.sculpt?'&sculpt=1':'')

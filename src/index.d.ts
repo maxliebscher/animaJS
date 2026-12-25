@@ -671,6 +671,7 @@ export const animalPacks: Readonly<typeof insectPacks & {
   barnCats: 'Barn cats'
   rabbitry: 'Garden rabbits'
   farmSmall: 'Barn rodents & cavies'
+  heritageDogs: 'Heritage dogs, about 1910'
 }>
 
 export type AnimalPackKey = keyof typeof animalPacks
@@ -889,6 +890,9 @@ export type RegionalAnimalIdentity =
   | { key: 'farm-terrier'; pack: 'workingDogs'; kind: 'mammal'; motion: 'stride' }
   | { key: 'labrador'; pack: 'workingDogs'; kind: 'mammal'; motion: 'stride' }
   | { key: 'puppy'; pack: 'workingDogs'; kind: 'mammal'; motion: 'stride' }
+  | { key: 'airedale-terrier'; pack: 'heritageDogs'; kind: 'mammal'; motion: 'stride' }
+  | { key: 'chow-chow'; pack: 'heritageDogs'; kind: 'mammal'; motion: 'stride' }
+  | { key: 'pomeranian'; pack: 'heritageDogs'; kind: 'mammal'; motion: 'stride' }
   | { key: 'black-cat'; pack: 'barnCats'; kind: 'mammal'; motion: 'stride' }
   | { key: 'white-cat'; pack: 'barnCats'; kind: 'mammal'; motion: 'stride' }
   | { key: 'calico-cat'; pack: 'barnCats'; kind: 'mammal'; motion: 'stride' }
@@ -940,7 +944,7 @@ export const regionalAnimalKeys: readonly RegionalAnimalKey[]
 export type FarmAnimalKey = 'domestic-cat' | Extract<AnimalSpeciesIdentity, {
   pack: 'equines' | 'cattle' | 'flock' | 'farmyard' | 'companions' | 'cats' | 'poultry' | 'farmWater' | 'farmBirds'
     | 'paddock' | 'dairy' | 'pasture' | 'smallholding'
-    | 'workingDogs' | 'barnCats' | 'rabbitry' | 'farmSmall'
+    | 'workingDogs' | 'heritageDogs' | 'barnCats' | 'rabbitry' | 'farmSmall'
 }>['key']
 export const farmAnimalKeys: readonly FarmAnimalKey[]
 
@@ -1039,7 +1043,7 @@ export interface AnimalMotionBaseOptions {
 export type CarnivoreGait = 'walk' | 'stalk' | 'trot' | 'run' | 'jump' | 'sit' | 'groom' | 'sleep' | 'idle'
 export type CarnivoreActivityFor<K extends AnimalSpeciesKey> = CarnivoreGait
   | (K extends 'border-collie' | 'shepherd-dog' | 'dachshund' | 'bernese-mountain-dog' | 'farm-dog'
-    | 'farm-terrier' | 'labrador' | 'puppy' ? 'pant' | 'bark' : K extends 'wolf' ? 'pant' : never)
+    | 'farm-terrier' | 'labrador' | 'puppy' | 'airedale-terrier' | 'chow-chow' | 'pomeranian' ? 'pant' | 'bark' : K extends 'wolf' ? 'pant' : never)
   | (K extends 'border-collie' ? 'herd' : never)
   | (K extends 'red-fox' | 'wildcat' | 'lynx' | `${string}-cat` | `${string}kitten` ? 'pounce' : never)
   | (K extends 'brown-bear' | 'raccoon' ? never : 'rise')

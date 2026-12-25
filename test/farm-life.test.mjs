@@ -16,7 +16,7 @@ function shepherd(x,z,options={}){
 
 test('the farm collection spans the yard, its working animals and its small visitors',()=>{
   const keys=new Set(farmAnimalKeys)
-  assert.equal(keys.size,95)
+  assert.equal(keys.size,98)
   assert.equal(keys.size,farmAnimalKeys.length)
   assert.equal(farmAnimalKeys.filter(k=>rules[k].juvenile).length,23)
   for(const k of keys){
