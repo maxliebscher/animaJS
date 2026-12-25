@@ -44,20 +44,40 @@ function tailor(model,geo,coarse) {
   }
   const corner=i=>geo.index?geo.index.getX(i):i
   const triangles=(geo.index?.count??p.count)/3
+  // Plain copies: a strap asks for the whole coat many times over.
+  const xyz=new Float64Array(3*p.count),corners=new Uint32Array(3*triangles)
+  for(let i=0;i<p.count;i++) {xyz[3*i]=p.getX(i);xyz[3*i+1]=p.getY(i);xyz[3*i+2]=p.getZ(i)}
+  for(let i=0;i<corners.length;i++) corners[i]=corner(i)
+  const areas=new Map()
+  /** Vertices and whole triangles that belong to a set of bones. */
+  function partOf(bones) {
+    let a=areas.get(bones)
+    if(!a) {
+      const held=Uint8Array.from(main,b=>bones.has(b)?1:0),faces=[],points=[]
+      for(let i=0;i<held.length;i++) if(held[i]) points.push(i)
+      for(let i=0;i<corners.length;i+=3) if(held[corners[i]]&&held[corners[i+1]]&&held[corners[i+2]]) faces.push(corners[i],corners[i+1],corners[i+2])
+      areas.set(bones,a={faces:Uint32Array.from(faces),points:Uint32Array.from(points)})
+    }
+    return a
+  }
 
   /** Outline of the coat in a plane, seen along its normal. Null if the plane misses it. */
   function slice(origin,normal,bones) {
     const side=abs(normal.y)>.9?v(1,0,0):v(0,1,0)
     const up=side.addScaledVector(normal,-side.dot(normal)).normalize(),right=up.clone().cross(normal)
-    const d=[0,0,0],at=[v(),v(),v()],points=[],q=v()
-    for(let t=0;t<triangles;t++) {
-      if(!bones.has(main[corner(3*t)])||!bones.has(main[corner(3*t+1)])||!bones.has(main[corner(3*t+2)])) continue
-      for(let j=0;j<3;j++) d[j]=at[j].fromBufferAttribute(p,corner(3*t+j)).sub(origin).dot(normal)
+    const {faces}=partOf(bones),d=[0,0,0],at=[[0,0,0],[0,0,0],[0,0,0]],points=[]
+    for(let t=0;t<faces.length;t+=3) {
+      for(let j=0;j<3;j++) {
+        const k=3*faces[t+j],q=at[j]
+        q[0]=xyz[k]-origin.x;q[1]=xyz[k+1]-origin.y;q[2]=xyz[k+2]-origin.z
+        d[j]=q[0]*normal.x+q[1]*normal.y+q[2]*normal.z
+      }
+      if(d[0]>0&&d[1]>0&&d[2]>0||d[0]<0&&d[1]<0&&d[2]<0) continue
       for(let j=0;j<3;j++) {
         const k=(j+1)%3
         if(d[j]*d[k]>=0) continue
-        q.lerpVectors(at[j],at[k],d[j]/(d[j]-d[k]))
-        points.push([q.dot(right),q.dot(up)])
+        const a=at[j],b=at[k],u=d[j]/(d[j]-d[k]),x=a[0]+(b[0]-a[0])*u,y=a[1]+(b[1]-a[1])*u,z=a[2]+(b[2]-a[2])*u
+        points.push([x*right.x+y*right.y+z*right.z,x*up.x+y*up.y+z*up.z])
       }
     }
     if(points.length<3) return null
@@ -94,9 +114,9 @@ function tailor(model,geo,coarse) {
     let best=-1,d=Infinity
     if(coarse) {
       let list=null
-      for(let i=0;i<triangles;i++) {
-        const c=[corner(3*i),corner(3*i+1),corner(3*i+2)]
-        if(!c.every(k=>bones.has(main[k]))) continue
+      const {faces}=partOf(bones)
+      for(let i=0;i<faces.length;i+=3) {
+        const c=[faces[i],faces[i+1],faces[i+2]]
         face.setFromAttributeAndIndices(p,...c)
         const e=face.closestPointToPoint(at,touch).distanceToSquared(at)
         if(e>=d||!face.getBarycoord(touch,shares)) continue
@@ -105,9 +125,8 @@ function tailor(model,geo,coarse) {
       }
       if(list) return strongest(list)
     }
-    for(let i=0;i<p.count;i++) {
-      if(!bones.has(main[i])) continue
-      const e=(p.getX(i)-at.x)**2+(p.getY(i)-at.y)**2+(p.getZ(i)-at.z)**2
+    for(const i of partOf(bones).points) {
+      const e=(xyz[3*i]-at.x)**2+(xyz[3*i+1]-at.y)**2+(xyz[3*i+2]-at.z)**2
       if(e<d) {d=e;best=i}
     }
     return strongest(influences(best))
@@ -236,7 +255,7 @@ function tailor(model,geo,coarse) {
       .setAttribute('color',join(geo.attributes.color,col,Float32Array))
       .setAttribute('skinIndex',join(ids,bone,Uint16Array)).setAttribute('skinWeight',join(weights,blend,Float32Array))
     const faces=new (mass>65535?Uint32Array:Uint16Array)(3*triangles+index.length)
-    for(let i=0;i<3*triangles;i++) faces[i]=corner(i)
+    for(let i=0;i<3*triangles;i++) faces[i]=corners[i]
     index.forEach((k,i)=>{faces[3*triangles+i]=k+count})
     out.setIndex(new BufferAttribute(faces,1))
     out.computeBoundingSphere()
