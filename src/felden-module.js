@@ -5,7 +5,7 @@
 function readSignal(signals, key, fallback) {
   if (!signals) return fallback;
   const val = typeof signals.get === 'function' ? signals.get(key) : signals[key];
-  return val !== undefined ? val : fallback;
+  return typeof val === 'number' && Number.isFinite(val) ? val : fallback;
 }
 
 export function createWildlifeModule({
@@ -14,6 +14,11 @@ export function createWildlifeModule({
   cadence = 1,
   onUpdate,
 } = {}) {
+  if (typeof id !== 'string' || !id) throw new TypeError('Wildlife module id must be a non-empty string');
+  if (typeof priority !== 'number' || !Number.isFinite(priority)) throw new TypeError('priority must be a finite number');
+  if (!Number.isInteger(cadence) || cadence < 1) throw new RangeError('cadence must be a positive integer');
+  if (onUpdate !== undefined && typeof onUpdate !== 'function') throw new TypeError('onUpdate must be a function');
+
   const env = {
     time: 0,
     season: 0,
@@ -23,6 +28,7 @@ export function createWildlifeModule({
   };
 
   let hostCtx = null;
+  let disposed = false;
 
   return {
     id,
@@ -31,10 +37,12 @@ export function createWildlifeModule({
     cadence,
 
     init(ctx) {
+      disposed = false;
       hostCtx = ctx ?? null;
     },
 
     update(dt, ctx) {
+      if (disposed) return;
       const activeCtx = ctx ?? hostCtx;
       const signals = activeCtx?.signals;
 
@@ -48,6 +56,7 @@ export function createWildlifeModule({
     },
 
     dispose() {
+      disposed = true;
       hostCtx = null;
     },
   };

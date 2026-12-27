@@ -1183,3 +1183,31 @@ export interface AnimalGroupOptions {
 export function makeAnimalGroup(parent: Object3D, model: AnimalModel, capacity: number, options?: AnimalGroupOptions): AnimalGroup
 export function makeAnimalView(options?: InsectViewOptions): AnimalView
 export function makeAnimalMotion<K extends AnimalSpeciesKey>(options: AnimalMotionOptions<K>): AnimalMotion<K>
+
+export interface WildlifeEnv {
+  time: number
+  season: number
+  rainIntensity: number
+  temperatureC: number
+  windSpeed: number
+}
+export interface WildlifeModuleContext {
+  signals?: { get?(key: string): unknown; [key: string]: unknown }
+  [key: string]: unknown
+}
+export interface WildlifeModuleOptions {
+  id?: string
+  priority?: number
+  cadence?: number
+  onUpdate?: (env: WildlifeEnv, dt: number, ctx: WildlifeModuleContext | null) => void
+}
+export interface WildlifeModule {
+  readonly id: string
+  readonly version: string
+  readonly priority: number
+  readonly cadence: number
+  init(ctx?: WildlifeModuleContext | null): void
+  update(dt: number, ctx?: WildlifeModuleContext | null): void
+  dispose(): void
+}
+export function createWildlifeModule(options?: WildlifeModuleOptions): WildlifeModule
