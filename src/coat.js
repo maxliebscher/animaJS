@@ -17,7 +17,7 @@ export const coatTones=Object.freeze({
 })
 const EYES=new Set([7,8]),HORN=12,NOSTRIL=13,JAW=9
 const luminance=(a,i)=>.2126*a.getX(i)+.7152*a.getY(i)+.0722*a.getZ(i)
-const ease=(a,b,x)=>{const t=min(1,max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+const ease=(a,b,x)=>{if(a===b)return x<a?0:1;const t=min(1,max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
 
 /** Sort the vertices of one level into coat, nostrils and everything that keeps its colour. */
 function sort(lod) {
@@ -98,5 +98,6 @@ export function repaintCoat(model,coat='red-hill') {
 
 /** Releases the geometry of one repainted copy. The original and the shared material stay. */
 export function disposeCoat(model) {
-  for(const lod of [model,model.distant,model.close]) lod?.parts[0].geo.dispose()
+  if(!model) return
+  for(const lod of [model,model.distant,model.close]) lod?.parts?.[0]?.geo?.dispose()
 }
