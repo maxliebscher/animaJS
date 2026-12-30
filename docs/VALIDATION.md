@@ -1,6 +1,6 @@
 # Rendering and performance
 
-These runs used Chrome on Windows, Three.js 0.185.1, Node.js 24 and Playwright 1.60.0. WebGL 2 used ANGLE D3D11 on an NVIDIA GeForce RTX 3080 Laptop GPU. WebGPU used the native NVIDIA adapter. The test rejects a WebGL fallback when native WebGPU is requested.
+The browser measurements below used Chrome on Windows, Three.js 0.185.1, Node.js 24 and Playwright 1.60.0. WebGL 2 used ANGLE D3D11 on an NVIDIA GeForce RTX 3080 Laptop GPU. WebGPU used the native NVIDIA adapter. The test rejects a WebGL fallback when native WebGPU is requested.
 
 ## Distant draws
 
@@ -12,7 +12,7 @@ Choose a capacity close to the expected visible population. The optional batched
 
 ### File sizes
 
-The 106 standard GLBs total 278,965,388 bytes. The 53 distant files together total 17,021,816 bytes. A flock of farmland birds can start with one 398,196-byte file. File sizes, model counts and checksums are in the [core](../assets/insects.json), [extended](../assets/extended.json) and [wildlife](../assets/animals.json) manifests.
+The 110 standard GLBs total 295,799,680 bytes. The 55 distant files together total 17,516,716 bytes. A flock of farmland birds can start with one 398,196-byte file. File sizes, model counts and checksums are in the [core](../assets/insects.json), [extended](../assets/extended.json) and [wildlife](../assets/animals.json) manifests.
 
 The [ten new farm packs](REGIONS.md#farm-and-yard) account for 53,951,420 bytes of near geometry and 2,914,356 bytes of distant geometry. All five working dogs share one 285,516-byte distant pack.
 
@@ -20,13 +20,46 @@ The online specimen viewer requests a standard pair or one optional sculpt on fi
 
 ## Collection coverage
 
-- `npm test` covers assembly, motion, deterministic replay, shared resources and the TypeScript API. Each of the 53 distant files also works alone. Birds have habitat and flight poses except for the five young birds that cannot fly. Motion checks include contact on slopes and inverted terrain, replay across different frame rates, growing young and limb continuity.
+- `npm test` covers assembly, motion, deterministic replay, shared resources and the TypeScript API. Each of the 55 distant files also works alone. Birds have habitat and flight poses except for the five young birds that cannot fly. Motion checks include contact on slopes and inverted terrain, replay across different frame rates, growing young and limb continuity.
 - Farm checks trace the muzzle and feeding point of 27 mother and young pairings from both sides. A separate check samples both ends of a kneeling Haflinger and Friesian against the ground, including the tail as each horse rises. A separate test interrupts a roll with rain. The tests also exercise both directions of the shoreline transition for seven farm birds and reverse a six-sheep drive.
 - The [sculpt tests](https://github.com/maxliebscher/animaJS/blob/main/test/sculpts.test.mjs) bind each GLB and sample every supported action at both resolutions. They also measure edge stretch in selected poses. A separate horse test samples 24 poses each for walk, trot, canter, gallop, jump and grazing. The [feline tests](https://github.com/maxliebscher/animaJS/blob/main/test/carnivores.test.mjs) follow the raised paw through three grooming strokes and a pause at 120 samples per second.
-- `npm run collection` covers every model on a plane at 3.2 s and on a globe at 1.16 s, at 640 × 416 on both renderers. The 1,260 comparisons match time, camera, wind, season, weather and hour against a hidden control. Near views used 1–15 animal draws and 2,213–63,692 triangles. The swimming swan used eight draws and 34,612 triangles. The domestic cat used one draw and 53,563 triangles, the horse one and 52,064, and the Roman snail one and 35,226. The peacock used 12 draws and 44,776 triangles. Four of those draws carried 17 moving train sectors. Ripples, reflections and shadows have separate counters.
+- `npm run collection` covers every model on a plane at 3.2 s and on a globe at 1.16 s, at 640 × 416 on both renderers. The 315-model run made 1,260 comparisons against hidden controls matched for time, camera, wind, season, weather and hour. Near views used 1–15 animal draws and 2,213–63,692 triangles. The swimming swan used eight draws and 34,612 triangles. The domestic cat used one draw and 53,563 triangles, the horse one and 52,064, and the Roman snail one and 35,226. The peacock used 12 draws and 44,776 triangles. Four of those draws carried 17 moving train sectors. Ripples, reflections and shadows have separate counters.
 - `npm run ecology` exercises 21 cases per renderer, including weather, moisture, water access, light pollution, activity filters, harvesting, hunting, mobile layout and occlusion. The hunter samples the target's position at impact. A hidden or out-of-range target can escape.
 - `npm run check:pages` verifies the built site under the repository path. The default view should request just the two core GLBs. It also checks the birds menu, every model pack, the optional sculpts, a hunt, swimming, a snail, the cat’s pounce, the school of fish and the minimal scene. The live check samples packs on demand.
 - `npm run qa` covers offline use, notices, renderer switching, four minimal-host views, 14 viewport sizes and 64 core specimen views. A paused viewer with no changes submits no frames. Playback uses a 30 or 60 fps cap.
+
+## River and sea
+
+The standard skin uses one draw per animal. Instanced copies share one draw per occupied distance level. Counts exclude shadows and the optional close coat.
+
+| Animal | Near triangles | Near draws | Far triangles | Far draws |
+| --- | ---: | ---: | ---: | ---: |
+| Atlantic herring | 32,164 | 1 | 228 | 1 |
+| Brown trout | 30,200 | 1 | 992 | 1 |
+| Moon jellyfish | 42,908 | 1 | 1,216 | 1 |
+| European eel | 28,154 | 1 | 1,054 | 1 |
+| Atlantic mackerel | 42,200 | 1 | 414 | 1 |
+| Atlantic cod | 45,268 | 1 | 1,040 | 1 |
+| European sea bass | 32,260 | 1 | 992 | 1 |
+| Common stingray | 33,692 | 1 | 1,612 | 1 |
+| Shore crab | 39,200 | 1 | 2,287 | 1 |
+| Common starfish | 61,628 | 1 | 1,536 | 1 |
+| Harbour seal | 77,944 | 1 | 2,218 | 1 |
+
+`node tools/school-bench.mjs` measures CPU time in milliseconds on the distant pack. A tick advances the school by 1/30 s over a sloping bed with one obstacle and a moving predator. Submission fills instance matrices and stroke weights for the entire school. It excludes GPU uploads and rendering. The table gives the median of three runs for each statistic on a Core i7-11800H with Node 24.14.0 on Windows x64. Each run warms up for 45 ticks and measures 120.
+
+| Species | Fish | Tick median | Tick p95 | Submit median | Submit p95 | Triangles | Draws |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Herring | 500 | 0.250 | 0.380 | 0.061 | 0.115 | 114,000 | 1 |
+| Herring | 2,000 | 1.352 | 1.702 | 0.287 | 0.423 | 456,000 | 1 |
+| Herring | 5,000 | 3.580 | 4.327 | 0.721 | 1.070 | 1,140,000 | 1 |
+| Mackerel | 500 | 0.305 | 0.470 | 0.070 | 0.129 | 207,000 | 1 |
+| Mackerel | 2,000 | 1.475 | 1.841 | 0.292 | 0.417 | 828,000 | 1 |
+| Mackerel | 5,000 | 3.781 | 4.703 | 0.714 | 0.978 | 2,070,000 | 1 |
+
+The [motion tests](../test/sea-life.test.mjs) check stroke amplitudes, segment lengths, surface contacts, school replay and whole-body clearance. The same seed, tick and host inputs reproduce the same state across different display rates. A 200-tick check follows 5,000 mackerel past a ledge with two obstacles, a moving predator and a changing surface. It checks all one million positions against the bed and surface and checks the spacing of fish below the ledge.
+
+For a hardware check, run `node tools/sea-check.mjs` from the source directory. It captures three views of each animal, matched views of the trout dart, bell contraction, ray fin wave and seal stroke, a cod crossing each school, single and multiple instances at both distances, and draw counts at all three school sizes. With hardware timestamps, the reports also give median and p95 GPU milliseconds for each isolated school at 1,440 × 900. Each run uses six warm-up frames and up to 24 samples at a fixed camera distance in body lengths. This includes the clear and output transform. An unavailable timer gives `null`. Inspect the WebGL 2 and WebGPU images and reports under `test-results/` for fin transparency, flashes on turns, the jelly's internal structures and the change of distance.
 
 ## Living habitats
 

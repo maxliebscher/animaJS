@@ -673,13 +673,13 @@
       "source": "animaJS",
       "near": {
         "file": "animals-freshwater.glb",
-        "bytes": 1468216,
-        "sha256": "2ede98b82823f51d7166db97691227b2505ba14b3e86c387e8e5414047258f88"
+        "bytes": 3388976,
+        "sha256": "198aee70a601aad5433f6006b23d52e6f736cc66b35a1ef89f45739273f4ab77"
       },
       "far": {
         "file": "animals-freshwater-far.glb",
-        "bytes": 94060,
-        "sha256": "1ed38b2d5abe4dcde310d78e896a6005a8c5616fecfbc6a91e2069625e26e235"
+        "bytes": 178900,
+        "sha256": "e3e1ddab33230fc1280613f80f78aecb38d20678ff555bbf4c00d3dbfacf0b98"
       },
       "entries": [
         {
@@ -694,6 +694,20 @@
           "span": 0.064,
           "near": 21734,
           "far": 1376,
+          "parts": 1
+        },
+        {
+          "key": "brown-trout",
+          "span": 0.32,
+          "near": 30200,
+          "far": 992,
+          "parts": 1
+        },
+        {
+          "key": "european-eel",
+          "span": 0.5,
+          "near": 28154,
+          "far": 1054,
           "parts": 1
         }
       ]
@@ -2264,6 +2278,99 @@
           "span": 0.4607344,
           "near": 47894,
           "far": 1978,
+          "parts": 1
+        }
+      ]
+    },
+    "marine": {
+      "source": "animaJS",
+      "near": {
+        "file": "animals-marine.glb",
+        "bytes": 6141232,
+        "sha256": "dffd426ce5fa4c99bf68e443e3466638bafd4dac09229d75296895bf74db1578"
+      },
+      "far": {
+        "file": "animals-marine-far.glb",
+        "bytes": 145628,
+        "sha256": "9a0b708ebe9dd242a322874f33ed01fe51798499840b85be8dd972eaf01ba8c5"
+      },
+      "entries": [
+        {
+          "key": "atlantic-herring",
+          "span": 0.26,
+          "near": 32164,
+          "far": 228,
+          "parts": 1
+        },
+        {
+          "key": "atlantic-mackerel",
+          "span": 0.355,
+          "near": 42200,
+          "far": 414,
+          "parts": 1
+        },
+        {
+          "key": "atlantic-cod",
+          "span": 0.42,
+          "near": 45268,
+          "far": 1040,
+          "parts": 1
+        },
+        {
+          "key": "european-sea-bass",
+          "span": 0.45,
+          "near": 32260,
+          "far": 992,
+          "parts": 1
+        },
+        {
+          "key": "common-stingray",
+          "span": 0.9400000000000001,
+          "near": 33692,
+          "far": 1612,
+          "parts": 1
+        }
+      ]
+    },
+    "coast": {
+      "source": "animaJS",
+      "near": {
+        "file": "animals-coast.glb",
+        "bytes": 8277400,
+        "sha256": "9791d0a9a48dc15e0b9e3b5716ce343d40e98b0f234d54df4b903bb7e69cf5c2"
+      },
+      "far": {
+        "file": "animals-coast-far.glb",
+        "bytes": 264432,
+        "sha256": "1b1589a29ee5f8cff260f3934fc6665c23ad0cff95d3a8d201252c581cfafdc9"
+      },
+      "entries": [
+        {
+          "key": "moon-jellyfish",
+          "span": 0.188,
+          "near": 42908,
+          "far": 1216,
+          "parts": 1
+        },
+        {
+          "key": "shore-crab",
+          "span": 0.14,
+          "near": 39200,
+          "far": 2287,
+          "parts": 1
+        },
+        {
+          "key": "common-starfish",
+          "span": 0.18,
+          "near": 61628,
+          "far": 1536,
+          "parts": 1
+        },
+        {
+          "key": "harbour-seal",
+          "span": 1.6,
+          "near": 77944,
+          "far": 2218,
           "parts": 1
         }
       ]

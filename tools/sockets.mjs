@@ -16,7 +16,7 @@ export function faceSurface(geometry,xMin,angle=0){
       p.setXYZ(i,c*x-s*z,p.getY(i),s*x+c*z)
     }
   }
-  const rows=[]
+  const rows=[],channels=geometry.attributes.color?.itemSize??3
   for(let i=0;i<index.length;i+=3){
     const a=3*index[i],b=3*index[i+1],c=3*index[i+2]
     const v=p.array,X=v[a],Y=v[a+1],Z=v[a+2]
@@ -24,7 +24,8 @@ export function faceSurface(geometry,xMin,angle=0){
     const bx=v[b]-X,by=v[b+1]-Y,cx=v[c]-X,cy=v[c+1]-Y
     const area=bx*cy-cx*by
     if(Math.abs(area)<1e-8)continue
-    rows.push({X,Y,Z,i0:a,i1:b,i2:c,x0:min(X,v[b],v[c]),x1:max(X,v[b],v[c]),
+    rows.push({X,Y,Z,i0:index[i]*channels,i1:index[i+1]*channels,i2:index[i+2]*channels,
+      x0:min(X,v[b],v[c]),x1:max(X,v[b],v[c]),
       y0:min(Y,v[b+1],v[c+1]),y1:max(Y,v[b+1],v[c+1]),
       a:cy/area,b:-cx/area,c:-by/area,d:bx/area,z1:v[b+2]-Z,z2:v[c+2]-Z})
   }

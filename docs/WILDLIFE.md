@@ -127,6 +127,10 @@ Use `mud` for pigs, `sand` for equines and `dust` for poultry. A nearby, rested 
 
 For swimming farm birds, supply separate `ground` and `water` surfaces to the rendering layer. Local depth controls the transition. Passing only one surface keeps the waterfowl afloat. The host still chooses a navigable shoreline.
 
+### Fish schools
+
+Use individual wildlife actors for feeding, pursuit and other interactions with a small number of fish. For a dense group, [`makeFishSchool`](API.md#fish-schools) advances the whole population in a bounded volume. An actor such as a cod or seal can supply the centre of its predator sphere. The host updates the sphere in world metres before each step. Each fish belongs to one population.
+
 ## Render a tile
 
 Copy the `hedges` and `litter` GLB pairs to `/animals` as in the [quick start](../README.md#quick-start). Continue the preceding example in a lit Three.js scene with a camera and renderer.
@@ -173,7 +177,7 @@ The regional collection includes 28 juvenile models, 23 of them in the farm coll
 
 ## Decisions and population
 
-The [265 profiles](../src/life-profiles.js) supply speed, escape response, sight distance, food, prey, refuge, nursery and breeding months. They include 132 profiles with prey and 1,209 directed prey relationships. A local spatial index limits neighbour searches. A hungry animal weighs distance, movement, heading and target preference. A committed strike tests the target's actual position and cover. Moving out of reach, taking shelter or breaking line of sight can change the result.
+The [276 profiles](../src/life-profiles.js) supply speed, escape response, sight distance, food, prey, refuge, nursery and breeding months. They include 138 profiles with prey and 1,223 directed prey relationships. A local spatial index limits neighbour searches. A hungry animal weighs distance, movement, heading and target preference. A committed strike tests the target's actual position and cover. Moving out of reach, taking shelter or breaking line of sight can change the result.
 
 | Host input | Effect |
 | --- | --- |

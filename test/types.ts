@@ -14,6 +14,7 @@ import {
   insectPacks,
   insectSpecies,
   makeAnimalGroup,
+  makeFishSchool,
   makeAnimalMotion,
   makeAnimalView,
   makeBumblebee,
@@ -428,6 +429,7 @@ void allPackKeys
 const allAnimalPackKeys = [
   ...allPackKeys, 'litter', 'mammals', 'amphibians', 'hedges', 'farmland', 'treetops', 'streets', 'raptors', 'riverside',
   'waterbirds', 'twilight', 'freshwater', 'gastropods', 'carnivores', 'woodlandEdge', 'reptiles',
+  'marine', 'coast',
   'deer', 'boars', 'highlands', 'mustelids', 'predators', 'burrows', 'riverbank', 'gamebirds',
   'equines', 'cattle', 'flock', 'farmyard', 'companions', 'cats', 'poultry',
   'farmWater', 'farmBirds', 'paddock', 'dairy', 'pasture', 'smallholding', 'workingDogs', 'heritageDogs', 'barnCats', 'rabbitry', 'farmSmall',
@@ -488,6 +490,17 @@ const addedAnimalSpecies = {
   'common-pipistrelle': ['twilight', 'mammal', 'hawking'],
   roach: ['freshwater', 'fish', 'school'],
   stickleback: ['freshwater', 'fish', 'school'],
+  'brown-trout': ['freshwater', 'fish', 'swim'],
+  'european-eel': ['freshwater', 'fish', 'swim'],
+  'atlantic-herring': ['marine', 'fish', 'school'],
+  'atlantic-mackerel': ['marine', 'fish', 'school'],
+  'atlantic-cod': ['marine', 'fish', 'swim'],
+  'european-sea-bass': ['marine', 'fish', 'swim'],
+  'common-stingray': ['marine', 'fish', 'undulate'],
+  'moon-jellyfish': ['coast', 'cnidarian', 'pulse'],
+  'shore-crab': ['coast', 'crustacean', 'sidestep'],
+  'common-starfish': ['coast', 'echinoderm', 'creep'],
+  'harbour-seal': ['coast', 'mammal', 'swim'],
   'roman-snail': ['gastropods', 'mollusc', 'glide'],
   'red-slug': ['gastropods', 'mollusc', 'glide'],
   'domestic-cat': ['carnivores', 'mammal', 'stride'],
@@ -904,6 +917,22 @@ animalSpecies['common-pipistrelle'].kind satisfies 'mammal'
 animalSpecies['common-pipistrelle'].motion satisfies 'hawking'
 animalSpecies.roach.kind satisfies 'fish'
 animalSpecies.stickleback.pack satisfies 'freshwater'
+animalPackFiles('marine').near satisfies 'animals-marine.glb'
+animalPackFiles('coast').far satisfies 'animals-coast-far.glb'
+declare const atlanticFish: AnimalModel<'atlantic-herring'>
+declare const brownTrout: AnimalModel<'brown-trout'>
+declare const harbourSeal: AnimalModel<'harbour-seal'>
+makeAnimalMotion({ model: harbourSeal, current: { x: -.2, z: 0 }, depth: 1.7 })
+const shoalOptions = { count: 5000, bounds: { minX: -20, minY: -10, minZ: -20, maxX: 20, maxY: 0, maxZ: 20 } }
+const shoal = makeFishSchool(new Group(), atlanticFish, { ...shoalOptions, groundAt: (x, z, radius) => -7 + .05 * (x + radius) })
+shoal.step(1 / 30, { predator: { x: 0, y: -3, z: 0, radius: .4 } }) satisfies number
+shoal.state.phase satisfies Float64Array
+shoal.submit().calls satisfies number
+makeAnimalGroup(new Group(), atlanticFish, 100, { instanced: true })
+makeAnimalMotion({ model: brownTrout, current: { x: -.6, z: 0 }, bed: makeSurface(), depth: .75 })
+// @ts-expect-error A trout does not use a pelagic school.
+makeFishSchool(new Group(), brownTrout, shoalOptions)
+shoal.dispose()
 animalSpecies['roman-snail'].kind satisfies 'mollusc'
 animalSpecies['red-slug'].motion satisfies 'glide'
 animalSpecies['domestic-cat'].pack satisfies 'carnivores'

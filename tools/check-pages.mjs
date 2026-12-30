@@ -3,7 +3,7 @@
 import { strict as assert } from 'node:assert'
 import { mkdir, readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
-import { animalPacks, animalSpecies } from '../src/animals.js'
+import { animalPacks, animalSpecies, farmAnimalKeys } from '../src/animals.js'
 import { sculptKeys } from '../src/loader.js'
 import { encounters } from '../example/encounters.js'
 import { idle, pose, shot, output } from './browser.mjs'
@@ -36,8 +36,9 @@ try {
     assert.equal(downloads.size,2,'Only the core pack should load initially')
     await page.locator('#more').click()
     const catalogue=page.locator('#catalogList button:visible')
-    assert.equal(await catalogue.count(),318)
-    for (const [collection,size] of [['farm',98],['all-mammals',132],['regional',265],['birds',82]]) {
+    assert.equal(await catalogue.count(),329)
+    for (const [collection,size] of [['farm',98],['all-mammals',133],['regional',276],['invertebrates',94],
+      ['freshwater',4],['fish',9],['marine',5],['coast',4],['birds',82]]) {
       await page.locator('#packs').selectOption(collection)
       assert.equal(await catalogue.count(),size,collection)
     }
@@ -67,8 +68,9 @@ try {
         window.study.frame(window.study.seconds)
       })
       await idle(page)
-      assert.equal(await page.locator('#counter').innerText(),'01 / 95')
-      for(const [arrow,key,count] of [['ArrowLeft','guinea-pig','95 / 95'],['ArrowRight','rooster','01 / 95']]){
+      const n=farmAnimalKeys.length
+      assert.equal(await page.locator('#counter').innerText(),'01 / '+n)
+      for(const [arrow,key,count] of [['ArrowLeft',farmAnimalKeys.at(-1),n+' / '+n],['ArrowRight',farmAnimalKeys[0],'01 / '+n]]){
         await page.keyboard.press(arrow)
         await idle(page)
         assert.equal(await page.evaluate(()=>window.study.study.info.subject),key)
@@ -84,7 +86,7 @@ try {
         for(const entry of Object.values(animalSpecies)) if(entry.pack===pack)assert.ok(loaded.includes(entry.key),entry.key)
       }
       assert.equal(downloads.size,2*Object.keys(animalPacks).length)
-      assert.equal(downloads.size,104)
+      assert.equal(downloads.size,110)
       assert.equal(await page.evaluate(()=>window.study.study.models.has('mute-swan')),false)
       // Re-create disposed materials, rig and reflection after eviction.
       frame=await pose(page,{species:'mute-swan',activity:'',biome:'',hour:14},3.51)

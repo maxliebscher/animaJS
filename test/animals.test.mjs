@@ -76,7 +76,7 @@ test('the two glow-worms keep distinct flight, light organs and night signals',(
   assert.ok(fly({seconds:.1,hour:23}).transforms.silkwingL.determinant()>.99)
 })
 
-test('all 318 distant models work from a single GLB with no detailed slots or camera dependency',async()=>{
+test('all 329 distant models work from a single GLB with no detailed slots or camera dependency',async()=>{
   const ground=makeSurface(),home=ground.sample(0,0,0),socket=()=>home,parent=new Group()
   let count=0
   for(const pack of Object.keys(animalPacks)) {
@@ -111,18 +111,19 @@ test('all 318 distant models work from a single GLB with no detailed slots or ca
     disposeAnimalLibrary(distant)
   }
   assert.equal(parent.children.length,0)
-  assert.equal(count,318)
+  assert.equal(count,329)
 })
 
-test('318 animal models in 53 lazy packs, with a matching high and low mesh for each new animal',()=>{
+test('329 animal models in 55 lazy packs, with a matching high and low mesh for each new animal',()=>{
   const keys=Object.keys(animalSpecies)
-  assert.equal(keys.length,318)
-  assert.equal(Object.keys(animalPacks).length,53)
-  assert.equal(Object.keys(packs).length,42)
+  assert.equal(keys.length,329)
+  assert.equal(Object.keys(animalPacks).length,55)
+  assert.equal(Object.keys(packs).length,44)
   assert.equal(birdKeys.length,82)
-  assert.equal(models.size,234)
+  assert.equal(models.size,245)
   const count=kind=>keys.filter(key=>animalSpecies[key].kind===kind).length
-  assert.deepEqual(['insect','annelid','amphibian','mammal','bird','reptile','mollusc','fish'].map(count),[88,1,5,132,82,6,2,2])
+  assert.deepEqual(['insect','annelid','amphibian','mammal','bird','reptile','mollusc','fish',
+    'cnidarian','crustacean','echinoderm'].map(count),[88,1,5,133,82,6,2,9,1,1,1])
   assert.doesNotMatch(JSON.stringify(animalSpecies),/spider|spinne|araneae|arachnid/i)
   for(const key of keys) {
     const {pack}=animalSpecies[key]

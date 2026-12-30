@@ -37,7 +37,7 @@ for (const name of [...sculptKeys.map(key => key + '.glb'), 'atlas.webp']) {
   const file = 'extras/sculpts/' + name
   await copyFile(file, dir + '/' + file)
 }
-for (const file of ['example/study.css','example/atlas.webp']) await copyFile(file, dir + '/' + file)
+for (const file of ['example/study.css','example/atlas.webp','example/aquatic.webp']) await copyFile(file, dir + '/' + file)
 
 // Each module lives exactly one level below the site so import.meta.url
 // resolves the same relative assets as in the source checkout.

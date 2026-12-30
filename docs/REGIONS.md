@@ -1,8 +1,8 @@
-# Central Europe · 265 shortlisted models
+# European habitats · 276 shortlisted models
 
 [![Six animals from the regional selection](media/wildlife.webp)](https://maxliebscher.github.io/animaJS/?catalog=regional&pause)
 
-The catalogue contains **318 models**. Its **265-key regional shortlist** comprises 35 insects, 82 birds, 132 mammals, six reptiles, five amphibians, two freshwater fish, two gastropods and one earthworm. The other 53 entries from the initial insect collection remain opt-in. Some may also occur in Central Europe, so verify local records for each map. The shortlist includes managed farm and companion animals and range-limited candidates. Of the 84 entries in the original [insect catalogue](../src/species.js), 71 have a species or subspecies label and 13 are identified to genus. The [full catalogue](../src/animals.js) lists every key.
+The catalogue contains **329 models**. Its **276-key regional shortlist** comprises 35 insects, 82 birds, 133 mammals, six reptiles, five amphibians, four freshwater fish, five marine fish, two gastropods, an earthworm, a jellyfish, a crab and a starfish. The other 53 entries from the initial insect collection remain opt-in. Some may also occur in Central Europe, so verify local records for each map. The shortlist includes managed farm and companion animals and range-limited candidates. Of the 84 entries in the original [insect catalogue](../src/species.js), 71 have a species or subspecies label and 13 are identified to genus. The [full catalogue](../src/animals.js) lists every key.
 
 Use the windows below as broad adult activity cues. Weather, altitude, generation and latitude can shift the dates. Confirm the location, period and contact surface before enabling a population. The lab keeps its sample controls independent of these notes so any specimen can be studied.
 
@@ -55,6 +55,12 @@ The first five entries below use core motion factories. The other 26 use the sam
 | `common-earwig` | Adults from July, sheltered gardens and edges, especially in the evening. | [UBA](https://www.umweltbundesamt.de/ohrwuermer-ohrenkneifer) |
 
 The shortlist deliberately leaves open the choice of a particular local `Carabus`, `Gyrinus` or `Limnephilus`. A genus-level model can still serve as a motion test. Keep `water-strider` (*Aquarius elongatus*) separate from `pond-skater` (*Gerris lacustris*), and `swallowtail` (*Papilio polytes*) separate from `old-world-swallowtail` (*Papilio machaon*). The references informed selection and placement. No photographs, illustrations or species-guide text were imported.
+
+## Rivers and coastal waters
+
+The `river` biome includes brown trout and European eel alongside roach and three-spined stickleback. The eel can also use `sea` at night. In the `sea` biome the host supplies open water for Atlantic herring and Atlantic mackerel, a lower route for cod and common stingray, and swimming room for European sea bass, harbour seal and moon jellyfish. Shore crab and common starfish use the ground layer on a submerged surface. Choose a smooth patch of rock for the five arms.
+
+These are habitat filters. The host sets the extent of the water, its surface, the bed, the current and the obstacles. See [fish schools](API.md#fish-schools) for fixed-step movement within those limits and [river and sea](MOTION.md#river-and-sea) for dimensions and swimming measurements.
 
 ## Earlier animal additions · 87 models
 
@@ -143,7 +149,7 @@ See [farm studies](WILDLIFE.md#farm-life) for a working flock, two nursing famil
 
 ## Host filtering and placement
 
-The [ecology presets](../src/ecology.js) help a host choose candidates for an authored tile. `selectAnimals(site)` filters the 265-key shortlist by biome, range, season or month, local hour relative to sunrise and sunset, weather, after-rain state, nearby water, moisture, cover, flowers and artificial light. `animalActivity(key, site)` gives the active state, a reason when inactive, and a surface layer. Query these when a tile or its conditions change, then map the returned layer—such as grass, soil, litter, flowers, shrubs, wood, canopy, buildings, water, shore or air—to a real host surface before placing or loading the animal. The selector returns keys, not world coordinates or geometry.
+The [ecology presets](../src/ecology.js) help a host choose candidates for an authored tile. `selectAnimals(site)` filters the 276-key shortlist by biome, range, season or month, local hour relative to sunrise and sunset, weather, after-rain state, nearby water, moisture, cover, flowers and artificial light. `animalActivity(key, site)` gives the active state, a reason when inactive, and a surface layer. Query these when a tile or its conditions change, then map the returned layer—such as grass, soil, litter, flowers, shrubs, wood, canopy, buildings, water, shore or air—to a real host surface before placing or loading the animal. The selector returns keys, not world coordinates or geometry.
 
 Month windows, moisture and cover thresholds are adjustable game parameters. Set `range: 'central'` for Central European maps because `range: 'europe'` is the default and leaves the reindeer eligible in woodland or alpine tiles. The Central preset excludes it. The code does not test latitude or local records. The 53 opt-in insect models have no regional ecology preset, so `animalActivity` reports them outside the regional collection.
 

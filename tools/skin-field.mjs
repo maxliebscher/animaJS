@@ -243,7 +243,7 @@ export function relaxWeights(g,size,falloff,iterations=3) {
 
 // Pack all the little surfaces (lids, whiskers, nose, ears and tail) into
 // one weighted geometry. Keep skin data as two compact glTF custom attributes.
-export function weightedGeometry(root,scale) {
+export function weightedGeometry(root,scale,rgba=false) {
   const pos=[],rgb=[],normals=[],bones=[],weights=[],indices=[]
   const matrix=new T.Matrix3(),p=new T.Vector3(),n=p.clone(),c=new T.Color()
   root.updateMatrixWorld(true)
@@ -263,6 +263,7 @@ export function weightedGeometry(root,scale) {
       if(!Number.isFinite(p.x+p.y+p.z+n.x+n.y+n.z+c.r+c.g+c.b))
         throw new RangeError('Invalid vertex on '+(o.name||o.parent.name||'skinned mesh')+' at '+i)
       for(const channel of c)rgb.push(Math.round(65535*Math.max(0,Math.min(1,channel))))
+      if(rgba)rgb.push(Math.round(65535*(a.color?.itemSize===4?a.color.getW(i):m.opacity)))
       pos.push(p.x*scale,p.y*scale,p.z*scale)
       normals.push(...n)
       if(a._bones) for(let j=0;j<4;j++) {
@@ -293,7 +294,7 @@ export function weightedGeometry(root,scale) {
   g.setIndex(indices)
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
-  g.setAttribute('color',new T.Uint16BufferAttribute(rgb,3,true))
+  g.setAttribute('color',new T.Uint16BufferAttribute(rgb,rgba?4:3,true))
   g.setAttribute('_bones',new T.Uint8BufferAttribute(bones,4))
   g.setAttribute('_blend',new T.Uint8BufferAttribute(weights,4,true))
   return g

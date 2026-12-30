@@ -7,12 +7,13 @@ import {
   disposeInsectLibrary, makeFrame, makeAnimalMotion, animalSpecies as insectSpecies, animalPackFiles as packFiles,
 } from '../src/index.js'
 import { clamp, mod, orient, smooth, offset } from '../src/frame.js'
-import { makePlot, freePlot, canopy } from './habitat.js'
+import { makePlot, freePlot, canopy, openWater } from './habitat.js'
 import { makeWake, makeReflection } from './wake.js'
 import { makeGlade } from './glade.js'
 import { gamebirdKeys, yardSwimmers } from '../src/gamebirds.js'
 import { farmAnimalKeys } from '../src/animals.js'
 import { aviary, birdFlight } from './aviary.js'
+import { makeSchoolStudy } from './school.js'
 import { makeVoleHunt } from '../src/hunt.js'
 import { hunting, fieldSite, suitability } from './sites.js'
 
@@ -365,8 +366,16 @@ function makeCameraRig(camera) {
     }
     if(macro&&model.kind==='fish'){
       forward.copy(pose.forward)
-      el=0.059;az=0.33
+      el=model.motion==='undulate'?.86:species==='european-eel'?.31:.059
+      az=model.motion==='undulate'?.53:.33
       distance*=0.817
+    }
+    if(macro&&insectSpecies[species].pack==='coast'){
+      forward.copy(pose.forward)
+      if(model.motion==='sidestep'){az=1.19;el=.54}
+      if(model.motion==='pulse'){az=.28;el=.32}
+      if(species==='common-starfish'){az=.35;el=1.12}
+      if(species==='harbour-seal'){az=.54;el=.23}
     }
     if(macro&&model.kind==='mollusc'){
       forward.copy(pose.forward)
@@ -386,7 +395,8 @@ function makeCameraRig(camera) {
         .addScaledVector(aligned.up,face.y).addScaledVector(aligned.across,face.z)
       aim.lerp(head,1-smooth(.273,.836,zoom))
     }
-    if(macro&&!hunt&&zoom<.89&&pose.skin&&(range||['stride','creep','dig','scuttle','slither','school'].includes(model.motion))) {
+    if(macro&&!hunt&&zoom<.89&&pose.skin&&(model.anchors.aquatic?model.anchors.eyes?.length===2:
+        range||['stride','creep','dig','scuttle','slither','school'].includes(model.motion))) {
       // Long animals can have most of their face outside a crop centred
       // on the torso. Ease the focus onto the animated skull as we zoom.
       const {headBone,head:anchor,eyes,eyeLeft,eyeRight}=model.anchors
@@ -454,8 +464,17 @@ function makeCameraRig(camera) {
       distance = [0.274, 0.081, 0.122][i] + [1.73, 0.68, 0.39][i] * (1 - smooth(0, 0.82, u))
       fov = 38
     }
+    if(pose.school){
+      aim.copy(pose.position)
+      forward.copy(pose.forward)
+      up.copy(pose.up)
+      az=mode==='ride'?.23+.77*Math.sin(.31*seconds):.23
+      el=mode==='wide'?1.1:.37
+      distance=mode==='two'?2:model.span*(mode==='wide'?38:mode==='ride'?28+5*Math.sin(.67*seconds):32)
+    }
     if (mode !== 'two') distance *= zoom
-    if (portrait) {
+    const aquatic=macro&&model.anchors?.aquatic&&!pose.school
+    if (portrait&&!aquatic) {
       const ratio=bird?1.05:range?1.115:model.motion==='stride'?1.186:model.kind==='reptile'?1.17:model.kind==='fish'?1.125:.88
       distance *= mode === 'two' ? 1 : Math.max(1.05,ratio/camera.aspect)
       if(macro&&model.motion==='stride'&&zoom>.8) {
@@ -472,13 +491,23 @@ function makeCameraRig(camera) {
     }
     orient(base, up, forward)
     az += yaw
-    const minAngle = !macro || settings.studio ? -1.49 :
+    const minAngle = !macro || settings.studio || species==='harbour-seal' ? -1.49 :
+      species==='shore-crab'||species==='common-starfish'?.09:
       range?.056:bird&&!flight?0.071:model.kind==='mammal'||model.kind==='amphibian'||model.kind==='annelid'||species==='glow-worm'?0.152:
       model.kind==='reptile'||model.kind==='mollusc'?0.105:
       model.motion==='forage' || model.motion==='flutter' || species==='bumblebee' ? 0.22 :
       model.motion==='leaf' || model.motion==='sally' ? 0.13 :
       pose.feet || species==='whirligig-beetle' || model.motion==='dive' ? 0.15 : -1.49
     el = clamp(el + elevation, minAngle, 1.558)
+    if(aquatic){
+      // Allow the long axis to swing upright during an overhead orbit.
+      // Square windows need room for the lateral offset of the controls.
+      const long=model.kind==='fish'||species==='harbour-seal'
+      const reach=long?1.268:1.069
+      const across=reach*(portrait||settings.clean?1:1.15)/camera.aspect
+      const upright=long?1+.279*smooth(.47,.98,Math.abs(Math.sin(az)*Math.sin(el))):1
+      distance*=Math.max(across,upright)
+    }
     offset(point, { ...base, position: aim }, distance * Math.sin(az) * Math.cos(el),
       distance * Math.sin(el), distance * Math.cos(az) * Math.cos(el))
     if (macro && !settings.clean) {
@@ -626,7 +655,7 @@ function diagnostics(scene) {
 // seasonal, rain, hour or density constraints without any library edits.
 export function active(key, frame) {
   if (key==='earthworm'||key==='european-mole'||insectSpecies[key].kind==='mollusc') return frame.season!=='winter'
-  if (insectSpecies[key].kind==='fish'||onRange(key)&&!['hedgehog','alpine-marmot','european-ground-squirrel','european-hamster'].includes(key)) return true
+  if (insectSpecies[key].kind==='fish'||insectSpecies[key].pack==='coast'||onRange(key)&&!['hedgehog','alpine-marmot','european-ground-squirrel','european-hamster'].includes(key)) return true
   if (insectSpecies[key].kind==='bird') return crepuscular(key)?frame.hour>=18:frame.hour<22
   if (frame.season === 'winter') return false
   if (key === 'ground-beetle') return true
@@ -645,10 +674,12 @@ export async function makeStudy(canvas, settings) {
   if (settings.backend === 'gpu') camera.coordinateSystem = T.WebGPUCoordinateSystem
   const illuminate = lightRig(scene), frameCamera = makeCameraRig(camera), debug = diagnostics(scene)
   const green = canopy(settings.seed), blue = canopy(settings.seed + 11, true)
-  const night=canopy(settings.seed+19,false,true)
+  const night=canopy(settings.seed+19,false,true),marine=openWater(settings.seed+29)
   let lamp
   const groups = {}, poses = {}, localView = makeInsectView(), skyView=makeInsectView({maxDistance:120,nearSpans:6})
   const gladeView=makeInsectView({maxDistance:310,nearSpans:8})
+  const schoolView=makeInsectView({maxDistance:120})
+  let school
   let view=localView, birdSite, flock, flightKey, huntMotion, encounter, selectedSite, siteKey
   const keys = [], pending = new Map(), recent = new Map()
   let disposed=false
@@ -667,6 +698,7 @@ export async function makeStudy(canvas, settings) {
     return id==='core'||models.get(key)===recent.get(id)?.get(key)
   }
   function detach(key) {
+    if(school?.model.key===key){school.dispose();school=null}
     if(key===lamp?.key&&lamp){lamp.dispose();lamp=null}
     if(reflection&&reflection.model===models.get(key)){reflection.dispose();reflection=null}
     if(groups[key]){
@@ -783,7 +815,7 @@ export async function makeStudy(canvas, settings) {
     renderer.setPixelRatio(ratio)
     renderer.setSize(Math.max(1, w), Math.max(1, h), false)
     camera.aspect = w / Math.max(1, h)
-    for (const texture of [green, blue, night]) {
+    for (const texture of [green, blue, night, marine]) {
       texture.repeat.set(Math.min(1, camera.aspect), Math.min(1, 1 / camera.aspect))
       texture.offset.set(0.5 - texture.repeat.x / 2, 0.5 - texture.repeat.y / 2)
     }
@@ -817,9 +849,19 @@ export async function makeStudy(canvas, settings) {
       siteKey=signature
     }
     releaseOldPacks(species,hunt)
-    view=plot.glade?gladeView:aviation?skyView:localView
+    const schooling=entry.pack==='marine'&&entry.motion==='school'&&settings.activity!=='single'&&
+      mode!=='back'&&!(mode==='wide'&&plot.planet)
+    if(school&&(!schooling||school.model!==selectedModel||school.seed!==settings.seed)){
+      school.dispose();school=null
+    }
+    if(schooling&&!school){
+      if(!groups['atlantic-cod'])addGroup('atlantic-cod')
+      school=makeSchoolStudy(scene,selectedModel,models.get('atlantic-cod'),settings.seed)
+    }
+    view=school?schoolView:plot.glade?gladeView:aviation?skyView:localView
     view.closeSpans=settings.detail==='standard'||settings.detail==='far'?0:settings.detail==='close'?Infinity:3.65
     view.nearSpans=settings.detail==='far'?0:settings.detail==='close'?Infinity:plot.glade?8:aviation?6:19
+    if(school)view.nearSpans=settings.detail==='far'?0:settings.detail==='close'?7:4.5
     if (aviation) {
       birdSite??=plot.glade?plot:aviary(plot,8)
       if(!plot.glade)birdSite.update(entry,activity,seconds,macro)
@@ -838,23 +880,24 @@ export async function makeStudy(canvas, settings) {
       plot.lake.material.roughness=bird?0.633:0.435
       plot.lake.material.map.repeat.setScalar(aviation?4.7:1)
     }
-    plot.root.visible = !studio
+    plot.root.visible = !studio&&!school
     scene.background = studio ? bg : macro ? settings.hour===23?night:(species === 'dragonfly' || species === 'whirligig-beetle' || bird&&['flight','flock','swim','wade'].includes(activity) ||
       ['dive', 'skate', 'drift'].includes(selectedModel.motion) ? blue : green)
       : mode === 'back' || (mode === 'wide' && plot.planet) ? space : sky
-    if(macro&&!studio&&entry.kind==='fish') scene.background=blue
+    if(!studio&&(school||macro&&selectedModel.anchors?.aquatic)) scene.background=school||['marine','coast'].includes(entry.pack)?marine:blue
     if(hunt&&!plot.planet&&!studio) scene.background=horizonSky
-    scene.fog = !studio && !plot.planet && (!macro||hunt) ? hunt?valley:haze : null
+    scene.fog = !studio && !school && !plot.planet && (!macro||hunt) ? hunt?valley:haze : null
     const motionStart = performance.now()
     const primary = core.includes(species)&&!selectedSite
-    if (!hunt&&!motions[species]) motions[species] = makeAnimalMotion({
+    if (!hunt&&!school&&!motions[species]) motions[species] = makeAnimalMotion({
       model: selectedModel, ground: plot.ground, water: plot.water,
       loopSeconds:16,
       perchSurface: plot.reed?.surface,
       flower: () => settings.flower ? plot.flower.socket : null, home: plot.home, perch: () => plot.reed.socket,
     })
     if (!repeatCamera) {
-      if(hunt){
+      if(school)school.sample(seconds,poses)
+      else if(hunt){
         encounter=huntMotion({seconds:mod(seconds,16)})
         poses[species]=encounter.predator
         poses['common-vole']=encounter.prey
@@ -869,12 +912,15 @@ export async function makeStudy(canvas, settings) {
     else plot.cullLand(view.eye)
     const stats = { visible: 0, near: 0, close: 0, far: 0, calls: 0, triangles: 0, culled: 0 }
     const focus = poses[shot.subject], placeStart = performance.now()
+    const enabled=settings.visible&&(hunt|| (selectedSite?.active??active(species,frame)))
+    const shoal=school?.submit(view,enabled)
+    if(shoal)Object.assign(stats,shoal)
     for (const key of keys) {
       const group = groups[key]
-      const selected = primary && !macro ? core.includes(key) : key === species || hunt&&key==='common-vole'
+      const selected = school ? key==='atlantic-cod' : primary && !macro ? core.includes(key) : key === species || hunt&&key==='common-vole'
       if (!selected && !group.root.visible) continue
       group.reset(view)
-      if (settings.visible && selected && (hunt|| (selectedSite?.active??active(key,frame)))) {
+      if (selected && (school?enabled:settings.visible&&(hunt|| (selectedSite?.active??active(key,frame))))) {
         if (aviation) for (const member of flock.poses) group.place(member)
         else group.place(poses[key])
       }
@@ -912,8 +958,8 @@ export async function makeStudy(canvas, settings) {
       }
       reflection.update(focus,view.eye,seconds,paddling?selectedModel.span*.78:entry.length,settings.hour)
     } else if(reflection) reflection.mesh.visible=false
-    const lit = macro ? focus : plot.home
-    illuminate(lit, shot.aim, plot.glade?Math.max(selectedModel.span*1.32,shot.distance*.592):bird?Math.max(selectedModel.span,shot.distance*0.69):macro ? models.get(species).span * 1.94 : mode === 'ride' ? 0.34 : 1.6, settings)
+    const lit = macro||school ? focus : plot.home
+    illuminate(lit, shot.aim, school?selectedModel.span*24:plot.glade?Math.max(selectedModel.span*1.32,shot.distance*.592):bird?Math.max(selectedModel.span,shot.distance*0.69):macro ? models.get(species).span * 1.94 : mode === 'ride' ? 0.34 : 1.6, settings)
     renderer.shadowMap.enabled = !studio
     const after = performance.now()
     renderer.info.reset()
@@ -927,13 +973,13 @@ export async function makeStudy(canvas, settings) {
       reflectionTriangles:reflection?.mesh.visible?reflection.mesh.geometry.index.count/3:0,
       wakeTriangles:skimming?wake.mesh.geometry.index.count/3:swimming?birdWake.mesh.geometry.index.count/3:0,
       simulationMs: after - start, renderMs: end - after, cpuMs: end - start, insectMs,
-      subject: shot.subject, population: hunt?2:aviation?flock.poses.length:primary && !macro ? 3 : 1,
+      subject: shot.subject, population: school?school.count+Number(poses['atlantic-cod'].visible):hunt?2:aviation?flock.poses.length:primary && !macro ? 3 : 1,
       reason:settings.visible&&selectedSite?.reason||null,layer:selectedSite?.layer??null,
       caught:hunt&&encounter.caught,missDistance:hunt?encounter.missDistance:null,
       action: stats.visible && mode !== 'back' ? focus.action : null,
       distance: shot.distance, state: !settings.visible ? 'hidden' : !(selectedSite?.active??active(shot.subject,frame)) ? 'inactive'
         : mode === 'back' ? 'back' : focus.state,
-      perSpecies: Object.fromEntries(keys.map(key => [key, groups[key].stats.visible])),
+      perSpecies: Object.fromEntries(keys.map(key => [key, school&&key===species?shoal?.visible??0:groups[key].stats.visible])),
     }
     return info
   }
@@ -942,6 +988,7 @@ export async function makeStudy(canvas, settings) {
   const valley = new T.Fog(0xa5bb96, 2.7, 8.86)
   function dispose() {
     disposed=true
+    school?.dispose()
     wake?.dispose()
     birdWake?.dispose()
     reflection?.dispose()
@@ -949,6 +996,7 @@ export async function makeStudy(canvas, settings) {
     if (plot) freePlot(plot.root)
     green.dispose()
     blue.dispose()
+    marine.dispose()
     night.dispose()
     lamp?.dispose()
     debug.dispose()

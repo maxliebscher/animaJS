@@ -78,20 +78,23 @@ async function makeScene(entry,far) {
     pack==='burrows'?(await import('./woodland.mjs')).buildWoodland:
     pack==='gastropods'?(await import('./gastropods.mjs')).buildGastropod:
     pack==='twilight'?(await import('./twilight.mjs')).buildTwilight:
-    pack==='freshwater'?(await import('./freshwater.mjs')).buildFreshwater:
+    key==='roach'||key==='stickleback'?(await import('./freshwater.mjs')).buildFreshwater:
+    key==='common-stingray'?(await import('./ray.mjs')).buildRay:
+    pack==='freshwater'||pack==='marine'?(await import('./swimmers.mjs')).buildSwimmer:
+    pack==='coast'?(await import('./coast.mjs')).buildCoast:
     pack==='woodlandEdge'?(await import('./woodland.mjs')).buildWoodland:
     pack==='reptiles'?(await import('./reptiles.mjs')).buildReptile:
     pack==='litter'?(await import('./litter.mjs')).buildLitter:
     motion==='hop'?(await import('./frogs.mjs')).buildFrog:
     motion==='crawl'?(await import('./salamanders.mjs')).buildSalamander:
     (await import('./mammals.mjs')).buildMammal
-  const {root,geometry,span,fit,foot,focus,anchors={}}=build(key,far)
+  const {root,geometry,span,fit,foot,focus,anchors={},material}=build(key,far)
   const scene=new T.Scene()
   scene.name=key
   assert.ok(span>0 && fit>0 && Number.isFinite(foot) && focus.length===3 && focus.every(Number.isFinite),key)
   scene.userData={key,kind,motion,span,fit,foot,focus,anchors,lod:Number(far)}
   if(geometry) {
-    const mesh=new T.Mesh(geometry,kind==='fish'||kind==='mollusc'?gloss:skin)
+    const mesh=new T.Mesh(geometry,material??(kind==='fish'||kind==='mollusc'?gloss:skin))
     mesh.name=key+'-body'
     mesh.userData={part:'body',copies:1}
     scene.add(mesh)

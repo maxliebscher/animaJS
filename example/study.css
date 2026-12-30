@@ -162,6 +162,7 @@ dialog pre { font-size: 12px; line-height: 1.6; white-space: pre-wrap }
 #catalogList button { display: flex; padding: 6px; align-items: center; text-align: left; gap: 12px; font-size: 15px; border: 1px solid var(--edge); border-radius: 11px; color: var(--ink) }
 #catalogList button[aria-pressed=true] { border-color: var(--amber); background: #ffda7c0e }
 #catalogList i { display: block; flex: none; width: 96px; height: 72px; background: #b7c6b8 url("./atlas.webp") no-repeat; border-radius: 7px }
+#catalogList i.aquatic { background-image: url("./aquatic.webp") }
 #catalogList em { display: block; color: #bbcbbb; margin-top: 3px; font: italic 15px/1.25 Georgia, serif }
 #empty { color: var(--amber); padding: 15px 0 }
 #dismiss { font-size: 24px }

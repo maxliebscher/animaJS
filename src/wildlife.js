@@ -1038,7 +1038,7 @@ export function createWildlife(options={}) {
   }
   function school(a,p) {
     let vx=0,vz=0,x=0,z=0,y=0,separateX=0,separateZ=0,n=0
-    const gap=a.key==='roach'?.184:.071
+    const gap=p.clearance??(a.key==='roach'?.184:.071)
     grid.visit(a,p.social,(b,d2)=>{
       if(bodyCover(b)||!b.active||b.removed||!rules[b.key].submerged)return
       stats.neighbors++

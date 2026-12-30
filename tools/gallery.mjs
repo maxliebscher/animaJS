@@ -17,13 +17,18 @@ await withBrowser(async (browser, url) => {
     const labels = sculpts ? sculptKeys.map(k => animalSpecies[k]) : Object.values(animalSpecies)
     const columns = sculpts ? 4 : 7, count = labels.length, rows = Math.ceil(count / columns)
     const sheet = document.createElement('canvas'), atlas = document.createElement('canvas')
+    const split = sculpts ? count : labels.findIndex(m => m.key === 'brown-trout')
+    const extra = document.createElement('canvas')
     const iw=224, ih=168
     sheet.width = columns * 328
     sheet.height = rows * 284 + 104
     atlas.width = columns * iw
-    atlas.height = rows * ih
+    atlas.height = Math.ceil(split / columns) * ih
+    extra.width = columns * iw
+    extra.height = Math.ceil((count - split) / columns) * ih
     const ctx = sheet.getContext('2d'), icons = atlas.getContext('2d')
-    for (const c of [ctx, icons]) {
+    const aquatic = extra.getContext('2d')
+    for (const c of [ctx, icons, aquatic]) {
       c.imageSmoothingEnabled = true
       c.imageSmoothingQuality = 'high'
     }
@@ -234,7 +239,7 @@ await withBrowser(async (browser, url) => {
         const dark=['black-cat','friesian','angus','black-rat','black-grouse','capercaillie','badger','wild-boar','brown-bear','water-buffalo','blackbird','swift','jackdaw','carrion-crow','european-mole','alpine-salamander','starling','coot','moorhen'].includes(key)
         const {motion}=entry
         const folded=['common-blue','brimstone','comma'].includes(key)
-        const airborne=pack==='twilight'||model.kind==='fish'
+        const airborne=pack==='twilight'||model.kind==='fish'||motion==='pulse'||key==='harbour-seal'
         const surface=airborne?null:key==='earthworm'?mud:swimmer||['skate','skim'].includes(motion)?wet:
           (side&&!flying&&(entry.habitat==='ground'||poses[key])||model.kind&&!side||onEarth.includes(motion))?soil:
           onLeaf.includes(motion)?leaf:null
@@ -270,7 +275,10 @@ await withBrowser(async (browser, url) => {
         else if (motion==='hawking') camera.position.set(1.38,1.29,.49)
         else if (motion==='slither') camera.position.set(.691,2.4,.91)
         else if (motion==='scuttle') camera.position.set(.72,.673,1)
-        else if (motion==='school') camera.position.set(.339,.066,1)
+        else if (motion==='undulate') camera.position.set(.41,1.34,1)
+        else if (motion==='sidestep') camera.position.set(1,.63,.4)
+        else if (key==='common-starfish') camera.position.set(.36,2.1,1)
+        else if (motion==='school'||model.kind==='fish') camera.position.set(.339,.066,1)
         else if (motion==='glide') camera.position.set(.114,.205,1)
         else if (motion==='hoof') camera.position.set(.391,.128,1)
         else if (motion==='prowl'||motion==='paddle') camera.position.set(.527,.214,1)
@@ -349,7 +357,8 @@ await withBrowser(async (browser, url) => {
         const i = labels.findIndex(m => m.key === key)
         const x = (i % columns) * 328, y = Math.floor(i / columns) * 284 + 88
         ctx.drawImage(renderer.domElement, x + 7, y, 314, 224)
-        icons.drawImage(renderer.domElement, 13,0,534,400, (i % columns) * iw, Math.floor(i / columns) * ih, iw, ih)
+        const idx = i < split ? i : i - split, target = i < split ? icons : aquatic
+        target.drawImage(renderer.domElement, 13,0,534,400, (idx % columns) * iw, Math.floor(idx / columns) * ih, iw, ih)
         ctx.fillStyle = '#ffdb7c'
         ctx.font = '14px Segoe UI'
         ctx.fillText(String(i + 1).padStart(2, '0'), x + 12, y + 248)
@@ -363,11 +372,12 @@ await withBrowser(async (browser, url) => {
       }
       disposeAnimalLibrary(models)
     }
-    return [sheet.toDataURL('image/jpeg', 0.94),atlas.toDataURL('image/webp',0.94)]
+    return [sheet.toDataURL('image/jpeg', 0.94),atlas.toDataURL('image/webp',0.94),extra.toDataURL('image/webp',0.94)]
   }, sculpts)
   assert.deepEqual(errors, [])
   const decode = s => Buffer.from(s.split(',')[1], 'base64')
   await writeFile(join(output,sculpts?'sculpts.jpg':'collection.jpg'),decode(data[0]))
   await writeFile(sculpts?'extras/sculpts/atlas.webp':'example/atlas.webp',decode(data[1]))
+  if(!sculpts)await writeFile('example/aquatic.webp',decode(data[2]))
   await page.close()
 })
