@@ -10,6 +10,7 @@ export const biomes: Readonly<{
   river: 'Riverbank'
   town: 'Town'
   alpine: 'Alpine slopes'
+  sea: 'Coastal waters'
 }>
 export type Biome = keyof typeof biomes
 export type HabitatLayer = 'ground' | 'grass' | 'shrubs' | 'wood' | 'soil' | 'litter' |

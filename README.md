@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://maxliebscher.github.io/animaJS/?catalog&amp;pause">318 models</a> ·
+  <a href="https://maxliebscher.github.io/animaJS/?catalog&amp;pause">329 models</a> ·
   <a href="https://maxliebscher.github.io/animaJS/?catalog=sculpts&amp;pause">12 optional sculpts</a> ·
   <a href="docs/WILDLIFE.md#try-the-encounters">37 live encounters</a> ·
   <a href="#quick-start">Quick start</a> ·
@@ -129,11 +129,17 @@ Switch the lights on [under the hedge](https://maxliebscher.github.io/animaJS/?l
 
 ## Animal library
 
-**318 models · 53 packs · 265 European habitat profiles**
+**329 models · 55 packs · 276 European habitat profiles**
 
-Browse [88 insects, an earthworm and two molluscs](https://maxliebscher.github.io/animaJS/?catalog=invertebrates&pause), [82 birds](https://maxliebscher.github.io/animaJS/?catalog=birds&pause), [132 mammals](https://maxliebscher.github.io/animaJS/?catalog=all-mammals&pause), [six reptiles](https://maxliebscher.github.io/animaJS/?catalog=reptiles&pause), [five amphibians](https://maxliebscher.github.io/animaJS/?catalog=amphibians&pause) and [two fish](https://maxliebscher.github.io/animaJS/?catalog=freshwater&pause). The counts include breeds, life stages and sex variants. The [regional guide](docs/REGIONS.md) covers wild and managed populations.
+Browse [94 invertebrates](https://maxliebscher.github.io/animaJS/?catalog=invertebrates&pause), [82 birds](https://maxliebscher.github.io/animaJS/?catalog=birds&pause), [133 mammals](https://maxliebscher.github.io/animaJS/?catalog=all-mammals&pause), [six reptiles](https://maxliebscher.github.io/animaJS/?catalog=reptiles&pause), [five amphibians](https://maxliebscher.github.io/animaJS/?catalog=amphibians&pause) and [nine fish](https://maxliebscher.github.io/animaJS/?catalog=fish&pause). The counts include breeds, life stages and sex variants. The [regional guide](docs/REGIONS.md) covers wild and managed populations.
 
 **←** and **→** cycle through your selection. Press **/** to search, drag to orbit, scroll to zoom and press **Space** to pause. On a phone, flick sideways to change animals.
+
+### River and sea
+
+[Brown trout](https://maxliebscher.github.io/animaJS/?species=brown-trout&t=2.7&pause) face the current and dart from a holding station. [Atlantic herring](https://maxliebscher.github.io/animaJS/?species=atlantic-herring&activity=school) and [mackerel](https://maxliebscher.github.io/animaJS/?species=atlantic-mackerel&activity=school) turn together, part around a passing cod and regroup. Choose **Single** for a close view of the fins and scales.
+
+The [marine pack](https://maxliebscher.github.io/animaJS/?catalog=marine&pause) also includes European sea bass and a common stingray. The [coastal animals](https://maxliebscher.github.io/animaJS/?catalog=coast&pause) include a moon jellyfish, shore crab, common starfish and harbour seal. The European eel shares the freshwater pack with trout, roach and stickleback. See [school placement](docs/API.md#fish-schools), [motion measurements](docs/MOTION.md#river-and-sea) and [geometry costs](docs/VALIDATION.md#river-and-sea).
 
 ### At the woodland edge
 
@@ -228,7 +234,7 @@ Two beetles light up the [same hedge](https://maxliebscher.github.io/animaJS/?li
 
 At the edge of the wood, the [edible dormouse](https://maxliebscher.github.io/animaJS/?species=edible-dormouse&hour=19) balances its bushy tail as it moves. Look for [the pipistrelle](https://maxliebscher.github.io/animaJS/?living=dusk) hunting over the water.
 
-The optional [ecology module](docs/API.md#choose-a-site) filters the [regional selection](docs/REGIONS.md) before loading a model. Its nine biomes use the season, hour, moisture, weather, cover, water, flowers and artificial light. Use its results to place animals yourself or pass your site to the [population simulator](docs/WILDLIFE.md).
+The optional [ecology module](docs/API.md#choose-a-site) filters the [regional selection](docs/REGIONS.md) before loading a model. Its ten biomes use the season, hour, moisture, weather, cover, water, flowers and artificial light. Use its results to place animals yourself or pass your site to the [population simulator](docs/WILDLIFE.md).
 
 ### Small contacts
 
@@ -318,6 +324,8 @@ Open the URL printed by the server. Use **Environment** to switch between WebGL 
 | Command | Result |
 | --- | --- |
 | `npm test` | Checks models, joints, terrain contact, hunting, activity, culling and TypeScript imports. |
+| `node tools/school-bench.mjs` | Measures steering and submission for 500, 2,000 and 5,000 herring and mackerel. |
+| `node tools/sea-check.mjs` | Captures river and sea views on WebGL 2 and native WebGPU. |
 | `npm run build` | Writes the self-contained standard lab and minimal scene to `dist/index.html` and `dist/example.html`. The optional sculpts stay separate. |
 | `npm run build:pages` | Builds a static site in `dist/pages/` that fetches packs on demand. |
 | `npm run check:pages` | Checks the staged site under its project path on both renderers. |

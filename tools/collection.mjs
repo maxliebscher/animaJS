@@ -13,7 +13,8 @@ await withBrowser(async (browser, url) => {
       const images = []
       for (const key of keys) {
         const t = world === 'plane' ? 3.2 : 1.16
-        const options = { species: key, world, camera: 'macro', elevation: world === 'plane' ? 0 : 0.3 }
+        const activity = animalSpecies[key].pack==='marine' && animalSpecies[key].motion==='school' ? 'single' : ''
+        const options = { species: key, world, activity, camera: 'macro', elevation: world === 'plane' ? 0 : 0.3 }
         const preview = await pose(page, { ...options, visible: true }, t)
         assert.equal(preview.subject, key)
         images.push(await page.screenshot())

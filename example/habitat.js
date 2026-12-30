@@ -59,6 +59,45 @@ export function canopy(seed, water = false, evening = false) {
   })
 }
 
+// Open water behind marine animals: daylight from above, soft shafts and
+// a little suspended matter. No pond bank or foliage shows through.
+export function openWater(seed) {
+  const random = randomSeed(seed)
+  return mapTexture(1024, (ctx, n) => {
+    const grad = ctx.createLinearGradient(0, 0, 0, n)
+    for (const [at, shade] of [[0, '#6fb3b8'], [0.2, '#3f8b97'], [0.52, '#1c5c6e'], [1, '#08293a']]) grad.addColorStop(at, shade)
+    ctx.fillStyle = grad
+    ctx.fillRect(0, 0, n, n)
+    ctx.save()
+    ctx.filter = 'blur(22px)'
+    ctx.globalCompositeOperation = 'screen'
+    for (let i = 0; i < 13; i++) {
+      const x = n * (1.3 * random() - 0.1), w = n * (0.012 + 0.05 * random()), reach = n * (0.45 + 0.5 * random())
+      const g = ctx.createLinearGradient(0, 0, 0, reach)
+      g.addColorStop(0, '#c9f0e6')
+      g.addColorStop(1, '#c9f0e600')
+      ctx.fillStyle = g
+      ctx.globalAlpha = 0.07 + 0.13 * random()
+      ctx.beginPath()
+      ctx.moveTo(x - w, -40)
+      ctx.lineTo(x + w, -40)
+      ctx.lineTo(x + w * 2.7 - reach * 0.27, reach)
+      ctx.lineTo(x - w * 2.7 - reach * 0.27, reach)
+      ctx.fill()
+    }
+    ctx.restore()
+    for (let i = 0; i < 210; i++) {
+      const x = n * random(), y = n * random(), r = 1.2 + 5.5 * random() ** 4
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+      g.addColorStop(0, '#e2f7ef')
+      g.addColorStop(1, '#e2f7ef00')
+      ctx.fillStyle = g
+      ctx.globalAlpha = 0.05 + 0.17 * random()
+      ctx.fillRect(x - r, y - r, r * 2, r * 2)
+    }
+  })
+}
+
 function soilTexture(random) {
   const tex = mapTexture(512, (ctx, n) => {
     ctx.fillStyle = '#cfb897'
@@ -504,8 +543,9 @@ export function makePlot({ kind = 'plane', seed = 1982, latitude = -38, meadow=f
         root.add(horizon)
       }
       if(horizon) horizon.visible=mode==='hunt'
-      const field=mode==='hunt'||['scuttle','slither','stride','bound','amble','glide','hop','crawl','dig','creep','glimmer','burrow'].includes(mode)
-      const verge=field&&macro&&mode!=='hunt'&&mode!=='stride'
+      const bed=key==='shore-crab'||key==='common-starfish'
+      const field=bed||mode==='hunt'||['scuttle','slither','stride','bound','amble','glide','hop','crawl','dig','creep','glimmer','burrow'].includes(mode)
+      const verge=field&&macro&&!bed&&mode!=='hunt'&&mode!=='stride'
       if(verge&&mode==='slither'&&!outer) {
         outer=fieldMargin(ground,randomSeed(seed+473),true)
         bank.add(outer)
@@ -531,7 +571,7 @@ export function makePlot({ kind = 'plane', seed = 1982, latitude = -38, meadow=f
       }
       if (splitEyes) lake.material.opacity = mode === 'dive' ? 0.39 : 0.63
       bank.visible = !macro || field || key === 'ground-beetle' || ['scurry','walk','trail','leap','jump','spring','tucked','glow','dive'].includes(mode)
-      const submerged = mode === 'dive' && macro
+      const submerged = (mode === 'dive'||bed) && macro
       soil.material.color.setHex(submerged ? 0x9fe5ee : field?0xa9ac91:0xffffff)
       soil.material.emissive.setHex(submerged ? 0x113539 : 0)
       flower.root.visible = !macro || key === 'bumblebee' || key === 'hawk-moth' || key === 'hoverfly' ||

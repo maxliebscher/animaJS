@@ -74,12 +74,15 @@ async function start() {
   if(settings.sculpt&&availableSculpts.includes(settings.species))sequence=availableSculpts
   const browse=$('browse'),back=$('prevAnimal'),forward=$('nextAnimal')
   for(const [id,title] of Object.entries(biomes)) $('biome').add(new Option(title,id))
-  const rows = Math.ceil(speciesKeys.length / 7)
+  // The aquatic plates continue the collection in a second strip.
+  const firstAquatic = speciesKeys.indexOf('brown-trout')
+  const rows = Math.ceil(firstAquatic / 7)
   $('more').querySelector('span').textContent=speciesKeys.length
   const categories={sculpts:key=>availableSculpts.includes(key),regional:key=>regionalAnimalKeys.includes(key),birds:key=>speciesIndex[key].kind==='bird',
     farm:key=>farmAnimalKeys.includes(key),
     nearby:key=>localKeys.includes(key),'all-mammals':key=>speciesIndex[key].kind==='mammal',
-    invertebrates:key=>['insect','annelid','mollusc'].includes(speciesIndex[key].kind)}
+    fish:key=>speciesIndex[key].kind==='fish',
+    invertebrates:key=>['insect','annelid','mollusc','crustacean','echinoderm','cnidarian'].includes(speciesIndex[key].kind)}
   let captionKey = null, loading = false, selection = 0
   if(availableSculpts.length)
     $('packs').add(new Option('Textured sculpts · '+availableSculpts.length,'sculpts'),2)
@@ -96,6 +99,12 @@ async function start() {
   }
   function thumbnail(button, index, columns, rows, url) {
     const icon = button.firstElementChild
+    const aquatic = !url && index >= firstAquatic
+    icon.classList.toggle('aquatic', aquatic)
+    if (aquatic) {
+      index -= firstAquatic
+      rows = Math.ceil((speciesKeys.length - firstAquatic) / columns)
+    }
     icon.style.backgroundImage = url ? 'url("' + url + '")' : ''
     icon.style.backgroundPosition = (index % columns / (columns-1) * 100) + '% ' +
       (Math.floor(index / columns) / Math.max(1,rows-1) * 100) + '%'
@@ -158,7 +167,7 @@ async function start() {
     neighbours(species)
     const entry=speciesIndex[species]
     setTabs('species','filter',entry.kind==='bird'?'birds':entry.kind==='mammal'?'all-mammals':entry.kind==='reptile'?'reptiles':
-      entry.kind==='amphibian'?'amphibians':entry.kind==='fish'?'freshwater':'invertebrates')
+      entry.kind==='amphibian'?'amphibians':entry.kind==='fish'?'fish':'invertebrates')
     setTabs('catalogList', 'species', species)
   }
   // Keep the order of the last gallery selection, including a search.

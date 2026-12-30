@@ -3,6 +3,7 @@ import {
   Matrix4, Skeleton, SkinnedMesh, Uint16BufferAttribute,
 } from 'three'
 import { makeInsectGroup } from './group.js'
+import { makeAquaticInstances } from './aquatic-instances.js'
 
 // Optional for mixed, low-density scenes. A joint is one rigid bone and
 // every vertex has exactly one weight. Reuse the matrices the instanced
@@ -94,7 +95,8 @@ function farBatch(group,rows) {
   return {submit,dispose(){skin.removeFromParent();g.dispose();skeleton.dispose()}}
 }
 
-export function makeAnimalGroup(parent,model,capacity,{batchFar=false}={}) {
+export function makeAnimalGroup(parent,model,capacity,{batchFar=false,instanced=false}={}) {
+  if(instanced&&model?.anchors?.aquatic)return makeAquaticInstances(parent,model,capacity)
   const group=makeInsectGroup(parent,model,capacity,batchFar)
   if(model.anchors?.skin||!batchFar||(!model.distant&&model.lod!==1)) return group
   const materials=new Map()

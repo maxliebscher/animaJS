@@ -672,6 +672,8 @@ export const animalPacks: Readonly<typeof insectPacks & {
   rabbitry: 'Garden rabbits'
   farmSmall: 'Barn rodents & cavies'
   heritageDogs: 'Heritage dogs, about 1910'
+  marine: 'North Atlantic fish'
+  coast: 'Coastal animals'
 }>
 
 export type AnimalPackKey = keyof typeof animalPacks
@@ -737,10 +739,11 @@ export type BirdSpeciesIdentity<K extends BirdSpeciesKey = BirdSpeciesKey> = K e
 
 export type AnimalKind =
   | 'bird' | 'insect' | 'mammal' | 'annelid' | 'amphibian' | 'reptile' | 'mollusc' | 'fish'
+  | 'cnidarian' | 'crustacean' | 'echinoderm'
 export type AnimalSpeciesMotion = InsectSpeciesMotion
   | 'bird' | 'glimmer' | 'signal' | 'burrow' | 'dig' | 'creep' | 'hop' | 'crawl'
   | 'stride' | 'bound' | 'amble' | 'scuttle' | 'slither' | 'glide' | 'swarm' | 'hawking' | 'school'
-  | 'hoof' | 'prowl' | 'paddle'
+  | 'hoof' | 'prowl' | 'paddle' | 'swim' | 'undulate' | 'pulse' | 'sidestep'
 export type BirdHabitat = 'swim' | 'ground' | 'perch' | 'wade'
 export type BirdActivity = BirdHabitat | 'flight' | Exclude<BirdGamebirdActivity, 'ground' | 'flight'> | 'dust-bathe' | 'display'
 export type BirdProfile =
@@ -768,6 +771,17 @@ export type RegionalAnimalIdentity =
   | { key: 'common-pipistrelle'; pack: 'twilight'; kind: 'mammal'; motion: 'hawking' }
   | { key: 'roach'; pack: 'freshwater'; kind: 'fish'; motion: 'school' }
   | { key: 'stickleback'; pack: 'freshwater'; kind: 'fish'; motion: 'school' }
+  | { key: 'brown-trout'; pack: 'freshwater'; kind: 'fish'; motion: 'swim' }
+  | { key: 'european-eel'; pack: 'freshwater'; kind: 'fish'; motion: 'swim' }
+  | { key: 'atlantic-herring'; pack: 'marine'; kind: 'fish'; motion: 'school' }
+  | { key: 'atlantic-mackerel'; pack: 'marine'; kind: 'fish'; motion: 'school' }
+  | { key: 'atlantic-cod'; pack: 'marine'; kind: 'fish'; motion: 'swim' }
+  | { key: 'european-sea-bass'; pack: 'marine'; kind: 'fish'; motion: 'swim' }
+  | { key: 'common-stingray'; pack: 'marine'; kind: 'fish'; motion: 'undulate' }
+  | { key: 'moon-jellyfish'; pack: 'coast'; kind: 'cnidarian'; motion: 'pulse' }
+  | { key: 'shore-crab'; pack: 'coast'; kind: 'crustacean'; motion: 'sidestep' }
+  | { key: 'common-starfish'; pack: 'coast'; kind: 'echinoderm'; motion: 'creep' }
+  | { key: 'harbour-seal'; pack: 'coast'; kind: 'mammal'; motion: 'swim' }
   | { key: 'roman-snail'; pack: 'gastropods'; kind: 'mollusc'; motion: 'glide' }
   | { key: 'red-slug'; pack: 'gastropods'; kind: 'mollusc'; motion: 'glide' }
   | { key: 'domestic-cat'; pack: 'carnivores'; kind: 'mammal'; motion: 'stride' }
@@ -988,6 +1002,12 @@ export type AnimalGroup = Omit<InsectGroup, 'model'> & { model: AnimalModel }
 export type AnimalView = InsectView
 
 export interface AnimalPose extends InsectPose {
+  /** Fraction of the current aquatic stroke, in [0, 1). */
+  cycle?: number
+  amplitude?: number
+  /** Bell contraction from relaxed to closed. */
+  pulse?: number
+  speed?: number
   /** Per-part local transforms; null suppresses that part for this pose. */
   transforms?: Record<string, Matrix4 | readonly Matrix4[] | null>
   feet?: FieldInsectFoot[]
@@ -1067,6 +1087,7 @@ export type BurrowAmbleActivity = 'walk' | 'forage' | 'alert' | 'run' | 'idle'
 export type PaddleActivity = 'walk' | 'swim' | 'forage' | 'idle' | 'alert'
 export type AnimalMotionActivityFor<K extends AnimalSpeciesKey> = K extends AnimalSpeciesKey
   ? K extends BirdSpeciesKey ? BirdActivityFor<K>
+    : K extends 'common-starfish' ? never
     : AnimalSpeciesMotionFor<K> extends 'stride' ? CarnivoreActivityFor<K>
       : AnimalSpeciesMotionFor<K> extends 'hoof' ? HoofActivityFor<K>
         : AnimalSpeciesMotionFor<K> extends 'prowl' ? ProwlActivityFor<K>
@@ -1165,6 +1186,13 @@ export type AnimalMotionOptions<K extends AnimalSpeciesKey = AnimalSpeciesKey> =
         /** Optional terrain beneath shallow water, in the same chart as water. */
         bed?: BirdHabitatFor<K> extends 'wade' ? InsectSurface : never
         wingControl?: BirdWingControl
+      } : K extends 'brown-trout' | 'european-eel' | 'harbour-seal' | Extract<AnimalSpeciesIdentity, { pack: 'marine' }>['key'] ? {
+        /** Current in chart metres per second. */
+        current?: { x: number; z: number }
+        /** Distance below the water chart in metres. */
+        depth?: number
+        /** Optional lower chart. A shallow station returns null. */
+        bed?: InsectSurface
       } : NonBirdAnimalMotionOptions<K>
     )
   : never
@@ -1179,10 +1207,48 @@ export function disposeAnimalLibrary(models: AnimalLibrary): void
 export interface AnimalGroupOptions {
   /** Combine compatible distant opaque parts with the same material into one draw. */
   batchFar?: boolean
+  /** Use per-instance cyclic morphs for aquatic models. */
+  instanced?: boolean
 }
 export function makeAnimalGroup(parent: Object3D, model: AnimalModel, capacity: number, options?: AnimalGroupOptions): AnimalGroup
 export function makeAnimalView(options?: InsectViewOptions): AnimalView
 export function makeAnimalMotion<K extends AnimalSpeciesKey>(options: AnimalMotionOptions<K>): AnimalMotion<K>
+
+export type SchoolFishKey = 'atlantic-herring' | 'atlantic-mackerel'
+export interface SchoolSphere { x: number; y: number; z: number; radius: number }
+export interface SchoolEnvironment {
+  /** Desired bearing in radians, measured from +X towards +Z. */
+  heading?: number
+  obstacles?: readonly SchoolSphere[]
+  predator?: SchoolSphere | null
+}
+export interface FishSchoolOptions extends SchoolEnvironment {
+  count: number
+  seed?: number
+  tick?: number
+  origin?: { x: number; y: number; z: number }
+  bounds: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number }
+  /** Highest bed elevation in the disk, in world metres. */
+  groundAt?: (x: number, z: number, radius: number, seconds: number) => number
+  /** Lowest water surface elevation in the disk, in world metres. */
+  surfaceAt?: (x: number, z: number, radius: number, seconds: number) => number
+}
+export interface FishSchool<K extends SchoolFishKey = SchoolFishKey> {
+  readonly model: AnimalModel<K>
+  readonly count: number
+  readonly tick: number
+  readonly center: Vector3
+  readonly root: Group
+  readonly seconds: number
+  readonly stats: InsectStats
+  /** Borrowed simulation buffers. Read only between ticks. */
+  readonly state: Readonly<Record<'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'phase', Float64Array>
+    & { bank: Float32Array; valid: Uint8Array }>
+  step(deltaSeconds: number, environment?: SchoolEnvironment): number
+  submit(view?: AnimalView | null): InsectStats
+  dispose(): void
+}
+export function makeFishSchool<K extends SchoolFishKey>(parent: Object3D, model: AnimalModel<K>, options: FishSchoolOptions): FishSchool<K>
 
 export interface WildlifeEnv {
   time: number

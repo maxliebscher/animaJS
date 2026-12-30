@@ -8,9 +8,9 @@ The [declarations](../src/index.d.ts) describe the core. It imports Three.js and
 
 ## Animal catalogue
 
-`animalSpecies` contains 318 immutable records with `key`, `kind`, `name`, `latin`, `pack` and `motion`. `animalPacks` gives 53 display labels, `animalPackFiles(pack)` returns the near and far filenames, and `birdKeys` selects the 82 bird entries. `farmAnimalKeys` selects all 98 farm and companion entries, including the small mammals that frequent barns. Bird records also give `length`, `span` in metres, `beat` in display cycles per second, `profile`, `habitat` and the default `activity`. The 84-key `insectSpecies` table is retained for existing hosts. Use the animal table to include both glow-worms, the house mosquito and the plumed midge.
+`animalSpecies` contains 329 immutable records with `key`, `kind`, `name`, `latin`, `pack` and `motion`. `animalPacks` gives 55 display labels, `animalPackFiles(pack)` returns the near and far filenames, and `birdKeys` selects the 82 bird entries. `farmAnimalKeys` selects all 98 farm and companion entries, including the small mammals that frequent barns. Bird records also give `length`, `span` in metres, `beat` in display cycles per second, `profile`, `habitat` and the default `activity`. The 84-key `insectSpecies` table is retained for existing hosts. Use the animal table to include both glow-worms, the house mosquito and the plumed midge.
 
-`animalLibrary(nearGltf, farGltf?)` and `loadAnimalWorld(nearUrl, farUrl?, manager?)` use the same validated format as the insect entry points below. `loadAnimalPack(baseFolder, pack, manager?)` resolves the pair for any of the 53 packs. Load one map per required pack and share its models. The 42 [additional packs](../assets/animals.json) cover these groups.
+`animalLibrary(nearGltf, farGltf?)` and `loadAnimalWorld(nearUrl, farUrl?, manager?)` use the same validated format as the insect entry points below. `loadAnimalPack(baseFolder, pack, manager?)` resolves the pair for any of the 55 packs. Load one map per required pack and share its models. The 44 [additional packs](../assets/animals.json) cover these groups.
 
 | Pack | Count | Motion |
 | --- | ---: | --- |
@@ -22,7 +22,9 @@ The [declarations](../src/index.d.ts) describe the core. It imports Three.js and
 | `carnivores` | 2 | Domestic cat and red fox with articulated paws, spine, head, ears, jaw and tail |
 | `woodlandEdge` | 4 | Squirrel, hedgehog, hare and rabbit with separate bounding and walking cycles |
 | `reptiles` | 6 | Two walking lizards, the legless slow worm and three snakes with travelling bends |
-| `freshwater` | 2 | Roach and stickleback with articulated spines, fins and tails |
+| `freshwater` | 4 | Roach, three-spined stickleback, brown trout and European eel |
+| `marine` | 5 | Atlantic herring and mackerel, Atlantic cod, European sea bass and common stingray |
+| `coast` | 4 | Moon jellyfish, shore crab, common starfish and harbour seal |
 | `gastropods` | 2 | Roman snail and red slug with rhythmic foot contraction and retractable feelers |
 | `twilight` | 4 | Common house mosquito, plumed midge, male lesser glow-worm and common pipistrelle |
 | `deer`, `boars`, `highlands` | 18 | Four-beat walks, grazing or rooting, trots, gallops and species-specific displays |
@@ -47,7 +49,9 @@ The [declarations](../src/index.d.ts) describe the core. It imports Three.js and
 | `litter`, `mammals`, `amphibians` | `ground` | A local surface with metre coordinates. A mammal can also follow `path(seconds, outVector2)`. |
 | `carnivores`, `woodlandEdge`, `reptiles`, `gastropods` | `ground` | Use a continuous `path(seconds, outVector2)` for host-directed movement. |
 | Managed mammals | `ground` | Choose a gait for the individual model. Use [the farm simulation](WILDLIFE.md#farm-life) to coordinate actors. |
-| `freshwater` | `water` | Coordinates follow the chart. The fish swim below it. |
+| `freshwater`, `marine`, harbour seal | `water` | Coordinates follow the chart. The animals swim below it. |
+| Moon jellyfish | `water` | The bell lifts on contraction and drifts during refill. |
+| Shore crab, common starfish | `ground` | The crab plants eight walking legs. The starfish samples the host surface along five arms. |
 | `twilight` | `ground` or `water` | The height reference and optional path follow the local surface. |
 | Bird `flight` | `ground` | A smooth height reference, optional `path(seconds, outVector2)` and wind. The hand rotates about the moving wrist. |
 | Bird `perch` | `perch(frame)` | A socket under the feet. An unavailable branch returns a null pose. |
@@ -60,6 +64,61 @@ Supply `bed` as a surface using the same metre coordinates as `water`, for examp
 Adult birds support `flight` and the activity named by their `habitat`. The magpie and the starling also walk with `ground`. Chicks, turkey poults and guineafowl keets stay on foot. Ducklings and goslings walk and swim. The five hatchlings cannot fly. Omit `activity` for the default. The lab's **Flock** places 18 independent flight samplers under a shared heading. A game can supply its own flock paths. Swimming and flying are separate poses. The swan has a continuous flight profile and a curved display neck with a shared breast ring in water. These activity selectors do not interpolate take-off and landing. The lab's ripples, perches, glowing halo and close-up lighting are optional host effects.
 
 `makeAnimalView` and `makeAnimalGroup` follow the [camera pass](#submit-a-camera-pass) below. Use a longer `maxDistance` and fewer `nearSpans` for birds than for insects. The lab uses 120 m and six spans for birds. The host can cull whole cells before evaluating poses. Keep population updates independent of the camera.
+
+### River and sea motion
+
+For `brown-trout`, `european-eel`, the five `marine` species and `harbour-seal`, `current: {x, z}` is the velocity of the water in chart metres per second. The animal faces its direction of travel relative to that flow. A trout without a path holds its station, darts upstream and returns. Its default current travels towards negative X at 2.36 body lengths per second. The other swimmers default to still water and a curved route.
+
+```js
+const trout = makeAnimalMotion({
+  model: freshwater.get('brown-trout'), water, bed,
+  current: { x: -0.75, z: 0 }, depth: 0.4,
+})
+const pose = trout({ seconds: 2.7 })
+```
+
+`depth` specifies the centre's nominal distance below the water chart. The sampler reserves 0.55 body lengths above the centre and, with `bed`, below it. It returns `null` at a station too shallow for that margin. Both charts share a coordinate system. Choose a continuous route with clearance for the whole animal between samples. A `path(seconds, outVector2)` overrides the default route. Supply positions on both sides of each sample time, including before zero. The same path convention directs the jellyfish, crab and starfish. For a crab following a curved path, pass cumulative travel in metres as `frame.pathDistance`. Its heading faces across the path. On a rock, give the starfish a continuous local `ground` chart.
+
+The normal animal group uses the full joint pose. For many copies of these eleven species, `makeAnimalGroup(parent, model, capacity, { instanced: true })` samples the rig once at setup. `place` uses each pose's `cycle`, amplitude and root orientation. This gives one draw per occupied resolution with a limit of 8,192 copies. Use the full joint pose for individual blinks, turn-dependent bends and exact contact with uneven ground. Translucent copies in an instanced draw share submission order.
+
+### Fish schools
+
+`makeFishSchool` accepts `atlantic-herring` or `atlantic-mackerel`. The host supplies a scene parent, one loaded model, a water volume and any moving obstacles. Positions and radii are world metres. Y is up. A heading of zero points along +X and a positive quarter turn points along +Z.
+
+```js
+import { makeAnimalView, makeFishSchool, disposeAnimalLibrary } from 'animajs'
+import { loadAnimalPack } from 'animajs/loader'
+
+const marine = await loadAnimalPack('./assets/', 'marine')
+const school = makeFishSchool(scene, marine.get('atlantic-herring'), {
+  count: 2000, seed: 73, tick: 1 / 30,
+  bounds: { minX: -20, maxX: 20, minY: -12, maxY: 0, minZ: -12, maxZ: 12 },
+  origin: { x: -4, y: -6, z: 0 },
+  groundAt: (x, z, radius) => -10 + 0.05 * (x + radius),
+  surfaceAt: () => 0,
+})
+const view = makeAnimalView({ maxDistance: 90, nearSpans: 5 })
+const environment = {
+  obstacles: [{ x: 2, y: -6, z: -1, radius: 0.64 }],
+  predator: { x: 0, y: -6, z: -3, radius: 0.47 },
+}
+function update(deltaSeconds, predatorZ) {
+  environment.predator.z = predatorZ
+  school.step(deltaSeconds, environment)
+  view.update(camera)
+  return school.submit(view)
+}
+function release() {
+  school.dispose()
+  disposeAnimalLibrary(marine)
+}
+```
+
+- `bounds` stays fixed. `origin` defaults to its centre. Optional `groundAt(x, z, radius, seconds)` and `surfaceAt(x, z, radius, seconds)` return the highest bed and lowest surface over the entire requested disk. They must return finite heights. For a heightfield, include every intersecting cell. The example uses the uphill edge of a plane.
+- The solver reserves 0.56 lengths around each fish and queries a disk covering the move from one tick to the next. A wider disk, with a radius of 2.42 lengths, lets fish anticipate ledges. At a boundary, sample only the part inside the volume. Supply conservative extrema over the tick interval for moving surfaces. A fully blocked station is omitted until it can be occupied again. Initial placement throws if the requested population cannot be seeded with clearance.
+- `count` is an integer from 1 to 8,192. The default integer seed is 1. The default tick is 1/30 s and the maximum is 1/20 s. `step` takes elapsed time, carries the fractional remainder and returns the number of ticks advanced. For repeatable motion, supply the same seed, tick and inputs at every tick. Values passed in a single call apply to all its ticks. Reuse the environment record. Set `predator` to `null` to clear it. An optional `heading` steers the group.
+- `submit(view)` updates the visible instances and returns reused counts, including `near`, `far`, `triangles` and `calls`. With no view it selects the distant mesh when available. A [far-only model](#load-just-the-distant-models) skips near-mesh setup. Simulation continues independently of the camera. `center`, `state` and `stats` are borrowed values. Treat them as read-only and use `state.valid` to test occupancy.
+- Dispose the school before releasing its library. See [measurements](VALIDATION.md#river-and-sea) and [motion sources](MOTION.md#river-and-sea).
 
 ### Glow-worms
 
@@ -236,7 +295,7 @@ Distant weighted skins can also share a draw. The group allocates a block on dem
 
 ## Choose a site
 
-The [optional ecology module](../src/ecology.js) imports no renderer or GLB loader. Query it when streaming a tile, when conditions change or at scheduled activity boundaries. The 265 keys in `regionalAnimalKeys` have explicit presets in `habitatRules`. Other keys stay available in the manual catalogue.
+The [optional ecology module](../src/ecology.js) imports no renderer or GLB loader. Query it when streaming a tile, when conditions change or at scheduled activity boundaries. The 276 keys in `regionalAnimalKeys` have explicit presets in `habitatRules`. Other keys stay available in the manual catalogue.
 
 ```js
 import { animalSpecies } from 'animajs'
@@ -252,9 +311,9 @@ const packs = new Set(candidates.map(key => animalSpecies[key].pack))
 const { active, reason, layer } = animalActivity('glow-worm', site)
 ```
 
-`biomes` includes `meadow`, `garden`, `hedgerow`, `farmland`, `woodland`, `pond`, `river`, `town` and `alpine`. The site needs a biome. Local time defaults to 14 h, sunrise to 6 h and sunset to 19 h. A month from 1 to 12 overrides `season`. The presets use representative months 5, 7, 9 and 1 for spring, summer, autumn and winter. Weather accepts `sun`, `cloud` or `rain`. The defaults are summer and sun.
+`biomes` includes `meadow`, `garden`, `hedgerow`, `farmland`, `woodland`, `pond`, `river`, `town`, `alpine` and `sea`. The site needs a biome. Local time defaults to 14 h, sunrise to 6 h and sunset to 19 h. A month from 1 to 12 overrides `season`. The presets use representative months 5, 7, 9 and 1 for spring, summer, autumn and winter. Weather accepts `sun`, `cloud` or `rain`. The defaults are summer and sun.
 
-Normalized soil moisture and plant cover range from 0 to 1. Omitted values follow weather and biome. Water defaults to present at ponds and rivers. Set `nearWater` explicitly for a meadow with a ditch or a temporarily dry bank. Flower patches default to available and artificial light defaults to off. `flowers` describes a whole patch. Harvesting one bloom is handled by the individual socket below.
+Normalized soil moisture and plant cover range from 0 to 1. Omitted values follow weather and biome. Water defaults to present for pond, river and sea sites. Set `nearWater` explicitly for a meadow with a ditch or a temporarily dry bank. Flower patches default to available and artificial light defaults to off. `flowers` describes a whole patch. Harvesting one bloom is handled by the individual socket below.
 
 Use the returned `layer` to find a surface or socket. For example, give an earthworm a soil patch, a dormouse a branch and a swallow a clear air corridor. The host chooses coordinates, density, occupancy and local distribution. An inactive result gives a short English `reason`. The [regional notes](REGIONS.md) explain the seasonal and geographic assumptions.
 
@@ -459,7 +518,9 @@ Species keys and their biological templates appear in the [catalogue](../src/spe
 
 ## Reproducible views
 
-Use `?catalog&pause` to open all 318 models or `?catalog=regional&pause` to start with the regional selection. Pass a pack key such as `?catalog=butterflies&pause` for one pack. Use `?catalog=birds&pause` for all 82 birds and `?catalog=farm&pause` for the farm and companion collection. Use `?catalog=sculpts&pause` to see the optional collection. Left and right change animal within the selection. Up and down change motion. Press **/** to search, use a short horizontal swipe to browse or drag to orbit. Use `?species=indian-peacock&activity=display&t=4.8&pause` for the bird with its train open, or `?species=peacock&t=3.2&pause` for the butterfly.
+Use `?catalog=fish&pause` for all nine fish. In `?species=atlantic-herring&activity=school&t=6.3&pause` a cod crosses the school. Select **Single** or pass `activity=single` to inspect either schooling species on its own.
+
+Use `?catalog&pause` to open all 329 models or `?catalog=regional&pause` to start with the regional selection. Pass a pack key such as `?catalog=butterflies&pause` for one pack. Use `?catalog=birds&pause` for all 82 birds and `?catalog=farm&pause` for the farm and companion collection. Use `?catalog=sculpts&pause` to see the optional collection. Left and right change animal within the selection. Up and down change motion. Press **/** to search, use a short horizontal swipe to browse or drag to orbit. Use `?species=indian-peacock&activity=display&t=4.8&pause` for the bird with its train open, or `?species=peacock&t=3.2&pause` for the butterfly.
 
 Use `?living=cat`, `?living=rain` or another [encounter key](WILDLIFE.md#try-the-encounters) for the live simulation. A specimen accepts `?species=domestic-cat&activity=stalk&detail=close`. The detail choices are `auto`, `close`, `standard` and `far`.
 

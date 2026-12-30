@@ -15,6 +15,8 @@ const swimmer=['swim','walk','forage','idle','alert']
 export function actions(key) {
   const entry=animalSpecies[key]
   if(!entry)return []
+  if(key==='common-starfish')return []
+  if(entry.pack==='marine'&&entry.motion==='school')return ['school','single']
   if(youngBirdKeys.has(key))return yardSwimmers.has(key)?['swim','walk','forage','alert']:['walk','forage','alert']
   if(gamebirdKeys.has(key)){
     const extra=[]

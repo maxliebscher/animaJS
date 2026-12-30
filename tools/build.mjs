@@ -52,8 +52,11 @@ for (const [name, entry, template] of [
   html = html.replace(/<script type="importmap">[\s\S]*?<\/script>/, '')
     .replace(/<script type="module" src="[^"]+"><\/script>/, () => '<script type="module">' + js + '</script>')
   if (name === 'index') {
-    const atlas = await readFile('example/atlas.webp')
-    const css = (await read('example/study.css')).replace('./atlas.webp', () => 'data:image/webp;base64,' + atlas.toString('base64'))
+    let css = await read('example/study.css')
+    for (const name of ['atlas.webp','aquatic.webp']) {
+      const atlas = await readFile('example/' + name)
+      css = css.replace('./' + name, () => 'data:image/webp;base64,' + atlas.toString('base64'))
+    }
     html = html.replace('<link rel="stylesheet" href="./example/study.css">', () => '<style>' + css + '</style>')
       .replace('href="./assets/credits/InsectWorld.txt" target="_blank" rel="noopener"',
         'href="#credits" onclick="event.preventDefault();document.getElementById(\'credits\').showModal()"')

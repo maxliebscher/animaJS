@@ -119,6 +119,7 @@ function synthesize(mode) {
 
 function profile(model) {
   const {key,span}=model
+  if(key==='harbour-seal')return {kind:'short',strength:.21,roughness:.46,longhair:false,tileSize:.133}
   const kind=animalSpecies[key]?.motion==='hoof'?hoofCoat(model):key.startsWith('siamese-')?'short':'fur'
   const longhair=key.startsWith('persian-')||key.startsWith('norwegian-')
   const tileSize=longhair?.079:kind==='fleece'?.187:kind==='short'?.222:kind==='hide'?.164:.153
@@ -213,7 +214,7 @@ function charts(geo,cx,cy,angle,inv,scale,tip,longhair,furred) {
 // additional material group (and draw) for each pair of eyes or feet.
 export function groom(part,model,hoof,options={}) {
   const geo=part.geo,{position:p,skinIndex:id,skinWeight:w,normal:n}=geo.attributes
-  const m=model.anchors
+  const m=model.anchors,seal=model.key==='harbour-seal'
   const {kind,strength,roughness,longhair,tileSize}=profile(model)
   const furred=!geo.attributes.uv&&animalSpecies[model.key]?.motion==='bound'
   const scale=1/(options.tileSize??(furred?min(tileSize,model.span*.132):tileSize))
@@ -230,9 +231,9 @@ export function groom(part,model,hoof,options={}) {
     const hoofWall=hoof&&bone>=21&&bone<34&&(bone-21)%4===0
     const horn=hoof&&bone===12
     const nose=hoof&&(bone===13||bone===4&&id.getY(i)===13&&w.getY(i)>.51)
-    const mouth=bone===9
+    const mouth=!seal&&bone===9
     const glint=lid?smooth(.21,.89,w.getX(i)):0
-    const gloss=clamp(roughness-.081*max(0,n.getY(i))+.049*sin(x*scale*3.18+y*scale*.923),.49,.957)
+    const gloss=clamp(roughness-.081*max(0,n.getY(i))+.049*sin(x*scale*3.18+y*scale*.923),seal?.32:.49,.957)
     let r=lid?gloss*(1-glint)+.169*glint:mouth?.357:nose?.404:horn?.68:hoofWall?.46:gloss
     if(bone===4&&x>tip) {
       const centre=m.nose
