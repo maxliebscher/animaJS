@@ -1,4 +1,5 @@
 import {Triangle} from 'three'
+import {antlers} from './stag-rack.js'
 import {clamp,smooth,TAU} from './frame.js'
 import {vec,bell,section,mix,blend} from './stag-shape.js'
 import {skull,face,eye,eyeAxis,ear,earAxis,HEAD,EAR,EYE,LID,JAW} from './stag-skeleton.js'
@@ -8,31 +9,43 @@ const {sin,cos,abs,min,max,sqrt,acos,PI,pow}=Math
 // Dental axis, lower jaw, bridge and half width. Extra stations describe
 // the orbit, the change in slope at the nasals and the overhanging pad.
 const profile=[
-  [-.048,-.017,-.015,.002],[-.039,-.061,.026,.043],[-.012,-.103,.064,.069],
-  [.021,-.131,.086,.084],[.063,-.149,.1,.093],[.097,-.15,.101,.091],
-  [.124,-.146,.092,.088],[.149,-.138,.084,.093],[.171,-.13,.074,.088],
-  [.19,-.118,.063,.078],[.212,-.105,.055,.069],[.236,-.094,.049,.061],
-  [.263,-.087,.046,.054],[.293,-.083,.044,.049],[.324,-.08,.042,.047],
-  [.35,-.081,.039,.049],[.372,-.082,.037,.052],[.389,-.077,.036,.054],
-  [.401,-.067,.033,.052],[.41,-.05,.029,.047],[.416,-.033,.022,.038],
+  [-.054,-.02,-.018,.002],[-.041,-.06,.023,.043],[-.017,-.106,.063,.064],
+  [.012,-.139,.085,.076],[.038,-.155,.103,.08],[.067,-.155,.113,.083],
+  [.097,-.149,.106,.084],[.124,-.141,.095,.086],[.149,-.134,.084,.093],
+  [.171,-.127,.075,.088],[.19,-.119,.067,.078],[.212,-.111,.061,.068],
+  [.236,-.102,.058,.06],[.263,-.094,.056,.055],[.293,-.087,.055,.049],
+  [.316,-.084,.055,.047],[.34,-.084,.051,.047],[.361,-.088,.045,.05],
+  [.378,-.089,.041,.053],[.391,-.081,.039,.055],[.401,-.067,.035,.053],
+  [.41,-.05,.029,.047],[.416,-.033,.022,.038],
   [.424,-.026,.013,.024],[.427,-.012,-.009,.002]
 ]
-export const mouth=x=>-.056+.012*smooth(.278,.407,x)-.0025*bell((x-.321)/.029,0)
+export const mouth=x=>-.059+.012*smooth(.276,.406,x)-.002*bell((x-.337)/.032,0)
+const jawWeight=(x,y)=>smooth(-.004,-.043,y-mouth(x))*smooth(.031,.158,x)*smooth(.418,.398,x)
 
 function width([x,lo,hi,r],y) {
   const h=clamp(2*(y-lo)/(hi-lo)-1,-1,1)
   const orbit=bell((x-.15)/.023,(y-.021)/.013)
   const rim=bell((Math.hypot((x-.147)/.036,(y-.02)/.026)-1)/.56,0)
   const brow=bell((x-.146)/.041,(y-.048)/.014)
-  const cheek=bell((x-.091)/.044,(y+.077)/.051)
-  const hollow=bell((x-.226)/.046,(y+.006)/.024)
-  const ridge=bell((x-.201)/.052,(y+.036+.33*(x-.2))/.013)
+  // Flat masseter with a hard lower turn. The arch under the orbit
+  // continues into the taper of the maxilla above the mouth.
+  const jaw=smooth(-.015,.047,x)*smooth(.203,.115,x)
+  const cheek=bell((x-.074-.26*(y+.072))/.052,(y+.068)/.055)
+  const angle=bell((x-.063)/.078,(h+.711)/.153)
+  const temple=bell((x-.084)/.039,(y-.033)/.042)
+  const arch=y+.021+.152*(x-.151)+1.08*(x-.167)**2
+  const hollow=bell((x-.217)/.052,(arch-.019)/.022)
+  const ridge=bell((x-.181)/.089,arch/.018)
+  const flat=bell((x-.262)/.086,(y-.011)/.029)
+  const nasal=bell((x-.301)/.081,(h-.746)/.187)
   const gland=bell((x-.191)/.016,(y-.009+.54*(x-.191))/.007)
   const nose=bell((x-.402)/.014,(y-.003-.21*(x-.402))/.009)
-  const groove=bell((x-.353)/.083,(y-mouth(x))/.0036)*smooth(.411,.401,x)
-  const w=r*(1+.033*h)+.012*cheek+.013*brow-.007*orbit+.008*rim-.006*hollow+.007*ridge
-    -.006*gland-.015*nose-.006*groove-.005*bell((x-.333)/.085,(y+.061)/.016)
-  return max(.0001,w)*pow(max(0,1-h*h),.406)
+  const seam=y-mouth(x),lip=bell((x-.356)/.075,0)*smooth(.413,.396,x)
+  const groove=lip*(.006*bell(seam/.0025,0)-.002*bell((seam-.005)/.004,0))
+  const w=r*(1+.033*h)+.009*cheek+.011*brow-.007*orbit+.008*rim-.006*hollow+.007*ridge
+    -.007*temple+.007*angle-.005*flat+.004*nasal-.006*gland-.021*nose-groove
+    -.008*bell((x-.324)/.082,(y+.069)/.015)-.003*bell((x-.165)/.044,(arch+.032)/.024)
+  return max(.0001,w)*pow(max(0,1-h*h),.406-.137*jaw+.046*flat)
 }
 
 function faceAt(x,y,s,extra=0) {
@@ -43,9 +56,24 @@ function faceAt(x,y,s,extra=0) {
   return face(x,y,s*(z+extra))
 }
 
+// Sample a runnel on the same cross-sections as the chin. Flow from
+// the side of the lower lip to the lowest hairs at the front. Build
+// these paths once so a seek needs only two bind points per drop.
+export function chinTrail(start,end,side) {
+  const trail=[]
+  for(let i=0;i<=24;i++){
+    const t=i/24,f=t*t*(2-t)
+    const row=section(profile,mix(start,end,f)/(profile.length-1))
+    const x=row[0],y=row[1]+.016*abs(side)*(1-f)**2.7+.00014
+    const z=Math.sign(side)*width(row,y)
+    trail.push({point:face(x,y,z),weight:jawWeight(x,y)})
+  }
+  return trail
+}
+
 function cranium(g) {
   g.mark('face')
-  const rows=g.count(63,35,20),sides=g.count(26,16,9)
+  const rows=g.count(84,35,20),sides=g.count(30,16,9)
   let last
   for(let i=0;i<=rows;i++){
     const row=section(profile,i/rows),[x,lo,hi]=row,ring=[]
@@ -59,7 +87,7 @@ function cranium(g) {
       const compressed=(k<seam?-line:PI-line)*pow(u,1.38)
       const a=mix(k*PI/sides,line+compressed,soft)
       const y=mix(lo,hi,.5+.5*cos(a)),z=s*width(row,y)
-      const w=smooth(-.004,-.043,y-mouth(x))*smooth(.031,.158,x)*smooth(.418,.398,x)
+      const w=jawWeight(x,y)
       const cleft=.0047*smooth(.398,.426,x)*bell(z/.005,(y+.015)/.026)
       ring.push(g.vertex(face(x-cleft,y,z),blend(HEAD,JAW,w)))
     }
@@ -76,7 +104,7 @@ function muzzle(g,s){
   let last
   for(let i=0;i<=rings;i++){
     g.mark(i/rings>.52?'nostril':'wing')
-    const [r,h]=section([[1.33,-.003],[1.14,.001],[1,.0038],[.87,.004],[.74,.0006],[.51,-.002],[.11,-.004]],i/rings)
+    const [r,h]=section([[1.35,-.004],[1.17,.001],[1,.0032],[.86,.003],[.79,.0006],[.52,.0004],[.11,.0003]],i/rings)
     const ring=[]
     for(let j=0;j<n;j++){
       const a=j*TAU/n,x=.402+.0136*r*cos(a)
@@ -113,8 +141,8 @@ function muzzle(g,s){
     const f=.5+.4*cos(41*i+s)
     const v=p.clone().add(vec(.013*sin(i*13.4),-.005-.015*f,s*(.009+.017*f)))
     g.tube([[...p.toArray(),w],[...v.toArray(),.000075]],g.count(2,1),3,HEAD,(q,t)=>{
-      q.x+=.002*sin(PI*t)
-      q.z+=s*.003*sin(PI*t)
+      q.x+=.00059*sin(PI*t)
+      q.z+=s*.0011*sin(PI*t)
     })
   }
 }
@@ -188,20 +216,25 @@ function orbit(g,i) {
 function pinna(g,i) {
   const s=i?1:-1,p=ear(s)
   const axis=earAxis(s)
-  const front=vec(.86,.11,s*.445).projectOnPlane(axis).normalize()
+  const front=vec(.87,.026,s*.644).projectOnPlane(axis).normalize()
   const across=vec().crossVectors(axis,front).normalize()
-  const steps=g.count(19,12,7),n=g.count(22,14,8)
-  const shape=[[0,.019,.016,0],[.025,.027,.02,-.003],[.066,.042,.029,-.004],
-    [.116,.046,.03,-.005],[.163,.031,.022,-.005],[.188,.013,.012,.002],[.198,.001,.002,.006]]
+  const steps=g.count(26,12,7),n=g.count(28,14,8)
+  const shape=[[-.012,.013,.013,0],[.017,.026,.022,.002],[.046,.029,.031,.004],
+    [.078,.042,.038,.003],[.126,.055,.039,-.001],[.163,.057,.032,-.004],
+    [.212,.042,.023,-.01],[.246,.023,.014,-.009],[.267,.009,.006,-.007],[.278,.001,.001,-.012]]
   let last
   for(let k=0;k<=steps;k++){
     const [x,w,h,b]=section(shape,k/steps),ring=[]
     const center=p.clone().addScaledVector(axis,x).addScaledVector(front,b)
     for(let j=0;j<n;j++){
       const a=j*TAU/n,y=cos(a),v=sin(a)
-      const inner=pow(max(0,y),1.6)*smooth(.002,.063,x)*smooth(.198,.146,x)
-      const curl=h*(y-1.6*inner+.3*v*v)
-      const q=center.clone().addScaledVector(front,curl).addScaledVector(across,v*w)
+      const inner=pow(max(0,y),1.42)*smooth(-.004,.058,x)*smooth(.278,.232,x)
+      const base=bell((x-.051)/.054,0),rim=bell((abs(v)-.889)/.154,(y-.38)/.52)
+      const fold=base*s*v
+      const ridge=bell((v*s-.38-3.1*(x-.06))/.216,(x-.058)/.049)
+      const curl=h*(y-1.735*inner+.34*v*v+.151*rim+.37*fold+.16*fold*inner+.44*ridge*inner)
+      const width=w*(v*(1-.39*base*max(0,y))+.106*s*inner+.087*sin(PI*x/.278)*s)
+      const q=center.clone().addScaledVector(front,curl).addScaledVector(across,width)
       g.ear[g.pos.length/3]=[k/steps,y,v]
       g.mark(y>.14?'earInside':'ear')
       ring.push(g.vertex(q,EAR+i))
@@ -209,73 +242,6 @@ function pinna(g,i) {
     if(last)g.bridge(last,ring)
     if(!k||k===steps)g.cap(ring,center,EAR+i,!k)
     last=ring
-  }
-}
-
-// Beam and three crown points measured outwards from the burr. Build in
-// the upright frame, with shorter branches and a more open cup on the left.
-export function rack(s) {
-  const root=face(.056,.118,.053*s)
-  const line=rows=>rows.map(([x,y,z,r])=>{
-    const f=s<0?.95:1
-    return [root.x+x*(s<0?.958:1)+.016*s*y,root.y+y*f,root.z+s*z*(s<0?1.063:1),r]
-  })
-  return [
-    line([[0,-.02,0,.03],[-.008,.033,.012,.031],[-.026,.093,.047,.025],
-      [-.067,.151,.093,.024],[-.142,.208,.151,.022],[-.215,.264,.216,.021],
-      [-.273,.322,.269,.023],[-.316,.381,.302,.019],[-.349,.462,.32,.018],
-      [-.372,.535,.319,.021],[-.398,.593,.308,.018],[-.452,.642,.31,.014],
-      [-.497,.704,.292,.008],[-.519,.774,.267,.0015]]),
-    line([[-.006,.033,.013,.024],[.054,.031,.015,.021],[.129,.042,.017,.016],
-      [.19,.081,.013,.011],[.222+.014*s,.141,.003,.0014]]),
-    line([[-.067,.151,.093,.019],[-.021,.16,.104,.015],[.033,.19,.107,.012],[.074,.251+.014*s,.098,.0013]]),
-    line([[-.271,.322,.267,.022],[-.19,.331,.277,.019],[-.108,.353,.27,.014],
-      [-.047,.397,.244,.009],[-.015,.466-.018*s,.217,.0014]]),
-    line([[-.369,.526,.32,.019],[-.327,.574,.322,.016],[-.283,.638,.298,.012],
-      [-.256,.72+.018*s,.256,.0014]]),
-    line([[-.395,.583,.311,.017],[-.406,.635,.252,.014],[-.406,.686,.198,.009],[-.384,.737,.164+.014*s,.0014]])
-  ]
-}
-function antlers(g,s){
-  const root=face(.056,.118,.053*s)
-  g.mark('pedicle')
-  g.tube([[...face(.059,.024,.033*s).toArray(),.043],[...face(.059,.055,.04*s).toArray(),.042],
-    [...face(.058,.083,.047*s).toArray(),.034],[...root.toArray(),.031]],g.count(9,5,3),g.count(18,12,7),HEAD,
-    (_,t)=>g.margins.push([g.pos.length/3,smooth(.98,.48,t)]))
-  g.mark('burr')
-  g.tube([[-.012,.031],[-.005,.041],[.005,.043],[.011,.034],[.019,.03]].map(([h,r])=>
-    [root.x-.15*h,root.y+h,root.z+.34*h*s,r]),g.count(8,5,2),g.count(32,18,8),HEAD,(p,t,a,row)=>{
-      const f=1+.079*sin(13*a+t*3)+.043*sin(7*a-4*t)
-      p.sub(vec().fromArray(row)).multiplyScalar(f).add(vec().fromArray(row))
-    })
-  const paths=rack(s),pearls=[]
-  for(let i=0;i<paths.length;i++){
-    g.mark(i?'tine':'beam')
-    if(i)paths[i][0][3]*=.72
-    const rows=i?g.count(18,10,5):g.count(55,30,15),n=i?g.count(12,8,5):g.count(19,12,7)
-    g.tube(paths[i],rows,n,HEAD,(p,t,a,row)=>{
-      const height=(.034*sin(a*7+t*16)+.025*sin(4*a-6*t)+.019*sin(11*a+32*t))*smooth(.934,.4,t)
-      const center=vec().fromArray(row)
-      p.sub(center).multiplyScalar(1+height).add(center)
-      const progress=i?t:t*1.04
-      g.antler[g.pos.length/3]=[progress,a,row[3]]
-      if(i||g.level===2||t<.071||t>.67)return
-      const noise=sin(a*17.112+t*917+s*3.1)*143.475
-      const grain=noise-Math.floor(noise)
-      if(grain>(g.level?.815:.678))pearls.push([p.clone(),center,grain])
-    })
-  }
-  g.mark('pearl')
-  for(const [p,center,noise] of pearls){
-    const axis=p.clone().sub(center).normalize(),u=vec(0,1,0).projectOnPlane(axis).normalize()
-    const v=vec().crossVectors(axis,u),ring=[],size=.0019+.0017*noise
-    p.addScaledVector(u,.004*sin(noise*316)).addScaledVector(v,.002*cos(noise*87))
-    for(let i=0;i<6;i++){
-      const a=i*TAU/6
-      ring.push(g.vertex(p.clone().addScaledVector(axis,-.0012).addScaledVector(u,size*cos(a)*1.62)
-        .addScaledVector(v,size*sin(a)),HEAD))
-    }
-    g.cap(ring,p.addScaledVector(axis,size*.7),HEAD,false)
   }
 }
 

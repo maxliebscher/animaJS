@@ -119,23 +119,27 @@ function river(scene,paws) {
   rushes.receiveShadow=true
   scene.add(rushes)
 
-  // Two folded ridgelines beyond the river, softened by the morning mist.
+  // Two distant silhouettes. Keep radius constant down each curtain.
+  // Mist depends on elevation, so changing the outline never stretches
+  // a depth gradient down the triangles under a peak.
+  const air=uniform(scene.background)
   for(let k=0;k<2;k++){
-    const ridge=new T.PlaneGeometry(1,1,462,6),p=ridge.attributes.position
-    const tint=new T.Float32BufferAttribute(new Float32Array(p.count*3),3)
+    const ridge=new T.PlaneGeometry(1,1,1184,1),p=ridge.attributes.position
+    const radius=15.4+5.9*k
     for(let i=0;i<p.count;i++){
-      const a=p.getX(i)*TAU,t=p.getY(i)+.5
-      const r=13.8+5*k+.71*Math.cos(8*a)+2.4*t
-      const height=2.95+2.7*k+.61*Math.sin(5*a+2*k)+.47*Math.cos(9*a)+.17*Math.cos(23*a)
-        +.12*Math.sin(44*a)+.083*Math.cos(77*a)+.049*Math.sin(139*a)
-      p.setXYZ(i,Math.sin(a)*r,-.54+height*t,Math.cos(a)*r)
-      c.set(k?0x667783:0x4a605d).lerp(soil,.28*(1-t))
-        .multiplyScalar(1.19-.53*t+.084*Math.cos(12*a+2*t))
-      tint.setXYZ(i,c.r,c.g,c.b)
+      const a=p.getX(i)*TAU
+      const u=a+.042*Math.sin(6*a+2*k)+.009*Math.cos(21*a)
+      const peak=2.63+2.36*k+.7*Math.sin(5*u+1.93*k)+.45*Math.cos(9*u+3*k)
+        +.142*Math.cos(23*u)+.106*Math.sin(44*u)+.076*Math.cos(77*u)
+        +.051*Math.sin(139*u)+.03*Math.sin(228*u)+.013*Math.cos(367*u)
+      p.setXYZ(i,Math.sin(a)*radius,p.getY(i)>0?peak:-1,Math.cos(a)*radius)
     }
-    ridge.setAttribute('color',tint)
-    ridge.computeVertexNormals()
-    scene.add(new T.Mesh(ridge,new T.MeshBasicNodeMaterial({vertexColors:true,side:T.BackSide})))
+    const mist=new T.MeshBasicNodeMaterial({side:T.BackSide,fog:false})
+    const amount=smoothstep(-.32,3.83+k,positionWorld.y).mul(k?.158:.322).add(k?.086:.184)
+    mist.colorNode=mix(air,color(k?0x687881:0x4a605d),amount)
+    const hill=new T.Mesh(ridge,mist)
+    hill.name=k?'High ridge':'Foothills'
+    scene.add(hill)
   }
   return seconds=>{
     clock.value=seconds
@@ -152,6 +156,7 @@ const presets={
 export function makeShot() {
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.032,53)
   const stag=makeRedStag({ground:makeSurface({height:bank}),waterHeight})
+  scene.background=new T.Color()
   const stage=river(scene,stag.pose.paws)
   const sky=new T.HemisphereLight(0xdce9fa,0xb0977e),sun=new T.DirectionalLight()
   sun.castShadow=true
@@ -162,7 +167,6 @@ export function makeShot() {
   sun.shadow.camera.updateProjectionMatrix()
   sun.target.position.set(.13,.74,1.13)
   scene.add(sky,sun,sun.target,stag.root)
-  scene.background=new T.Color()
   scene.fog=new T.Fog(0xffffff,7.83,25)
   function lighting(key) {
     const light=presets[key]

@@ -26,6 +26,7 @@ export class Skin {
     this.antler=[]
     this.margins=[]
     this.ear=[]
+    this.cannon=[]
   }
   count(near,middle,low) {return this.level===0?near:this.level===1?middle:low}
   mark(name) {
@@ -97,7 +98,7 @@ export class Skin {
     const geo=new BufferGeometry()
     geo.setIndex(this.indices)
     geo.setAttribute('position',new BufferAttribute(new Float32Array(this.pos),3))
-    geo.setAttribute('skinIndex',new BufferAttribute(new Uint16Array(this.bones),4))
+    geo.setAttribute('skinIndex',new BufferAttribute(new Uint8Array(this.bones),4))
     geo.setAttribute('skinWeight',new BufferAttribute(new Float32Array(this.weights),4))
     geo.computeVertexNormals()
     geo.computeBoundingSphere()

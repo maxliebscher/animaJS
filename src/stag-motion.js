@@ -3,7 +3,7 @@ import {clamp,makeFrame,makeSurface,mod,orient,smooth,TAU} from './frame.js'
 import {fallowWalk} from './hoof-tracks.js'
 import {readTrack} from './stride-tracks.js'
 import {vec,mix} from './stag-shape.js'
-import {chin,dock,ear,earAxis,eye,eyeAxis,legs,lip,neck,pitch,poll,HEAD,JAW,EAR,EYE,LID,TAIL,LEG,WITHERS,THROAT,JOINTS} from './stag-skeleton.js'
+import {chin,dock,ear,earAxis,eye,eyeAxis,legs,lip,neck,pitch,poll,HEAD,JAW,EAR,EYE,LID,TAIL,LEG,WITHERS,THROAT,NAPE,JOINTS} from './stag-skeleton.js'
 
 const {min,max,sin,cos,atan2,hypot,sqrt,PI,floor}=Math
 const STRIDE=4/3,RETREAT=7.5,TURN=1.315,SWING=.344
@@ -12,7 +12,7 @@ const pulse=(a,b,t)=>sin(PI*clamp((t-a)/(b-a)))**2
 const blink=(t,start)=>smooth(start,start+.077,t)*smooth(start+.192,start+.093,t)
 const matrix=()=>new Matrix4()
 const axisY=vec(0,1,0),axisZ=vec(0,0,1)
-const tailTip=vec(-.744,1.049,0)
+const tailTip=vec(-.725,1.078,0)
 const ears=[ear(-1),ear(1)],pinnae=[earAxis(-1),earAxis(1)]
 const eyes=[eye(-1),eye(1)],lids=[eyeAxis(-1),eyeAxis(1)]
 function tangent(i,k) {
@@ -21,7 +21,8 @@ function tangent(i,k) {
 }
 const restNeck=neck.map(([x0,y0,x1,y1,r,x2,y2,x3,y3],i)=>({
   center:vec((x0+x1)/2,(y0+y1)/2),low:vec((x2+x3)/2,(y2+y3)/2),
-  keel:vec(x1,y1),bend:tangent(i,7)-tangent(i,2),
+  keel:vec(x1,y1),bend:tangent(i,7)-tangent(i,2),crest:vec(x0,y0),
+  tangent:vec(cos(tangent(i,0)),sin(tangent(i,0))),
   angle:atan2(x3-x2,y2-y3)-atan2(x1-x0,y0-y1),
   scale:hypot(x3-x2,y3-y2)/hypot(x1-x0,y1-y0)
 }))
@@ -127,8 +128,9 @@ export function makeStagMotion({ground=makeSurface(),waterHeight=-.035}={}) {
     lift:0,seconds:0,headYaw:0,headPitch:0,jaw:0}
   const inverse=matrix(),m=matrix(),r=matrix(),tmp=vec(),p=vec(),q=vec(),scale=vec()
   const base=makeFrame(),path={},leg=legSolver(skin,paws,ground,inverse)
-  const mid=vec(0,.944,0)
+  const mid=vec(0,.944,0),swing=new Quaternion()
   function pin(out,from,to) {
+    out.setPosition(0,0,0)
     out.setPosition(tmp.copy(to).sub(p.copy(from).applyMatrix4(out)))
     return out
   }
@@ -204,8 +206,18 @@ export function makeStagMotion({ground=makeSurface(),waterHeight=-.035}={}) {
       const throat=skin[THROAT+j-1]
       q.copy(a.keel).applyMatrix4(neckBone)
       throat.makeRotationY(-yaw*w*.86).multiply(r.makeRotationZ(mix(a.angle,a.bend,.72)*down)).premultiply(trunk)
-      throat.setPosition(0,0,0)
       pin(throat,a.keel,q)
+    }
+    // At full reach the crest runs much farther than the throat.
+    // Keep the dorsal roots and their normals tangent to the actual
+    // posed curve through the lift, including under a sideways glance.
+    for(let j=1;j<=9;j++){
+      const a=restNeck[j],bone=skin[j+1],crest=skin[NAPE+j-1],next=min(j+1,9)
+      tmp.copy(restNeck[j-1].crest).applyMatrix4(skin[j===1?WITHERS:j])
+      q.copy(restNeck[next].crest).applyMatrix4(skin[next+1]).sub(tmp).normalize()
+      p.copy(a.tangent).transformDirection(bone)
+      crest.makeRotationFromQuaternion(swing.setFromUnitVectors(p,q)).multiply(bone)
+      pin(crest,a.crest,q.copy(a.crest).applyMatrix4(bone))
     }
     pose.jaw=down*(.017*sip+.013*gulp)
     pose.wet=smooth(.15,1.13,t)*smooth(12,4.6,t)

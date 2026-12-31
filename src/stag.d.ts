@@ -8,6 +8,7 @@ export const redStag: Readonly<{
   latin: string
   kind: 'mammal'
   motion: 'drinking'
+  /** Height at the withers in the bind pose, excluding guard hairs, in metres. */
   height: number
   duration: number
 }>
@@ -54,6 +55,7 @@ export interface StagPose extends InsectFrame {
   muzzle: Vector3
   lift: number
   blink: number
+  /** Animated muzzle wetness from 0 to 1. */
   wet: number
   jaw: number
   headPitch: number
@@ -62,6 +64,7 @@ export interface StagPose extends InsectFrame {
 
 export interface StagLevel {
   mesh: SkinnedMesh
+  /** Indexed triangles, including hair. The droplet instances are separate. */
   triangles: number
   /** Resident index and vertex arrays only. */
   bytes: number

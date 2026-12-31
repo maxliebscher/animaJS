@@ -177,6 +177,15 @@ The static ground starts at the centre of the stance. The stag faces local +X, d
 
 Levels 0, 1 and 2 share a skeleton and material. Each level reports `triangles` and `bytes` for its indexed geometry. Pass `far: models.get('red-deer')` from the paired deer pack or its far-only file for level 3. That level borrows the existing geometry. Release the catalogue after the stag. Existing `red-deer` herds use their usual motion and materials.
 
+| Level | Study distance | Triangles with hair | Vertex and index bytes |
+| --- | --- | ---: | ---: |
+| 0 | 2.5 m | 119,469 | 10,511,928 |
+| 1 | 5 m | 21,415 | 1,442,850 |
+| 2 | 8 m | 6,378 | 376,068 |
+| 3 | Distant herd | 2,154 | 87,144 borrowed |
+
+The autumn coat combines directional, mip-filtered fibres with short guard hairs and longer locks. Use antialiasing for coverage at their cut edges. The three skins stay resident while the stag is in use. The table excludes the shared coat textures, joint palette and a separate instanced draw for drops. Six beads run along the lower jaw at irregular intervals. Each one leaves with the velocity of its contact point. The clip reconstructs this velocity when you seek, with up to three drops visible at a time in the study. The wet hair gradually dries as the animal turns.
+
 The [adult male measurements in tables 2–4](https://flore.unifi.it/retrieve/handle/2158/1045266/176776/Body%20measurements%20from%20selective%20hunting%20biometric%20features%20of%20red%20deer%20Cervus%20elaphus%20from%20Northern%20Apennine%20Italy.pdf#page=6) informed the body, head and antler proportions. The [forefoot dimensions](https://bds.org.uk/information-advice/about-deer/deer-species/red-deer/) informed the cloven hoof. The pose uses the library's cervid walk timing and a procedural four-leg solve.
 
 ### Farm actions

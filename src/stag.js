@@ -8,16 +8,16 @@ import {solver} from './joints.js'
 import {animalSpecies} from './animals.js'
 import {Skin,vec} from './stag-shape.js'
 import {buildBody} from './stag-body.js'
-import {buildHead} from './stag-head.js'
+import {buildHead,chinTrail} from './stag-head.js'
 import {coatStag,stagMaterial} from './stag-coat.js'
 import {makeStagMotion,drinkingDuration} from './stag-motion.js'
-import {face,pitch,poll,HEAD,JAW,EAR,EYE,TAIL,LEG} from './stag-skeleton.js'
+import {pitch,poll,HEAD,JAW,EAR,EYE,TAIL,LEG} from './stag-skeleton.js'
 
 export {makeStagMotion,drinkingDuration}
 
 export const redStag=Object.freeze({
   key:'red-stag',name:'Red deer stag',latin:animalSpecies['red-deer'].latin,kind:'mammal',
-  motion:'drinking',height:1.305,duration:drinkingDuration
+  motion:'drinking',height:1.314,duration:drinkingDuration
 })
 
 function createLevel(geometry,material,skeleton,level) {
@@ -81,36 +81,68 @@ function distantLevel(model,paws) {
 // velocity of the lip at release, even on the first frame after a seek.
 function droplets(options) {
   const sample=makeStagMotion(options),height=options.waterHeight??-.035
-  const beads=[3.209,3.251,3.31,3.354,3.42,3.491,3.518,3.66,3.74,3.94,4.118,4.331,4.686,5.13]
-    .map((time,i)=>({time,radius:.0026+.0017*(.5+.5*Math.cos(i*17)),
-      start:face(i%3?.397:.416,i%3?-.065:-.028,.013*Math.sin(i*9.31))}))
-  const geo=new SphereGeometry(1,7,5),mat=new MeshStandardNodeMaterial({roughness:.088})
+  // Release, time on the chin, radius, profile stations and side.
+  const beads=[
+    [3.331,.192,.0042,16.3,19.7,.67],[3.528,.147,.0028,17.1,19.35,-.53],
+    [3.914,.286,.0037,15.2,19.29,.91],[4.171,.229,.0032,16.1,18.96,-.77],
+    [4.57,.344,.0044,15.3,18.7,.95],[5.13,.321,.0031,16.2,18.51,.64]
+  ].map(([time,run,radius,start,end,side])=>({
+    time,run,radius,trail:chinTrail(start,end,side),origin:vec(),velocity:vec(),yaw:NaN,pitch:NaN
+  }))
+  const geo=new SphereGeometry(1,10,7),mat=new MeshStandardNodeMaterial({roughness:.088})
+  const profile=geo.attributes.position
+  for(let i=0;i<profile.count;i++){
+    const y=profile.getY(i),w=1-.23*y
+    profile.setXYZ(i,profile.getX(i)*w,y,profile.getZ(i)*w)
+  }
+  geo.computeVertexNormals()
   const fresnel=normalView.dot(positionViewDirection).abs().oneMinus().pow(3)
-  mat.colorNode=vec3(.18,.278,.303).add(fresnel.mul(.52))
-  mat.emissiveNode=vec3(.79,.88,.92).mul(normalView.y.max(0).pow(6).mul(.78).add(fresnel.mul(.28)))
+  // The dark horizon separates a reflected sky from its inverted
+  // image near the bottom of the bead. Keep both at pixel scale.
+  const spark=normalView.dot(vec3(.301,.452,.84)).max(0).pow(89)
+  const sky=normalView.y.max(0).pow(3).mul(.71)
+  const river=normalView.y.negate().max(0).pow(1.7)
+  mat.colorNode=vec3(.052,.073,.076).add(fresnel.mul(.39))
+  mat.emissiveNode=vec3(.86,.92,.97).mul(sky.add(fresnel.mul(.58)).add(spark.mul(3)))
+    .add(vec3(.47,.68,.72).mul(river))
   const mesh=new InstancedMesh(geo,mat,beads.length)
   mesh.name='Muzzle drops'
   mesh.frustumCulled=false
-  const pos=vec(),vel=vec(),size=vec(),q=new Quaternion(),m=new Matrix4()
+  const pos=vec(),size=vec(),point=vec(),jaw=vec(),q=new Quaternion(),m=new Matrix4()
   function anchor(pose,bead,out) {
-    return out.copy(bead.start).applyMatrix4(pose.skin[HEAD]).applyMatrix4(pose.matrix)
+    const t=clamp(1+(pose.seconds-bead.time)/bead.run),path=bead.trail
+    const u=t*(path.length-1),i=Math.min(Math.floor(u),path.length-2)
+    const a=path[i],b=path[i+1],w=a.weight+(b.weight-a.weight)*(u-i)
+    point.lerpVectors(a.point,b.point,u-i)
+    jaw.copy(point).applyMatrix4(pose.skin[JAW])
+    out.copy(point).applyMatrix4(pose.skin[HEAD]).lerp(jaw,w).applyMatrix4(pose.matrix)
+    out.y-=bead.radius*(.42*smooth(0,.63,t)+1.27*smooth(.72,1,t))
   }
   function update(pose,controls) {
+    const yaw=controls?.headYaw??0,pitch=controls?.headPitch??0
     let count=0
     for(let i=0;i<beads.length;i++){
       const bead=beads[i],dt=pose.seconds-bead.time
-      if(dt<-.081||dt>.83)continue
+      if(dt<=-bead.run||dt>.83)continue
       if(dt<0)anchor(pose,bead,pos)
       else{
-        anchor(sample(bead.time-.005,controls),bead,vel)
-        anchor(sample(bead.time,controls),bead,pos)
-        vel.subVectors(pos,vel).multiplyScalar(200)
-        pos.addScaledVector(vel,dt)
+        // The bank is static. Only the two head offsets can change
+        // the point of release. Avoid solving the rig twice per frame
+        // for every airborne drop when the offsets are unchanged.
+        if(bead.yaw!==yaw||bead.pitch!==pitch){
+          anchor(sample(bead.time-.005,controls),bead,bead.velocity)
+          anchor(sample(bead.time,controls),bead,bead.origin)
+          bead.velocity.subVectors(bead.origin,bead.velocity).multiplyScalar(200)
+          bead.yaw=yaw
+          bead.pitch=pitch
+        }
+        pos.copy(bead.origin).addScaledVector(bead.velocity,dt)
         pos.y-=4.905*dt*dt
       }
       if(pos.y<height)continue
-      const r=bead.radius*smooth(-.081,0,dt)
-      size.set(r,r*(1.4+clamp(dt*4)),r)
+      const r=bead.radius*smooth(-bead.run,-bead.run*.39,dt)
+      const stretch=1.12+.78*smooth(-.071,0,dt)-.59*smooth(0,.114,dt)
+      size.set(r,r*stretch,r)
       mesh.setMatrixAt(count++,m.compose(pos,q,size))
     }
     mesh.count=count
@@ -129,7 +161,7 @@ export function makeRedStag(options={}) {
   root.name=redStag.key
   const sample=makeStagMotion(options),pose=sample(0)
   const skeleton=new Skeleton(pose.skin.map(()=>new Bone()))
-  const {mat,wet}=stagMaterial()
+  const {mat,wet,fall}=stagMaterial()
   for(let i=0;i<3;i++){
     const skin=new Skin(i)
     buildBody(skin)
@@ -166,6 +198,10 @@ export function makeRedStag(options={}) {
     if(disposed)throw new Error('Disposed stag')
     sample(seconds,controls)
     wet.value=pose.wet
+    const down=1-pose.lift
+    // Let go of the extra sag quickly as the neck swings upright.
+    // A linear offset would stretch the mane halfway through the lift.
+    fall.value.set(.023*down,-.197*down**3,.007*Math.sin(5.36*pose.seconds))
     drops.update(pose,controls)
     apply()
     return pose

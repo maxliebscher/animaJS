@@ -6,9 +6,10 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {animalLibrary,disposeAnimalLibrary,makeSurface} from '../src/index.js'
 import {makeRedStag,makeStagMotion,drinkingDuration,redStag} from '../src/stag.js'
 import {buildBody} from '../src/stag-body.js'
-import {mouth,rack} from '../src/stag-head.js'
+import {mouth} from '../src/stag-head.js'
+import {antlers,rack} from '../src/stag-rack.js'
 import {Skin} from '../src/stag-shape.js'
-import {HEAD,EAR,EYE,LEG,legs,neck,skull} from '../src/stag-skeleton.js'
+import {HEAD,EAR,EYE,LEG,NAPE,legs,neck,skull,ear} from '../src/stag-skeleton.js'
 import {makeShot} from '../example/stag.js'
 import {coatTiles} from '../src/groom.js'
 
@@ -23,11 +24,14 @@ const between=(x,a,b,what)=>assert.ok(a<=x&&x<=b,what+' '+x+' outside ['+a+', '+
 after(()=>{fixture?.dispose();disposeAnimalLibrary(herd)})
 
 test('adult proportions, sockets, sole length and six tips per beam',()=>{
-  const {position,skinIndex}=subject().levels[0].mesh.geometry.attributes
+  const {position,skinIndex,tuft}=subject().levels[0].mesh.geometry.attributes
   let height=0,heel=Infinity,toe=-Infinity,pad=-Infinity,sternum=2,tuck=2
-  const p=new Vector3()
+  const p=new Vector3(),pivots=[ear(-1),ear(1)],lengths=[0,0]
   for(let i=0;i<position.count;i++){
+    if(tuft.getX(i)||tuft.getY(i)||tuft.getZ(i))continue
     p.fromBufferAttribute(position,i)
+    const side=skinIndex.getX(i)-EAR
+    if(side===0||side===1)lengths[side]=Math.max(lengths[side],p.distanceTo(pivots[side]))
     if(p.x>.32&&p.x<.46&&Math.abs(p.z)<.025)height=Math.max(height,p.y)
     if(p.x>.218&&p.x<.362&&Math.abs(p.z)<.033)sternum=Math.min(sternum,p.y)
     if(p.x>-.264&&p.x<-.198&&Math.abs(p.z)<.032)tuck=Math.min(tuck,p.y)
@@ -35,7 +39,8 @@ test('adult proportions, sockets, sole length and six tips per beam',()=>{
     if(skinIndex.getX(i)===HEAD)pad=Math.max(pad,p.applyMatrix4(local).x)
   }
   between(height,1.2,1.35,'withers')
-  between(Math.abs(height-redStag.height),0,.022,'profile error')
+  between(Math.abs(height-redStag.height),0,.005,'profile error')
+  for(const length of lengths)between(length/pad,.62,.7,'ear / head')
   between(toe-heel,.08,.094,'fore hoof')
   between(pad,.416,.445,'poll to nose')
   between(height-sternum,.57,.72,'chest')
@@ -49,13 +54,83 @@ test('adult proportions, sockets, sole length and six tips per beam',()=>{
   assert.notEqual(rack(-1)[0].at(-1)[1],rack(1)[0].at(-1)[1])
 })
 
+test('all five branches join the beam in one closed, outward surface on either side',()=>{
+  for(let level=0;level<3;level++)for(const side of [-1,1]){
+    const g=new Skin(level),edges=new Set()
+    antlers(g,side)
+    const start=g.regions.find(r=>r.name==='beam').start
+    const end=g.regions.find(r=>r.name==='pearl').start
+    const vertices=new Set(),a=new Vector3(),b=new Vector3(),c=new Vector3(),normal=new Vector3()
+    const geo=g.finish(),normals=geo.attributes.normal
+    let faces=0
+    for(let i=0;i<g.indices.length;i+=3){
+      const j=g.indices[i]
+      if(j<start||j>=end)continue
+      faces++
+      a.fromArray(g.pos,3*j)
+      normal.crossVectors(b.fromArray(g.pos,3*g.indices[i+1]).sub(a),
+        c.fromArray(g.pos,3*g.indices[i+2]).sub(a))
+      assert.ok(normal.lengthSq()>1e-16)
+      for(let k=0;k<3;k++){
+        const x=g.indices[i+k],y=g.indices[i+(k+1)%3]
+        assert.ok(x>=start&&x<end&&!edges.has(x*end+y))
+        vertices.add(x)
+        if(!edges.delete(y*end+x))edges.add(x*end+y)
+        assert.ok(normal.dot(a.fromBufferAttribute(normals,x))>0,'fold in beam or tine')
+      }
+    }
+    assert.equal(edges.size,0)
+    assert.equal(vertices.size,end-start)
+    assert.equal(vertices.size-faces/2,2,'branched solid with no extra caps')
+    geo.dispose()
+  }
+})
+
+test('long hanging locks and short, wet jaw tufts are present at each distance',t=>{
+  for(const {mesh} of subject().levels.slice(0,3)){
+    const {position,tuft,coat}=mesh.geometry.attributes
+    const a=new Vector3(),b=new Vector3(),p=new Vector3()
+    const lengths=[]
+    let jaw=0
+    for(let i=2;i<position.count;i++){
+      if(tuft.getY(i)!==1)continue
+      p.fromBufferAttribute(position,i)
+      if(coat.getY(i)>.52){
+        p.applyMatrix4(local)
+        between(p.x,.248,.42,'wet lock position')
+        assert.ok(p.y<mouth(p.x))
+        jaw++
+      }else if(tuft.getW(i)>.1){
+        let j=i-1
+        while(j>0&&tuft.getY(j)>0)j--
+        a.fromBufferAttribute(position,j).lerp(b.fromBufferAttribute(position,j-1),.5)
+        if(Math.abs(a.z)<.075&&a.y>.82&&a.y<1.38&&a.x>.7)lengths.push(a.distanceTo(p))
+      }
+    }
+    assert.ok(lengths.length>48&&jaw>24)
+    lengths.sort((a,b)=>a-b)
+    const median=lengths[Math.floor(lengths.length/2)]
+    between(median,.1,.18,'ventral mane')
+    between(lengths.at(-1),.15,.2,'longest lock')
+    t.diagnostic('Median below the throat '+Math.round(1000*median)+' mm')
+  }
+})
+
 test('the leg sockets and lower joints have a closed consistently wound skin',()=>{
   for(let level=0;level<3;level++){
     const g=new Skin(level),edges=new Set()
     buildBody(g)
     const {indices,pos}=g,n=pos.length/3
+    const {index,attributes}=subject().levels[level].mesh.geometry
     for(let i=0;i<indices.length;i+=3)for(let k=0;k<3;k++){
       const a=indices[i+k],b=indices[i+(k+1)%3]
+      // A coat chart may have its own UV at a shared edge. Both copies
+      // must follow the exact same skin, including after quantisation.
+      const copy=index.getX(i+k)
+      if(copy!==a)for(const key of ['position','normal','skinIndex','skinWeight']){
+        const attr=attributes[key]
+        for(let d=0;d<attr.itemSize;d++)assert.equal(attr.getComponent(copy,d),attr.getComponent(a,d))
+      }
       assert.notEqual(a,b)
       if(!edges.delete(b*n+a)){
         assert.ok(!edges.has(a*n+b),'reversed face')
@@ -66,7 +141,7 @@ test('the leg sockets and lower joints have a closed consistently wound skin',()
   }
 })
 
-test('skin stays outward across the throat and inner arms at maximum flexion',()=>{
+test('skin stays outward across the throat and inner limbs at maximum flexion',()=>{
   const tmp=new Vector3(),u=new Vector3(),v=new Vector3()
   const clips=[makeStagMotion(),makeStagMotion({ground})]
   const reference=new Vector3(),facing=new Vector3(),normal=new Vector3()
@@ -76,7 +151,7 @@ test('skin stays outward across the throat and inner arms at maximum flexion',()
     const {indices,bones,weights}=g
     const rest=Array.from({length:g.pos.length/3},(_,i)=>new Vector3().fromArray(g.pos,i*3))
     const posed=rest.map(()=>new Vector3())
-    for(const sample of clips)for(const seconds of [.625,2.125,3.8,8.375,10.125,11.25,12.25,14.125,15.375,17.375]){
+    for(const sample of clips)for(const seconds of [.625,2.125,3.8,7.708,8.375,10.125,11.25,12.25,14.125,15.375,17.375]){
       const {skin}=sample(seconds)
       for(let i=0;i<rest.length;i++){
         posed[i].setScalar(0)
@@ -208,6 +283,25 @@ test('fixed bone lengths, physiological flexion limits, continuous neck and wate
   }
 })
 
+test('the nape follows the dorsal curve through the sip, lift and sideways look',()=>{
+  const sample=makeStagMotion({ground})
+  const rest=neck.map(([x,y])=>new Vector3(x,y,0)),posed=rest.map(p=>p.clone())
+  const a=new Vector3(),b=new Vector3()
+  for(let f=0;f<=120;f++){
+    const {skin}=sample(f/20)
+    for(let i=1;i<rest.length;i++){
+      const m=skin[NAPE+i-1]
+      posed[i].copy(rest[i]).applyMatrix4(m)
+      assert.ok(posed[i].distanceTo(a.copy(rest[i]).applyMatrix4(skin[i+1]))<1e-6)
+    }
+    for(let i=2;i<rest.length-1;i++){
+      a.subVectors(rest[i+1],rest[i-1]).transformDirection(skin[NAPE+i-1])
+      b.subVectors(posed[i+1],posed[i-1]).normalize()
+      assert.ok(a.dot(b)>.9999,'guard hairs must travel with the skin tangent')
+    }
+  }
+})
+
 test('the raised rack clears the back throughout the look and walk',t=>{
   const sample=makeStagMotion({ground}),p=new Vector3(),q=new Vector3()
   const {position,skinIndex,skinWeight}=subject().levels[0].mesh.geometry.attributes
@@ -247,6 +341,13 @@ test('seeking restores the whole palette and airborne drops, controls are indepe
   }
   const first=state(4.14)
   assert.ok(first[4]>0&&first[2]>.99)
+  const flight=state(5.4),offsets={headYaw:.19,headPitch:-.1}
+  const turned=state(5.4,offsets)
+  assert.notDeepEqual(turned[5],flight[5])
+  offsets.headPitch=.02
+  assert.notDeepEqual(state(5.4,offsets)[5],turned[5])
+  assert.deepEqual(state(5.4),flight)
+  assert.deepEqual(state(4.14),first)
   assert.ok(state(6.55)[3]>.99)
   assert.equal(state(11.13)[4],0)
   for(const key of [0,5.116,15.5,2.1,10.063,1.48])state(key)
@@ -266,8 +367,37 @@ test('seeking restores the whole palette and airborne drops, controls are indepe
   assert.ok(Math.abs((path[2]-2*path[1]+path[0])/.01+9.81)<.003)
 })
 
+test('drops travel down the chin, release continuously and disappear at the water',()=>{
+  const stag=subject(),water=stag.root.children.at(-1),matrix=new Matrix4()
+  function last(t){
+    const pose=stag.drinking(t)
+    assert.ok(water.count>0)
+    water.getMatrixAt(water.count-1,matrix)
+    return new Vector3().setFromMatrixPosition(matrix).applyMatrix4(matrix.copy(pose.matrix).invert())
+      .applyMatrix4(matrix.copy(pose.skin[HEAD]).invert()).applyMatrix4(local)
+  }
+  const start=last(4.36),middle=last(4.46),end=last(4.57)
+  assert.ok(start.x<middle.x&&middle.x<end.x&&start.z>middle.z&&middle.z>end.z)
+  between(end.distanceTo(start),.037,.069,'run down chin')
+  assert.ok(end.y<start.y&&last(4.7).y<end.y-.03)
+  assert.ok(last(4.569).distanceTo(last(4.571))<.001)
+  assert.deepEqual(last(4.46),middle)
+  let peak=0
+  for(let f=0;f<=360;f++){
+    stag.drinking(3+f/120)
+    peak=Math.max(peak,water.count)
+    for(let i=0;i<water.count;i++){
+      water.getMatrixAt(i,matrix)
+      assert.ok(matrix.elements[13]>=-.035)
+    }
+  }
+  assert.equal(water.count,0)
+  assert.ok(peak>=2&&peak<=3)
+  assert.ok(stag.levels[0].triangles+peak*water.geometry.index.count/3<=120000)
+})
+
 test('three bounded skins, filtered coat and unchanged herd fallback',t=>{
-  const budget=[[55000,62000,5000000],[18000,21500,1550000],[5200,6400,390000]]
+  const budget=[[55000,120000,11000000],[18000,21500,1550000],[5200,6400,390000]]
   const stag=subject(),material=stag.levels[0].mesh.material
   assert.ok(material.isMeshStandardNodeMaterial&&material.normalNode&&material.roughnessNode)
   for(let i=0;i<4;i++){
@@ -287,7 +417,10 @@ test('three bounded skins, filtered coat and unchanged herd fallback',t=>{
     between(triangles,min,max,'triangles')
     assert.ok(bytes<=limit)
     const a=mesh.geometry.attributes
-    assert.ok(a.position.count<65535)
+    const index=mesh.geometry.index.array
+    assert.ok(i===0?index instanceof Uint32Array:index instanceof Uint16Array)
+    assert.equal(bytes,index.byteLength+Object.values(a).reduce((sum,v)=>sum+v.array.byteLength,0))
+    for(const id of index)assert.ok(id<a.position.count)
     for(const attr of Object.values(a))assert.equal(attr.count,a.position.count)
     for(let k=0;k<a.position.count;k++){
       const sum=a.skinWeight.getX(k)+a.skinWeight.getY(k)+a.skinWeight.getZ(k)+a.skinWeight.getW(k)
@@ -345,26 +478,38 @@ test('switching to the herd silhouette preserves the neck chain and world contac
   stag.setLevel(0)
 })
 
-test('shared antler tiles survive other owners and are released with the last stag',()=>{
+test('shared guard hair and antler tiles survive other owners and are released with the last stag',()=>{
   const owner=new Material(),actor=subject()
-  const tiles=coatTiles('antler',owner)
   let releases=0
-  for(const tile of [tiles.map,tiles.normal,tiles.roughness]){
-    tile.addEventListener('dispose',()=>releases++)
+  for(const kind of ['guard','antler']){
+    const tiles=coatTiles(kind,owner)
+    for(const tile of [tiles.map,tiles.normal,tiles.roughness]){
+      tile.addEventListener('dispose',()=>releases++)
+    }
+    assert.ok(tiles.map.generateMipmaps&&tiles.normal.generateMipmaps)
+    assert.ok(tiles.map.anisotropy>=2&&tiles.normal.anisotropy>=2)
   }
-  assert.ok(tiles.map.generateMipmaps&&tiles.normal.generateMipmaps)
-  assert.ok(tiles.map.anisotropy>=2&&tiles.normal.anisotropy>=2)
   owner.dispose()
   assert.equal(releases,0)
   actor.dispose()
   fixture=undefined
-  assert.equal(releases,3)
+  assert.equal(releases,6)
 })
 
 test('the river study holds the muzzle at 2.5 m and the whole rack at 5 and 8 m',()=>{
   const shot=makeShot(),v=new Vector3()
   const tips=[...rack(-1),...rack(1)].map(line=>new Vector3().fromArray(line.at(-1)))
   try{
+    for(const name of ['Foothills','High ridge']){
+      const {geometry,material}=shot.scene.getObjectByName(name)
+      const p=geometry.attributes.position
+      const radius=Math.hypot(p.getX(0),p.getZ(0))
+      assert.ok(material.colorNode&&!material.fog)
+      for(let j=1;j<p.count;j++){
+        const r=Math.hypot(p.getX(j),p.getZ(j))
+        assert.ok(Math.abs(r-radius)<.00001,'radial variation would stripe the mist')
+      }
+    }
     for(const [w,h] of [[1440,810],[380,710]])for(const d of [2.5,5,8]){
       shot.resize(w,h)
       for(const angle of [0,42,-46])for(let i=0;i<=108;i++){

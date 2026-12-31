@@ -814,7 +814,13 @@ const redDeerModel = animals.get('red-deer')
 if (redDeerModel) {
   const hero = makeRedStag({ ground, far: redDeerModel })
   hero.drinking(3.9, { headYaw: 0.1, rightEar: 0.4, gazePitch: -0.02 }).muzzle satisfies Vector3
+  hero.drinking(4.5, { headPitch: -0.1, leftEar: 0.12, gazeYaw: 0.05 }).wet satisfies number
+  hero.levels[0]!.triangles satisfies number
+  hero.levels[1]!.bytes satisfies number
+  hero.setLevel(0)
   hero.setLevel(3)
+  // @ts-expect-error levels run from 0 to 3
+  hero.setLevel(4)
   hero.dispose()
 }
 makeStagMotion()(redStag.duration).paws[0]!.planted satisfies boolean

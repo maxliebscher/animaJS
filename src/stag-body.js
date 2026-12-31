@@ -1,6 +1,6 @@
 import {smooth,TAU} from './frame.js'
 import {vec,blend,mix,bell,section} from './stag-shape.js'
-import {neck,legs,LEG,TAIL,WITHERS,THROAT,dock} from './stag-skeleton.js'
+import {neck,legs,LEG,TAIL,WITHERS,THROAT,NAPE,dock} from './stag-skeleton.js'
 
 const {cos,sin,abs,pow,PI,min,max}=Math
 
@@ -8,16 +8,16 @@ const {cos,sin,abs,pow,PI,min,max}=Math
 // abdominal wall, and half breadth at the ribs, all in metres.
 const barrel=[
   [-.728,1.008,1.006,.002],[-.717,1.082,.929,.067],[-.682,1.148,.834,.123],
-  [-.605,1.203,.758,.173],[-.501,1.232,.721,.193],[-.395,1.231,.729,.19],[-.258,1.216,.753,.164],
-  [-.166,1.215,.736,.173],[-.05,1.223,.696,.193],[.083,1.237,.659,.202],[.226,1.259,.643,.195],
-  [.293,1.272,.641,.191],[.358,1.28,.64,.187],[.424,1.288,.643,.18],[.477,1.296,.655,.171],
-  [.504,1.305,.671,.166]
+  [-.605,1.204,.758,.173],[-.501,1.237,.721,.193],[-.395,1.24,.729,.19],[-.258,1.218,.753,.164],
+  [-.166,1.219,.738,.173],[-.05,1.216,.701,.193],[.083,1.228,.66,.202],[.226,1.272,.638,.195],
+  [.293,1.305,.635,.191],[.358,1.317,.636,.187],[.424,1.312,.643,.182],[.477,1.302,.655,.178],
+  [.504,1.305,.671,.178]
 ]
 
 function body(g) {
-  const half=g.count(26,16,10),sides=2*half,steps=g.count(12,8,4)
-  const rear=g.count(5,3,2),fore=rear+steps+g.count(14,9,5),end=fore+steps+g.count(3,2,1)
-  const inside=half-g.count(2,1,1),outside=inside-steps
+  const half=g.count(32,16,10),sides=2*half,steps=g.count(14,8,4)
+  const rear=g.count(8,3,2),fore=rear+steps+g.count(26,9,5),end=fore+steps+g.count(5,2,1)
+  const inside=half-g.count(3,1,1),outside=inside-steps
   const grid=[]
   for(let i=0;i<=end;i++){
     const u=i<rear?2*i/rear:i<rear+steps?2+4*(i-rear)/steps:
@@ -88,7 +88,7 @@ function limb(g,i,edge) {
   g.mark('leg')
   const s=i%2?1:-1,fore=i<2,base=LEG+i*5,z=abs(legs[i][0].z)
   const rows=fore?foreleg:hindleg,flip=s<0
-  const n=edge.length,m=n/2,steps=g.count(7,4,2)
+  const n=edge.length,m=n/2,steps=g.count(10,4,2)
   let last=edge
   for(let k=1;k<=steps;k++){
     const t=k/(steps+1),ring=[]
@@ -119,8 +119,15 @@ function limb(g,i,edge) {
       const a=TAU*j/m,f=cos(a),b=sin(a)
       const tendon=smooth(.39,.331,y)*smooth(.127,.177,y)
       const groove=.29*bell((f+.445)/.205,0)
-      const x=mix(lo,hi,(f+1)*.5)
-      const zz=z+r*b*(1+tendon*(.077*f-groove))
+      // The calcaneal cord pinches in above the heel, clear of the
+      // broad plane of the shin. The hock itself remains a blunt point.
+      const heel=fore?0:smooth(.429,.478,y)*smooth(.645,.55,y)
+      const split=.41*bell((f+.494)/.268,0)-.138*bell((f+.881)/.104,0)
+      const x=mix(lo,hi,(f+1)*.5)-.011*heel*smooth(-.29,-1,f)
+      const zz=z+r*b*(1+tendon*(.077*f-groove)-heel*split)
+      // Distance around the two sides from the lateral midline. Using
+      // X alone stretches fibres over the front and back of the hock.
+      g.cannon[g.pos.length/3]=(Math.acos(f)-PI/2)*(.54*r+.23*(hi-lo))
       ring.push(g.vertex(vec(x,y,s*zz),bone))
     }
     g.bridge(last,ring,flip)
@@ -156,7 +163,7 @@ function hoof(g,i) {
 
 function throat(g,start) {
   g.mark('neck')
-  const n=start.length,steps=g.count(29,17,9)
+  const n=start.length,steps=g.count(39,17,9)
   let last=start
   for(let i=1;i<=steps;i++){
     const t=i/steps,u=t*9,index=min(8,Math.floor(u))
@@ -164,15 +171,21 @@ function throat(g,start) {
     const ring=[]
     for(let j=0;j<n;j++){
       const a=TAU*j/n,h=cos(a),b=sin(a),f=(1-h)*.5
-      const raised=sin(PI*t),throat=raised*smooth(-.4,-1,h)
-      const x=mix(x0,x1,f)+.014*throat,y=mix(y0,y1,f)-.011*throat
-      const muscle=.009*bell((h-.08+.22*sin(t*4))/.31,(t-.52)/.36)
-      const z=Math.sign(b)*(r*pow(abs(b),.89)*(1-.065*h)+abs(b)*(muscle-.01*bell((h+.62)/.21,(t-.5)/.43)))
-      const w=u-index,inner=smooth(-.23,-.976,h)
+      // The splenius crests behind the poll. The strap from the ear
+      // to the sternum crosses the cheek of the neck above the jugular.
+      const raised=sin(PI*t),throat=raised*smooth(-.51,-1,h)
+      const x=mix(x0,x1,f)+.016*throat,y=mix(y0,y1,f)-.016*throat
+      const strap=h-.29*t+.41
+      const muscle=(.018*bell((h-.51)/.34,(t-.51)/.45)
+        +.017*bell(strap/.23,(t-.46)/.51)-.013*bell((strap+.28)/.183,(t-.41)/.48)
+        +.012*bell((h+.78)/.19,(t-.34)/.44))*raised
+      const z=Math.sign(b)*(r*pow(abs(b),.89)*(1-.065*h)+abs(b)*muscle)
+      const w=u-index,edge=h>0?NAPE:THROAT
+      const contour=h>0?smooth(.61,.97,h):smooth(-.352,-.988,h)
       const wither=smooth(1.05,1.278,y)
       const bind=index?
-        [index+1,(1-w)*(1-inner),index+2,w*(1-inner),THROAT+index-1,(1-w)*inner,THROAT+index,w*inner]:
-        [0,(1-w)*(1-wither),WITHERS,(1-w)*wither,2,w*(1-inner),THROAT,w*inner]
+        [index+1,(1-w)*(1-contour),index+2,w*(1-contour),edge+index-1,(1-w)*contour,edge+index,w*contour]:
+        [0,(1-w)*(1-wither),WITHERS,(1-w)*wither,2,w*(1-contour),edge,w*contour]
       ring.push(g.vertex(vec(x,y,z),bind))
     }
     g.bridge(last,ring)
@@ -183,19 +196,24 @@ function throat(g,start) {
 
 function tail(g) {
   g.mark('tail')
-  const track=[[.022,-.008,.029,.03],[-.023,-.013,.044,.046],[-.053,-.044,.039,.043],
-    [-.071,-.084,.033,.036],[-.078,-.127,.022,.024],[-.074,-.162,.004,.005]]
-  const steps=g.count(14,9,5),sides=g.count(18,12,8)
+  // The dock sits in the sacral groove. The short tail fans over it
+  // and folds back in against the rump at the end.
+  const track=[[.031,-.003,.022,.024],[-.007,.003,.033,.041],[-.037,-.009,.034,.05],
+    [-.058,-.031,.031,.048],[-.069,-.064,.025,.044],[-.076,-.096,.019,.036],
+    [-.078,-.131,.013,.028],[-.073,-.147,.008,.017],[-.069,-.154,.003,.006]]
+  const steps=g.count(18,10,5),sides=g.count(20,12,8)
   let last
   for(let k=0;k<=steps;k++){
-    const [x,y,a,b]=section(track,k/steps),ring=[]
+    const u=k/steps,offset=.006*u*u
+    const [x,y,a,b]=section(track,u),ring=[]
     const bind=blend(TAIL,TAIL+1,smooth(.2,.8,k/steps))
     for(let j=0;j<sides;j++){
-      const f=TAU*j/sides
-      ring.push(g.vertex(vec(x+a*cos(f),y-.016*cos(f)*(1-k/steps),b*sin(f)).add(dock),bind))
+      const f=TAU*j/sides,fold=.11*cos(3*f+1.6*u)*sin(PI*u)
+      ring.push(g.vertex(vec(x+a*(1+fold)*cos(f),y-.018*cos(f)*(1-u),
+        b*sin(f)*(1+.12*cos(f))+offset).add(dock),bind))
     }
     if(last)g.bridge(last,ring)
-    if(!k||k===steps)g.cap(ring,vec(x,y,0).add(dock),bind,!k)
+    if(!k||k===steps)g.cap(ring,vec(x,y,offset).add(dock),bind,!k)
     last=ring
   }
 }
@@ -225,24 +243,47 @@ function relax(g) {
 // extend down and back from the hip, behind the line of the quadriceps.
 function anatomy(pos,i) {
   const x=pos[i],y=pos[i+1],z=pos[i+2],l=abs(z)
-  const lateral=smooth(.068,.155,l)
-  const blade=x-.456+.64*(y-.941)
-  const arm=x-.369-.22*(y-.79)
-  const thigh=x+.453+.23*(y-.86)
-  const stifle=bell((x+.302)/.083,(y-.723)/.075)
-  const shoulder=.017*bell(blade/.052,(y-1.095)/.138)
-    -.012*bell((blade+.146)/.052,(y-1.046)/.172)
-    +.018*bell(arm/.086,(y-.852)/.143)
-    -.014*bell((arm+.124)/.046,(y-.831)/.108)
-    +.012*bell((x-.434)/.069,(y-.94)/.064)
-  const haunch=.013*bell((thigh-.086)/.067,(y-.882)/.179)
-    -.012*bell((thigh+.024)/.048,(y-.842)/.163)
-    +.014*bell((thigh+.107)/.073,(y-.797)/.19)
-    +.012*bell((x+.426)/.067,(y-1.085)/.074)
-    -.011*bell((x+.227)/.066,(y-1.017)/.122)+.014*stifle
-  const ribs=.0021*bell((x-.045)/.17,(y-.93)/.123)*cos(78*(x+.47*(y-.916)**2))
-  pos[i+2]+=Math.sign(z)*lateral*(shoulder*smooth(.514,.433,x)+haunch+ribs)
-  pos[i]+=.01*stifle*lateral+.021*bell((x+.712)/.075,l/.042)*bell((y-.937)/.154,0)
+  const lateral=smooth(.038,.142,l)
+  const blade=x-.453+.624*(y-.944)
+  const triceps=x-.337+.17*(y-.82)
+  const upper=x-.431-.51*(y-.894)
+  const elbow=bell((x-.297)/.054,(y-.7)/.051)
+  const shoulder=.028*bell(blade/.049,(y-1.108)/.137)
+    -.012*bell((blade-.076)/.038,(y-1.119)/.117)
+    -.008*bell((blade+.061)/.04,(y-1.084)/.1)
+    +.014*bell((blade+.109)/.072,(y-1.026)/.122)
+    -.014*bell((x-.206+.243*(y-.94))/.058,(y-.982)/.196)
+    +.028*bell(triceps/.077,(y-.877)/.133)
+    -.008*bell((triceps+.084)/.042,(y-.812)/.116)
+    -.009*bell((upper+.034)/.027,(y-.882)/.079)
+    +.019*bell(upper/.045,(y-.881)/.129)
+    +.022*bell((x-.441)/.067,(y-.967)/.057)+.026*elbow
+
+  const thigh=x+.407+.32*(y-.865)
+  const stifle=bell((x+.297)/.082,(y-.735)/.072)
+  const haunch=.026*bell((thigh-.057)/.069,(y-.914)/.177)
+    -.018*bell((thigh+.035)/.041,(y-.839)/.172)
+    +.029*bell((thigh+.128)/.08,(y-.844)/.177)
+    -.011*bell((x+.591-.18*(y-.899))/.036,(y-.86)/.116)
+    +.019*bell((x+.414)/.067,(y-1.141)/.068)
+    -.012*bell((x+.368)/.091,(y-1.058)/.046)+.017*stifle
+  const flank=x+.229+.47*(y-.984)
+  const hollow=-.024*bell(flank/.078,(y-1.008)/.127)+.012*bell((flank+.09)/.055,(y-.919)/.122)
+  const rib=x+.175-.254*(y-.879)-1.21*(y-.879)**2
+  const ribs=.007*bell(rib/.047,(y-.951)/.148)+.0027*bell((rib-.115)/.131,(y-.971)/.129)*cos(83*rib)
+  const crest=bell((x-.309)/.152,(y-1.284)/.08)*smooth(.015,.083,l)
+  pos[i+2]+=Math.sign(z)*lateral*(shoulder*smooth(.578,.405,x)+haunch+hollow+ribs-.012*crest)
+  const rear=smooth(-.486,-.703,x)
+  const cleft=.031*bell(l/.044,(y-.966)/.171)+.031*bell(l/.034,(y-.826)/.095)
+  const seat=.036*bell((l-.094)/.058,(y-1.024)/.157)
+    +.032*bell((l-.114)/.05,(y-.839)/.126)
+    -.012*bell((l-.131+.214*(y-.948))/.038,(y-.953)/.092)
+  pos[i]+=(.013*stifle-.011*elbow)*lateral+rear*(cleft-seat)
+  pos[i+1]+=.011*bell((x+.419)/.084,(l-.101)/.044)*smooth(1.088,1.2,y)-.014*crest
+    +rear*(.012*bell((l-.078)/.051,(y-1.146)/.071)-.018*bell((l-.099)/.068,(y-.814)/.088))
+  const inner=bell((x+.526)/.189,(y-.697)/.143)
+  pos[i+2]-=z*.239*inner*smooth(.112,.034,l)
+  pos[i+1]+=.026*inner*bell(l/.04,0)
 }
 
 // The inner arm meets the sternum almost tangentially. Blending by
@@ -252,6 +293,12 @@ function bindTrunk(g) {
   const {pos,regions}=g
   for(let j=0;j<regions.length;j++){
     const {name,start}=regions[j]
+    // Let the shoulder run under the mantle. A sudden end to this
+    // muscle at the last rib-cage ring catches a hard strip of light.
+    if(name==='neck'){
+      for(let i=start;i<pos.length/3;i++)if(pos[3*i]<.58)anatomy(pos,i*3)
+      continue
+    }
     if(name!=='body'&&name!=='leg')continue
     for(let i=start;i<regions[j+1].start;i++){
       if(pos[3*i+1]<.506)continue
@@ -261,9 +308,12 @@ function bindTrunk(g) {
       const muscle=front?bell((x-.398+.22*(y-.88))/.173,(y-.88)/.259)
         :bell((x+.439-.09*(y-.89))/.216,(y-.913)/.302)
       const shift=.503*muscle*smooth(.012,.148,abs(z))*smooth(.133,.306,abs(x))
-        *(front?smooth(.549,.417,x):1)
-      const muscleEnd=front?smooth(.692+.084*smooth(.036,.14,abs(z)),.506,y):smooth(.871,.506,y)
-      const amount=mix(shift,1,muscleEnd*smooth(.148,.285,abs(x))*smooth(0,.094,abs(z)+max(0,.65-y)))
+        *(front?smooth(.58,.417,x):1)
+      const muscleEnd=front?smooth(.665+.024*smooth(.036,.14,abs(z)),.506,y):smooth(.871,.506,y)
+      // Pick up the inside of the thigh gradually below the groin.
+      // A hard change of slope at the stifle folds it on a high step.
+      const inner=abs(z)+(front?max(0,.65-y):max(0,.79-y)**2/.284)
+      const amount=mix(shift,1,muscleEnd*smooth(.148,.285,abs(x))*smooth(0,.094,inner))
       const joint=smooth(front?.791:.831,.542,y)
       const breathe=.85*bell((x-.085)/.26,(y-.92)/.29)*smooth(.56,.73,y)
       const wither=smooth(.278,.47,x)*smooth(1.05,1.278,y)
