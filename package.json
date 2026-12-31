@@ -51,6 +51,10 @@
       "types": "./src/coat.d.ts",
       "import": "./src/coat.js"
     },
+    "./stag": {
+      "types": "./src/stag.d.ts",
+      "import": "./src/stag.js"
+    },
     "./wildlife-motion": {
       "types": "./src/wildlife-motion.d.ts",
       "import": "./src/wildlife-motion.js"
@@ -75,6 +79,8 @@
     "docs",
     "example/minimal.js",
     "example/encounters.js",
+    "example/stag.html",
+    "example/stag.js",
     "tools/builders.json",
     "README.md",
     "THIRD_PARTY.md",

@@ -1,4 +1,5 @@
 import { Group, LoadingManager, Matrix4, PerspectiveCamera, Vector2, Vector3 } from 'three'
+import { makeRedStag, makeStagMotion, redStag } from '../src/stag.js'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import {
   animalLibrary,
@@ -810,6 +811,13 @@ if (masonBeeModel) {
 }
 
 const redDeerModel = animals.get('red-deer')
+if (redDeerModel) {
+  const hero = makeRedStag({ ground, far: redDeerModel })
+  hero.drinking(3.9, { headYaw: 0.1, rightEar: 0.4, gazePitch: -0.02 }).muzzle satisfies Vector3
+  hero.setLevel(3)
+  hero.dispose()
+}
+makeStagMotion()(redStag.duration).paws[0]!.planted satisfies boolean
 const redHindModel = animals.get('red-hind')
 if (redDeerModel) {
   const motion = makeAnimalMotion({

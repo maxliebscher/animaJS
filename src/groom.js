@@ -53,6 +53,7 @@ function contour(field,hash) {
 
 function synthesize(mode) {
   const feather=mode==='feather'
+  const bone=mode==='antler'
   const fleece=mode==='fleece',hide=mode==='hide',silk=mode==='short'
   const field=new Float32Array(N*N)
   const dye=new Uint8ClampedArray(4*N*N),normals=new Uint8ClampedArray(4*N*N)
@@ -66,8 +67,23 @@ function synthesize(mode) {
     field[pixel(i+1,j+1)]+=h*a*b
   }
   if(feather)contour(field,hash)
+  else if(bone){
+    // Long grooves of mineralised bone, interrupted by rough, raised
+    // pearls. Integer periods keep the small tile continuous at the seam.
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+      const u=TAU*x/N,v=TAU*y/N
+      const ridge=sin(17*v+.86*sin(u*3+v*5)+.57*sin(7*u+v))
+      field[pixel(x,y)]=.31*ridge+.19*sin(33*v+2*ridge+sin(2*u))+1.21*(hash()-.5)
+    }
+    for(let j=0;j<390;j++){
+      const x=N*hash(),y=N*hash(),r=1+3.1*hash()
+      for(let i=-5;i<=5;i++)for(let k=-4;k<=4;k++){
+        put(x+i,y+k,1.28*max(0,1-(.63*i*i+1.6*k*k)/(r*r)))
+      }
+    }
+  }
   else for(let i=0;i<field.length;i++)field[i]=(hash()-.5)*(hide?.679:.18)
-  for(let i=0;i<(feather?0:hide?2350:fleece?6108:11426);i++){
+  for(let i=0;i<(feather||bone?0:hide?2350:fleece?6108:11426);i++){
     const x=N*hash(),y=N*hash(),a=hash()*TAU
     const light=hash()**1.7-.386
     if(hide){
@@ -274,10 +290,24 @@ export function plume(part,model,options) {
   return finish(part,'feather',options,back?.317:.43)
 }
 
-function finish(part,kind,options,strength) {
+// A custom node material can own the same mip-filtered fibres as the
+// standard close level. A tile lives until its last material is disposed.
+export function coatTiles(kind,material) {
   let set=pool.get(kind)
   if(!set){set=synthesize(kind);pool.set(kind,set)}
   set.users++
+  material.addEventListener('dispose',function unbind(){
+    material.removeEventListener('dispose',unbind)
+    release(kind,set)
+  })
+  return set
+}
+
+function finish(part,kind,options,strength) {
+  const mat=new MeshStandardMaterial({
+    name:kind+' coat',vertexColors:true,side:part.mat.side,metalness:0,roughness:1
+  })
+  const set=coatTiles(kind,mat)
   // Preserve the artist's unique UV islands for pigment. Only the small
   // shared surface normal field needs its own tiled projection.
   const source=part.mat.map
@@ -286,18 +316,13 @@ function finish(part,kind,options,strength) {
     set.detailNormal.channel=2
   }
   const normal=source?set.detailNormal:set.normal
-  const mat=new MeshStandardMaterial({
-    name:kind+' coat',vertexColors:true,side:part.mat.side,metalness:0,
-    map:source??set.map,normalMap:normal,roughnessMap:set.roughness,roughness:1
-  })
+  mat.map=source??set.map
+  mat.normalMap=normal
+  mat.roughnessMap=set.roughness
   if(source)mat.color.copy(part.mat.color)
   else mat.color.setScalar(255/211)
   mat.normalScale.setScalar(options.normalStrength??strength)
   if(options.inspect==='normals'){mat.map=normal;mat.vertexColors=false}
   if(options.inspect==='roughness'){mat.map=set.roughness;mat.vertexColors=false}
-  mat.addEventListener('dispose',function unbind(){
-    mat.removeEventListener('dispose',unbind)
-    release(kind,set)
-  })
   return {...part,mat}
 }
