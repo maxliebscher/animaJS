@@ -1,6 +1,6 @@
 # Credits and redistribution
 
-The [MIT license](LICENSE) covers animaJS code, documentation and original geometry. The 252 original models consist of 12 butterflies, nine lowland insects and 231 animals in the [wildlife packs](assets/animals.json). Each original GLB contains the full license in `asset.extras.license`. All gallery images and animations are renders of the models in this repository.
+The [MIT license](LICENSE) covers animaJS code, documentation and original geometry. The 266 original models consist of 12 butterflies, nine lowland insects and 245 animals in the [wildlife packs](assets/animals.json). Each original GLB contains the full license in `asset.extras.license`. All gallery images and animations are renders of the models in this repository.
 
 ## Optional sculpted animals
 

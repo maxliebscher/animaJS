@@ -49,6 +49,8 @@ export interface WildlifeProfile<K extends WildlifeSpeciesKey = WildlifeSpeciesK
   readonly stealth?: number
   readonly social?: number
   readonly bask?: boolean
+  /** A pecking bird that keeps its feet on the bed and reaches down for fish. */
+  readonly wades?: boolean
 }
 
 export type WildlifeProfileCatalog = Readonly<{
@@ -151,6 +153,10 @@ export interface WildlifeAttack {
   duration: number
   style: WildlifeAttackStyle
   heading: number
+  /** Depth of a wading strike in metres below the water, otherwise 0. */
+  billY: number
+  /** How long a wader watched before this strike, in seconds. */
+  watch?: number
 }
 
 export interface WildlifeBrood {

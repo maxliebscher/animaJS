@@ -3,6 +3,7 @@ import type {
   Camera,
   Group,
   InstancedMesh,
+  SkinnedMesh,
   Matrix4,
   Material,
   Object3D,
@@ -998,7 +999,9 @@ export interface AnimalLibrary extends Map<string, AnimalModel> {
   get<K extends AnimalSpeciesKey>(key: K): AnimalModel<K> | undefined
 }
 
-export type AnimalGroup = Omit<InsectGroup, 'model'> & { model: AnimalModel }
+/** Skinned animals draw through SkinnedMesh, the others through InstancedMesh. */
+export type AnimalGroupPart = Omit<InsectGroupPart, 'mesh'> & { mesh: InstancedMesh | SkinnedMesh }
+export type AnimalGroup = Omit<InsectGroup, 'model' | 'parts'> & { model: AnimalModel; parts: AnimalGroupPart[] }
 export type AnimalView = InsectView
 
 export interface AnimalPose extends InsectPose {
@@ -1061,7 +1064,8 @@ export interface AnimalMotionBaseOptions {
 }
 
 export type CarnivoreGait = 'walk' | 'stalk' | 'trot' | 'run' | 'jump' | 'sit' | 'groom' | 'sleep' | 'idle'
-export type CarnivoreActivityFor<K extends AnimalSpeciesKey> = CarnivoreGait
+export type CarnivoreActivityFor<K extends AnimalSpeciesKey> =
+  | (K extends 'brown-bear' ? Exclude<CarnivoreGait, 'stalk' | 'jump' | 'groom'> : CarnivoreGait)
   | (K extends 'border-collie' | 'shepherd-dog' | 'dachshund' | 'bernese-mountain-dog' | 'farm-dog'
     | 'farm-terrier' | 'labrador' | 'puppy' | 'airedale-terrier' | 'chow-chow' | 'pomeranian' ? 'pant' | 'bark' : K extends 'wolf' ? 'pant' : never)
   | (K extends 'border-collie' ? 'herd' : never)

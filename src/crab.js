@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector2, Vector3 } from 'three'
-import { clamp, makeFrame, makeSurface, mod, orient, smooth, TAU } from './frame.js'
+import { clamp, makeFrame, makeSurface, mod, odometer, orient, smooth, TAU } from './frame.js'
 import { aquaticPose, onPath } from './swim.js'
 
 const {cos,sin,sqrt,atan2,hypot}=Math
@@ -71,6 +71,7 @@ export function makeCrab({model,ground,path,phase=0}){
   const chart=ground??makeSurface(),pose=aquaticPose(model,phase),base=makeFrame()
   const step=crabRig(model),before=new Vector2(),after=new Vector2(),axis=new Vector3()
   pose.support=new Array(8)
+  const walked=odometer()
   return frame=>{
     const t=frame?.seconds
     if(!Number.isFinite(t))throw new TypeError('Expected finite elapsed seconds')
@@ -80,7 +81,8 @@ export function makeCrab({model,ground,path,phase=0}){
       const dx=after.x-before.x,dz=after.y-before.y
       speed=hypot(dx,dz)/.024
       heading=(speed>.00001?atan2(dz,dx):frame.heading??Math.PI/2)-Math.PI/2
-      distance=frame.pathDistance??(pose.uv.y*cos(heading)-pose.uv.x*sin(heading))
+      const travelled=walked(t,speed)
+      distance=frame.pathDistance??travelled
     }else pose.uv.set(-distance*sin(heading),distance*cos(heading))
     pose.seconds=t;pose.speed=Math.abs(speed)
     pose.headingCos=cos(heading);pose.headingSin=sin(heading)

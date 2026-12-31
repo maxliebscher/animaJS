@@ -394,7 +394,8 @@ test('distant rigid batches preserve poses, index counts and empty frames',()=>{
       const m=new Matrix4()
       let offset=0,index=0
       for(const {mesh:reference,coarse,triangles,part} of normal.parts) if(coarse) {
-        if(key==='mallard'&&part==='feet') continue
+        // Webbed feet and the unevenly stretched flight parts stay instanced.
+        if(key==='mallard'&&['feet','body','neck','head'].includes(part)) continue
         for(let i=0;i<reference.count;i++) {
           reference.getMatrixAt(i,m)
           const b=mesh.skeleton.bones[offset+i]
