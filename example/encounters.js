@@ -103,7 +103,7 @@ export const encounters={
     note:'A sand lizard hunts between the stems. Rain sends it back under cover.',
     actors:[hungry('sand-lizard',-0.219,0.01),animal('garden-ant',0.093,0.024,{heading:-1.64}),
       animal('garden-ant',0.041,-0.014),animal('garden-ant',0.169,-0.031)],
-    patches:[patch('grass',0.237,-0.106,0,0.81),patch('wood',-0.35,0.114),...seeds]
+    patches:[patch('grass',0.237,-0.106,0,0.81),patch('stone',-0.35,0.114),...seeds]
   },
   night:{
     title:'Under the hedge',focus:'hedgehog',biome:'garden',hour:21.46,weather:'cloud',moisture:0.85,

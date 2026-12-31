@@ -344,7 +344,7 @@ Open the URL printed by the server. Use **Environment** to switch between WebGL 
 | `npm run collection` | Compares every model against a hidden control on a plane and a globe with both renderers. |
 | `npm run regional` · `npm run ecology` | Tests detailed contacts and the weather, habitat and hunting controls. |
 | `npm run wildlife` | Tests all 37 encounters on both renderers and a selection offline after `npm run build`. |
-| `npm run measure:wildlife` | Measures simulation, poses and drawing for 256 animals. Add [`-- --farm`](docs/VALIDATION.md#mixed-population) for the 95 farm models and a working sheepdog. Use `-- --herd` and `-- --sculpts` in separate runs to compare the two sets of mammal meshes. |
+| `npm run measure:wildlife` | Measures simulation, poses and drawing for 256 animals. Add [`-- --farm`](docs/VALIDATION.md#mixed-population) for the 98 farm models and a working sheepdog. Use `-- --herd` and `-- --sculpts` in separate runs to compare the two sets of mammal meshes. |
 | `npm run measure` · `npm run motion` · `npm run batch` | Measures scene cost, motion at two metres and distant batching. |
 | `npm run gallery` · `npm run reel` | Renders the thumbnail atlas and a 1080p60 wildlife film. |
 | `npm run reel -- --habitats` | Renders the 1080p60 living habitats film using the same rigs and simulation as the lab. |
@@ -354,4 +354,4 @@ Browser checks use Chrome with hardware WebGPU support. Contact sheets and film 
 
 ## Credits
 
-[MIT license](LICENSE) · © 2026 maxliebscher. animaJS includes 252 original models and 63 adaptations of [Insect World](https://github.com/xr843/insect-world/tree/f140a541239c16ac70fe774d077d4d1d8083a9dd) geometry by xr843, © 2026, [MIT](assets/credits/InsectWorld.txt). The twelve optional replacements use geometry and base colours generated with [Tripo Studio](https://www.tripo3d.ai/). See [scope and attribution](THIRD_PARTY.md#optional-sculpted-animals). The lab uses [Three.js](assets/credits/Three.txt). Retain the accompanying [notices](THIRD_PARTY.md) when sharing the library or individual models.
+[MIT license](LICENSE) · © 2026 maxliebscher. animaJS includes 266 original models and 63 adaptations of [Insect World](https://github.com/xr843/insect-world/tree/f140a541239c16ac70fe774d077d4d1d8083a9dd) geometry by xr843, © 2026, [MIT](assets/credits/InsectWorld.txt). The twelve optional replacements use geometry and base colours generated with [Tripo Studio](https://www.tripo3d.ai/). See [scope and attribution](THIRD_PARTY.md#optional-sculpted-animals). The lab uses [Three.js](assets/credits/Three.txt). Retain the accompanying [notices](THIRD_PARTY.md) when sharing the library or individual models.

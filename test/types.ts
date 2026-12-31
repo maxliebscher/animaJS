@@ -670,7 +670,7 @@ type MerinoChews = Expect<Equal<AnimalMotionActivityFor<'merino'>, HoofActivity 
 type MerinoCannotRoll = Expect<Equal<Extract<AnimalMotionActivityFor<'merino'>, 'roll'>, never>>
 type FarmFilterHasDog = Expect<Equal<Extract<typeof farmAnimalKeys[number], 'farm-dog' | 'wolf'>, 'farm-dog'>>
 type WolfCanPant = Expect<Equal<CarnivoreActivityFor<'wolf'>, CarnivoreGait | 'rise' | 'pant'>>
-type BrownBearCanRear = Expect<Equal<CarnivoreActivityFor<'brown-bear'>, CarnivoreGait | 'rear'>>
+type BrownBearCanRear = Expect<Equal<CarnivoreActivityFor<'brown-bear'>, Exclude<CarnivoreGait, 'stalk' | 'jump' | 'groom'> | 'rear'>>
 type FoxCanPounce = Expect<Equal<CarnivoreActivityFor<'red-fox'>, CarnivoreGait | 'pounce' | 'rise'>>
 type WildcatCannotUseDogAction = Expect<Equal<AnimalMotionActivityFor<'wildcat'>, CarnivoreGait | 'pounce' | 'rise'>>
 type RaccoonStaysOnBaseGaits = Expect<Equal<CarnivoreActivityFor<'raccoon'>, CarnivoreGait>>
@@ -1242,3 +1242,16 @@ if (swiss) {
 // @ts-expect-error horses keep their coat
 if (bay) repaintCoat(bay)
 createWildlife({ calm: 0.8, spread: 2, profiles: { hen: { calm: 0.5, spread: 3 } } })
+
+// @ts-expect-error A bear rears instead of stalking.
+const bearStalk: CarnivoreActivityFor<'brown-bear'> = 'stalk'
+foxProfile.wades satisfies boolean | undefined
+for (const part of makeAnimalGroup(new Group(), foxModel!, 1).parts) {
+  // Skinned animals draw through SkinnedMesh.
+  if (part.mesh.type === 'SkinnedMesh') part.mesh.castShadow = true
+}
+// @ts-expect-error A part may be a SkinnedMesh, which has no instance colours.
+makeAnimalGroup(new Group(), foxModel!, 1).parts[0]!.mesh.setColorAt
+declare const hunter: WildlifeActor
+hunter.attack?.billY satisfies number | undefined
+hunter.recentStrike?.watch satisfies number | undefined
