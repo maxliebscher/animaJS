@@ -334,20 +334,6 @@ Open the URL printed by the server. Use **Environment** to switch between WebGL 
 
 Open [the red stag study](https://maxliebscher.github.io/animaJS/stag.html) or visit `/example/stag.html` on the local server. Six views follow the stag as he drinks and turns away from the brook. Choose a picture, use the arrow keys or swipe to stay with a view. Open **Light & time** to change the light, pause or scrub the 18-second take. [WeedsJS](https://github.com/maxliebscher/WeedsJS/tree/e77e1dfe76c0d726bd64e31d4befcfbeb12228b7) and [AllWeatherJS](https://github.com/maxliebscher/AllWeatherJS/tree/4cdd9a40fd5213f17d17a15e8ab302f883368a52) supply the demo's vegetation and daylight. Both are pinned development dependencies. The library has no additional runtime dependency.
 
-Use `/example/stag.html?photo=1` through `?photo=9` to open a paused reference view. Each link keeps its original camera, light and time. For captures, wait for `body[data-ready="1"]` after the detailed trees, water drops and all three film levels have drawn. `canvas[data-preview="1"]` marks the first picture.
-
-| Photo | Time (s) | Distance (m) | View | Light |
-| --- | ---: | ---: | --- | --- |
-| 1 | 5.60 | 5 | Three-quarter | Overcast |
-| 2 | 2.20 | 8 | Side | Back light |
-| 3 | 14.00 | 8 | Rear quarter | Back light |
-| 4 | 4.80 | 5 | Three-quarter | Back light |
-| 5 | 4.70 | 2.5 | Side | Morning |
-| 6 | 8.20 | 8 | Rear quarter | Morning |
-| 7 | 5.60 | 5 | Side | Morning |
-| 8 | 2.20 | 5 | Side | Back light |
-| 9 | 2.20 | 2.5 | Three-quarter | Morning |
-
 The demo ships with [prepared beeches](example/stag-beech.bin) and [leaf and bark textures](example/stag-shoots.bin). To rebuild them, run `node --max-old-space-size=2500 tools/prepare-stag.mjs <path-to-WeedsJS-checkout>` with the pinned checkout. The builder reads the stand from the checkout’s `lab` directory. The [change log](CHANGELOG.md) covers the study.
 
 | Command | Result |
