@@ -347,25 +347,38 @@ function orbit(g,i) {
     const lower=sign<0&&g.level<2
     for(const k of lower?[0,.021*rows.at(-1),...rows.slice(1)]:rows){
       const ring=[],t=k/rows.at(-1)
-      g.mark(lower&&t<.023?'waterline':t<(lower?.115:.19)?'rim':'lid')
       for(let j=0;j<=cols;j++){
         const a=2*j/cols-1,corner=smooth(.74,1,abs(a)),x=(.0249+.00083*corner)*a
+        // End the glistening edge where the two rims meet.
+        const foldEnd=smooth(-.86,-.93,a)
+        g.mark(lower&&t<.023&&foldEnd<1?'waterline':t<(lower?.115:.19)?'rim':'lid')
         const height=sqrt(.02675**2-x*x),open=sign>0?.47:-.43
-        const theta=open*opening(a)+slope(a)+sign*.69*t
+        // Bring the wet edges together before the fold disappears under the skin.
+        const gap=opening(a)*(1-foldEnd*smooth(.15,.03,t))
+        const theta=open*gap+slope(a)+sign*.69*t
         // The rim stands on the eye with a visible edge. The upper lid
         // is thicker and folds once more below the ridge of the brow.
         const thick=(sign>0?.0031:.0019)*smooth(0,.17,t)*smooth(.968,.63,abs(a))
         const fold=(sign>0?.0023:.001)*bell((t-.46)/.13,0)
-        const bead=lower&&t<.023?(k?.00018:-.00022)*opening(a)*(.81+.19*sin(9*a+s)):0
+        const bead=lower&&t<.023?(k?.00018:-.00022)*gap*(.81+.19*sin(9*a+s)):0
         const r=height+thick-fold+bead
         const y=r*sin(theta),z=r*cos(theta)+.0012*sin(PI*t)
         const p=at(x,y,z)
         // Blend the lid back onto the bony orbital margin.
         const q=at(.042*a,sign*(.012+.023*sqrt(1-a*a)),.011).applyMatrix4(inverse)
         p.lerp(faceAt(q.x,q.y,s,-.0045),smooth(.16,1,t))
+        // Carry the shared corner a millimetre onto the temple. Keep its
+        // height over the globe so the sclera cannot peek past the fold.
+        if(j===0&&t<.35){
+          const base=g.pos.length
+          g.guide.push([base,p.x],[base+1,p.y],[base+2,p.z])
+          p.addScaledVector(u,-.001*smooth(.35,.11,t))
+        }
         const join=max(smooth(.145,.425,t),.86*smooth(.67,.858,a),.63*smooth(-.79,-.978,a))
         if(join)g.margins.push([g.pos.length/3,join])
-        ring.push(g.vertex(p,blend(bone,HEAD,smooth(.15,.82,t))))
+        // Keep the tip on the skull and let the next span roll shut.
+        const fixed=max(smooth(-.86,-1,a),smooth(.15,.82,t))
+        ring.push(g.vertex(p,blend(bone,HEAD,fixed)))
       }
       if(prev)g.bridge(prev,ring,sign*s<0,false)
       prev=ring
@@ -465,13 +478,13 @@ export function blendFace(g,geo) {
   // The first face vertex can be the last corner of a collar triangle.
   const index=geo.index.array,first=3*Math.floor(index.findIndex(i=>i>=start)/3)
   const tri=new Triangle(),p=vec(),near=vec(),weights=vec(),tmp=vec(),result=vec()
-  for(const [i,amount] of g.margins){
+  for(const [i,amount,reach=.018] of g.margins){
     if(!amount)continue
     p.fromBufferAttribute(position,i)
-    let best=.018**2,at=-1
+    let best=reach**2,at=-1
     for(let k=first;k<index.length&&index[k]<end;k+=3){
       tri.a.fromBufferAttribute(position,index[k])
-      if(tri.a.distanceToSquared(p)>.057**2)continue
+      if(tri.a.distanceToSquared(p)>(reach+.039)**2)continue
       tri.b.fromBufferAttribute(position,index[k+1])
       tri.c.fromBufferAttribute(position,index[k+2])
       tri.closestPointToPoint(p,near)
@@ -479,7 +492,7 @@ export function blendFace(g,geo) {
       if(d<best&&tri.getBarycoord(near,weights)){best=d;at=k;result.copy(weights)}
     }
     if(at<0)continue
-    const f=amount*smooth(.018,.003,sqrt(best))
+    const f=amount*smooth(reach,.003,sqrt(best))
     for(const attr of [normal,color]){
       near.fromBufferAttribute(attr,i).multiplyScalar(1-f)
       for(let j=0;j<3;j++)near.addScaledVector(tmp.fromBufferAttribute(attr,index[at+j]),f*result.getComponent(j))

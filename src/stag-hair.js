@@ -106,6 +106,22 @@ export function combCheek(geo,areas,g,passes) {
     }
     for(let i=start;i<total;i++)if(free[i])uv.setXY(i,out[2*i]/mass[i],out[2*i+1]/mass[i])
   }
+  // The stalk and forehead intersect. Across the join project the same
+  // patch of down onto both, then ease back to the combed cheek over 46 mm.
+  for(let i=start;i<count;i++){
+    if(areas[i]!=='face'&&areas[i]!=='cheek'&&areas[i]!=='pedicle')continue
+    q.fromBufferAttribute(position,i).applyMatrix4(toFace)
+    const {x,y}=q,z=abs(q.z)
+    // Distance from the sloping centre of the antler base in skull space.
+    const r=hypot(x-.058,z-.04-.21*(y-.055))
+    const f=smooth(.1,.054,r)*smooth(-.022,.022,y)*smooth(.119,.101,y)
+    if(!f)continue
+    // Match the cheek's scale and phase. Turn the fibres over the crown
+    // where the side projection would otherwise flatten at the midline.
+    const along=7.5*x-1.9*y-1.2*z+.34
+    const across=9*y-1.25+.21*max(0,1-z/.045)**2
+    uv.setXY(i,mix(uv.getX(i),along,f),mix(uv.getY(i),across,f))
+  }
 }
 
 // Fit chart gradients to the same growth field as the outer hairs. A
@@ -660,10 +676,14 @@ export function growHair(geo,areas,g,raised) {
   function coronet(){
     const q=tmp.copy(p).applyMatrix4(toFace)
     const wave=mottling(q,91)
-    dir.set(.12*wave+.46*(random()-.5),1,.16*sign(q.z)+.31*wave)
-      .transformDirection(skull).projectOnPlane(n).normalize()
+    // Turn the common forehead lay up into the fringe below the burr.
+    const up=smooth(.055,.098,q.y)
+    lay(dir,p,q,n,0,.26*wave,wave)
+    a.set(.12*wave+.46*(random()-.5),1,.16*sign(q.z)+.31*wave)
+      .transformDirection(skull)
+    dir.lerp(a,up).normalize()
     side.crossVectors(dir,n).normalize()
-    c.lerp(tmp.set(.104,.066,.042),.38)
+    c.lerp(tmp.set(.104,.066,.042),.38*up)
     ribbon(1,.011+.011*random()+.003*wave,.00027+.00049*random(),.33+.39*random(),
       0,.36*(random()-.5),.69+.67*random(),0)
   }

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {isDeepStrictEqual} from 'node:util'
-import {Group,Material,Matrix4,Vector3} from 'three'
+import {Group,Material,Matrix4,Ray,Triangle,Vector2,Vector3} from 'three'
+import {positionWorld,screenCoordinate} from 'three/tsl'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {animalLibrary,disposeAnimalLibrary,makeSurface} from '../src/index.js'
 import {makeRedStag,makeStagMotion,drinkingDuration,redStag} from '../src/stag.js'
@@ -327,7 +328,7 @@ test('the coat softens the haunch and shoulder without moving the skin or smooth
     const g=new Skin(level)
     buildBody(g)
     const bare=g.finish(),skin=bare.attributes
-    const {position,normal}=subject().levels[level].mesh.geometry.attributes
+    const {position,normal,color}=subject().levels[level].mesh.geometry.attributes
     assert.ok(skin.position.array.every((x,i)=>position.array[i]===x))
     for(let i=0;i<skin.position.count;i++)if(position.getY(i)<.65){
       assert.ok(a.fromBufferAttribute(normal,i).equals(b.fromBufferAttribute(skin.normal,i)))
@@ -336,6 +337,8 @@ test('the coat softens the haunch and shoulder without moving the skin or smooth
     // turn of the muscle dominates the mean at the coarsest level.
     const turn=(attr,j,k)=>a.fromBufferAttribute(attr,j).angleTo(b.fromBufferAttribute(attr,k))
     const p90=angles=>angles.sort((x,y)=>x-y)[Math.floor(.9*(angles.length-1))]
+    const tone=j=>Math.sqrt(.21*color.getX(j)+.72*color.getY(j)+.07*color.getZ(j))
+    const across=[]
     for(const [lo,hi] of [[-.552,-.383],[.19,.368]]){
       const raw=[],coated=[]
       for(let i=0;i<g.indices.length;i+=3)for(let k=0;k<3;k++){
@@ -344,9 +347,14 @@ test('the coat softens the haunch and shoulder without moving the skin or smooth
         if(p.x<lo||p.x>hi||p.y<.82||p.y>1.085||Math.abs(p.z)<.129)continue
         raw.push(turn(skin.normal,j,l))
         coated.push(turn(normal,j,l))
+        // Compare neighbouring roots across the shoulder at the same height.
+        if(p.x>.22&&p.x<.32&&p.y>.91&&Math.abs(p.z)>.168&&
+          Math.abs(p.x-position.getX(l))>.003&&Math.abs(p.y-position.getY(l))<.016)
+          across.push(Math.abs(tone(j)-tone(l)))
       }
       assert.ok(p90(coated)<.75*p90(raw),'sharp fold at level '+level+' near '+lo)
     }
+    if(level<2)assert.ok(across.length>10&&p90(across)<.016,'shoulder pigment step')
     bare.dispose()
   }
 })
@@ -605,6 +613,47 @@ test('facial guard hairs turn at the forehead and rise above the bridge',()=>{
   assert.ok(short>.14*bridge&&long>.14*bridge)
 })
 
+test('the forehead and antler bases share a coat across their intersection',()=>{
+  const g=new Skin(0)
+  buildBody(g)
+  buildHead(g)
+  const {position,normal,uv,color}=subject().levels[0].mesh.geometry.attributes
+  const face=[],stalk=[],hit=new Vector3(),ray=new Ray()
+  // Keep the side of the poll visible above each eye in the close shot.
+  for(const [k,{name,start}] of g.regions.entries()){
+    if(name!=='face'&&name!=='pedicle')continue
+    for(let i=0;i<g.indices.length;i+=3){
+      const a=g.indices[i]
+      if(a<start||a>=g.regions[k+1].start)continue
+      const ids=g.indices.slice(i,i+3)
+      const points=ids.map(j=>new Vector3().fromBufferAttribute(position,j).applyMatrix4(local))
+      if(points.every(p=>p.x>.12||p.y<.008||Math.abs(p.z)<.035))continue
+      const tri=new Triangle(...points)
+      const sample=attr=>Triangle.getInterpolatedAttribute(attr,...ids,tri.getBarycoord(hit,new Vector3()),
+        attr===uv?new Vector2():new Vector3())
+      if(name==='face')face.push({tri,sample})
+      else stalk.push({points,sample})
+    }
+  }
+  const joins=[0,0]
+  for(const {points,sample} of stalk)for(let i=0;i<3;i++){
+    ray.origin.copy(points[i])
+    ray.direction.subVectors(points[(i+1)%3],ray.origin)
+    const length=ray.direction.length()
+    ray.direction.normalize()
+    for(const cheek of face){
+      const {a,b,c}=cheek.tri
+      if(!ray.intersectTriangle(a,b,c,false,hit)||hit.distanceTo(ray.origin)>length)continue
+      if(hit.x<.05||hit.y<.025||Math.abs(hit.z)<.055)continue
+      joins[hit.z>0?1:0]++
+      assert.ok(sample(uv).distanceTo(cheek.sample(uv))<.003,'coat pattern breaks at stalk')
+      assert.ok(sample(normal).normalize().dot(cheek.sample(normal).normalize())>.997,'stalk crease')
+      assert.ok(sample(color).distanceTo(cheek.sample(color))<.025,'stalk pigment')
+    }
+  }
+  assert.ok(joins.every(n=>n>10),'both antler bases sampled')
+})
+
 test('the preorbital groove is recessed into both cheeks and crossed by hair',()=>{
   const {geometry}=subject().levels[0].mesh
   const {position,tuft,skinIndex}=geometry.attributes,index=geometry.index.array
@@ -667,17 +716,37 @@ test('pupils stay level through the sip and turn, with a small glint in each eye
   assert.equal(glints,2)
 })
 
-test('both corneas rise smoothly across the pupil and the wet edge follows the lower lid',()=>{
+test('both corneas rise smoothly and the lids meet beyond the edge of each globe',()=>{
   const p=new Vector3(),slope=new Vector3(),v=new Vector3()
   for(const [level,{mesh}] of subject().levels.slice(0,3).entries()){
-    const {position,normal,skinIndex,uv,coat,tuft}=mesh.geometry.attributes
+    const {position,normal,skinIndex,skinWeight,uv,coat,tuft}=mesh.geometry.attributes
+    const g=new Skin(level)
+    buildBody(g)
+    buildHead(g)
+    // Each lower lid follows the pupil. The upper lid follows the lower fold.
+    const rims=g.regions.filter(({name},j)=>name==='rim'&&['pupil','lid'].includes(g.regions[j-1].name))
+    assert.ok(rims.length===4)
     for(let i=0;i<2;i++){
       const side=i?1:-1,c=eye(side),frame=eyeFrame(side)
+      const corner=rims.slice(2*i,2*i+2).map(({start})=>{
+        assert.ok(skinIndex.getX(start)===HEAD&&skinWeight.getX(start)===1,'corner moves during blink')
+        assert.ok(coat.getX(start)>.9,'reflective lid corner')
+        if(level===0){
+          // Pinning the entire first span traps a sliver of sky under the lashes.
+          const lid=skinIndex.getX(start+1)-LID-2*i
+          assert.ok((lid===0||lid===1)&&skinWeight.getX(start+1)>0,'rigid lid fold')
+        }
+        return new Vector3().fromBufferAttribute(position,start).sub(c)
+      })
       let apex=0,edge=0,wet=0
       for(let j=0;j<position.count;j++){
         if(tuft.getZ(j))continue
         const bone=skinIndex.getX(j)
-        if(bone===LID+2*i+1&&coat.getX(j)<.2)wet++
+        if(bone===LID+2*i+1&&coat.getX(j)<.2){
+          // A reflective end to the closed fold reads as a spike.
+          assert.ok(p.fromBufferAttribute(position,j).sub(c).dot(frame.u)>-.0236,'wet corner')
+          wet++
+        }
         if(bone!==IRIS+i)continue
         p.fromBufferAttribute(position,j).sub(c)
         const x=p.dot(frame.u),y=p.dot(frame.v),z=p.dot(frame.n)
@@ -692,6 +761,8 @@ test('both corneas rise smoothly across the pupil and the wet edge follows the l
         assert.ok(Math.abs(slope.dot(frame.u)*y-slope.dot(frame.v)*x)<1e-6)
       }
       between(apex-edge,.00035,.00073,'corneal rise')
+      assert.ok(corner[0].distanceTo(corner[1])<1e-6,'open lid corner')
+      between(-corner[0].dot(frame.u)-edge,.0004,.0012,'lid overlap')
       if(level<2)assert.ok(wet>24)
     }
   }
@@ -1097,6 +1168,23 @@ describe('forest stream',()=>{
     shot=makeShot()
   })
   after(()=>shot?.dispose())
+
+  test('mist fades at the waterline and both air gradients use screen coordinates',()=>{
+    const {scene}=shot
+    const layer=scene.children.find(o=>o.name.includes('mist')).material
+    assert.ok(layer.transparent&&layer.depthTest&&!layer.depthWrite)
+    let feather=0
+    layer.opacityNode.traverse(n=>{
+      if(n.method==='smoothstep'&&n.cNode===positionWorld.y&&n.aNode.value===waterHeight)
+        feather=n.bNode.value-waterHeight
+    })
+    between(feather,.08,.2,'mist fade in metres')
+    for(const gradient of [scene.backgroundNode,scene.fogNode]){
+      let screen=false
+      gradient.traverse(n=>{if(n===screenCoordinate)screen=true})
+      assert.ok(screen,'missing screen-space dither')
+    }
+  })
 
   test('the water follows the bank and the track stays clear',()=>{
     const {scene,stag}=shot

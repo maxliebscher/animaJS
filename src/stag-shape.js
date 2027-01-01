@@ -32,6 +32,9 @@ export class Skin {
     this.cannon=[]
     this.nape=[]
     this.collar=null
+    // Coordinates before local adjustments to the skin. Keeping these
+    // for the area sampler prevents a small fold from moving distant hairs.
+    this.guide=[]
   }
   count(near,middle,low) {return this.level===0?near:this.level===1?middle:low}
   mark(name) {

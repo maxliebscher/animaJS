@@ -278,7 +278,7 @@ function paint(g,geo) {
   const coat=new BufferAttribute(new Uint8Array(count*4),4,true)
   const tuft=new BufferAttribute(new Uint8Array(count*4),4,true)
   const uv=new BufferAttribute(new Float32Array(count*2),2)
-  const c=new Color(),under=new Color(),p=vec(),n=vec(),q=vec()
+  const c=new Color(),under=new Color(),side=new Color(),p=vec(),n=vec(),q=vec()
   const areas=new Array(count)
   let region=0
   for(let i=0;i<count;i++){
@@ -289,10 +289,24 @@ function paint(g,geo) {
     q.copy(p).applyMatrix4(toFace)
     const {x,y,z}=p
     let u=x*5+1.6*y,v=5.1*y-1.62*x+.076*sin(x*11+y*3)
-    let rough=.818-.051*n.y,wet=0,grain=1,bone=0,scatter=0,thin=0
+    let rough=.818-.051*n.y,wet=0,grain=1,bone=0,scatter=0,thin=0,shoulder=0
     switch(part){
       case 'body':case 'neck':case 'leg':case 'tail': {
         const mud=trunk(c,p,n,part,g.level)
+        // Carry the flank colour over the fold behind the foreleg.
+        // Sample both slopes in the same cross section, before the
+        // individual guard hairs inherit the colour of the skin.
+        const centre=.267-.13*(y-1)
+        shoulder=smooth(.148,.044,abs(x-centre))*smooth(.788,.923,y)
+          *smooth(1.233,1.107,y)*smooth(.096,.164,abs(z))
+        if(shoulder){
+          q.set(centre-.094,y,.185*Math.sign(z))
+          trunk(under,q,n,part,g.level)
+          q.set(centre+.094,y,.22*Math.sign(z))
+          trunk(side,q,n,part,g.level)
+          const across=clamp(.5+(x-centre-.42*(abs(z)-.2))/.205)
+          c.lerp(under.lerp(side,across),.98*shoulder)
+        }
         const crest=smooth(.98,1.235,y)
         const mane=part==='neck'?smooth(.516,.785,x):0
         const rump=smooth(-.494,-.689,x)*smooth(.607,.954,y)
@@ -424,7 +438,7 @@ function paint(g,geo) {
       default:throw new Error('Unpainted region '+part)
     }
     const variation=.072*sin(54*x+37*y+.8*sin(41*z))+.047*cos(91*z+29*x-64*y)+.058*sin(438*x+274*y+23*z)
-    c.multiplyScalar(1+grain*variation)
+    c.multiplyScalar(1+grain*variation*(1-.94*shoulder))
     color.setXYZW(i,clamp(c.r),clamp(c.g),clamp(c.b),1)
     uv.setXY(i,u+.038*sin(5*v),v+.026*cos(3*u+v))
     coat.setXYZW(i,rough,wet,grain,bone)
@@ -478,7 +492,7 @@ function unfold(g,geo) {
 }
 
 export function coatStag(g) {
-  const geo=g.finish(g.withers)
+  const geo=g.finish(g.guide)
   const raised=unfold(g,geo)
   const regions=paint(g,geo)
   blendFace(g,geo)

@@ -354,7 +354,7 @@ export function settleCoat(g,geo) {
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
     const lift=mantle(x,y,z,g.level)
     if(!lift)continue
-    position.setY(i,i<g.pos.length/3?g.pos[3*i+1]:y+lift)
+    if(i>=g.pos.length/3)position.setY(i,y+lift)
     // Transport the follicle normal through the same local shear.
     const dx=mantle(x+step,y,z,g.level)-mantle(x-step,y,z,g.level)
     const dy=mantle(x,y+step,z,g.level)-mantle(x,y-step,z,g.level)
@@ -366,6 +366,7 @@ export function settleCoat(g,geo) {
     n.normalize()
     normal.setXYZ(i,n.x,n.y,n.z)
   }
+  for(const [index] of g.guide)position.array[index]=g.pos[index]
   geo.computeBoundingSphere()
 }
 
@@ -376,11 +377,10 @@ export function buildBody(g) {
   tail(g)
   // Keep the unshaped chart for the stratified hair sampler. Moving a
   // vertex in that chart would reseed the whole back, face and legs.
-  g.withers=[]
   for(let i=0;i<g.pos.length;i+=3){
     const y=g.pos[i+1],lift=mantle(g.pos[i],y,g.pos[i+2],g.level)
     if(lift){
-      g.withers.push([i+1,y])
+      g.guide.push([i+1,y])
       g.pos[i+1]+=lift
     }
   }

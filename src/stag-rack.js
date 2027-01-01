@@ -153,7 +153,7 @@ export function antlers(g,s) {
   g.mark('pedicle')
   g.tube([[...face(.059,.024,.033*s).toArray(),.043],[...face(.059,.055,.04*s).toArray(),.042],
     [...face(.058,.083,.047*s).toArray(),.034],[...root.toArray(),.031]],g.count(9,5,3),g.count(18,12,7),HEAD,
-    (_,t)=>g.margins.push([g.pos.length/3,smooth(.98,.48,t)]))
+    (_,t)=>g.margins.push([g.pos.length/3,smooth(1,.8,t),.048]))
   g.mark('burr')
   const coronet=[],axis=vec(-.15,1,.34*s).normalize()
   g.tube([[-.012,.031],[-.005,.041],[.005,.043],[.011,.036],[.022,.03]].map(([h,r])=>

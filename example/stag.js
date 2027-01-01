@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
-import {cameraPosition,fog,mix,positionView,positionWorld,positionWorldDirection,smoothstep,uniform,vec3} from 'three/tsl'
+import {cameraPosition,fog,interleavedGradientNoise,materialOpacity,mix,positionView,positionWorld,
+  positionWorldDirection,screenCoordinate,smoothstep,uniform,uv,vec3} from 'three/tsl'
 import {airProfile,createMistBanks,createWeather,presets,transmission} from 'allweatherjs'
 import {loadTextures} from 'groundsjs'
 import {makeSurface} from '../src/frame.js'
@@ -29,10 +30,14 @@ function morning(scene,bank,sun,sky,direction) {
   // change. Use the same horizon for sky, reflected sky and ground haze.
   const horizon=uniform(scene.background),ray=uniform(direction)
   const beam=uniform(new T.Color()),thickness=uniform(0),distance=uniform(5)
+  // One fixed screen pattern for sky and distant haze. Compensate for
+  // the AgX highlight roll-off to spread rounding over one 8-bit step.
+  const dither=interleavedGradientNoise(screenCoordinate.xy).sub(.5)
   function air(view) {
     const facing=view.dot(ray).max(0),altitude=smoothstep(.02,.84,view.y)
     const blue=mix(horizon,vec3(.265,.47,.68),altitude)
-    return blue.add(beam.mul(facing.pow(10).mul(.8).add(facing.pow(82).mul(1.34)).add(facing.pow(1750).mul(9))))
+    const colour=blue.add(beam.mul(facing.pow(10).mul(.8).add(facing.pow(82).mul(1.34)).add(facing.pow(1750).mul(9))))
+    return colour.mul(colour.min(6.7).mul(.0124).add(.0175).mul(dither).add(1))
   }
   const view=positionWorldDirection
   const disk=smoothstep(.999973,.999996,view.dot(ray))
@@ -51,6 +56,16 @@ function morning(scene,bank,sun,sky,direction) {
       if(trail(x,z)<4.2||(x<4&&z>-4.7||z>2.5)&&trail(x,z)<9.7)return NaN
       return Math.max(waterHeight,bank.at(x,z))
     }})
+  // Wisps drift through the water plane. Lose density just above the
+  // surface, before the water's depth test can cut across a bright wisp.
+  const source=mist.mesh.material
+  const wisp=new T.MeshBasicNodeMaterial({map:source.map,side:source.side,forceSinglePass:true,
+    transparent:true,depthWrite:false,fog:false})
+  wisp.color=source.color
+  const shore=smoothstep(waterHeight,waterHeight+.13,positionWorld.y)
+  const edge=smoothstep(0,.09,uv().y.min(uv().y.oneMinus()))
+  wisp.opacityNode=materialOpacity.mul(shore).mul(edge)
+  mist.mesh.material=wisp
   let state
   function lighting(key) {
     const light=lights[key]
@@ -72,8 +87,9 @@ function morning(scene,bank,sun,sky,direction) {
     state.time=seconds
     distance.value=metres
     mist.update(camera,state,.81)
+    wisp.opacity=source.opacity
   }
-  return {lighting,update,dispose:mist.dispose}
+  return {lighting,update,dispose(){wisp.dispose();mist.dispose()}}
 }
 
 export function makeShot(maps,{sun=new T.DirectionalLight(),canopyShadow,disposeLight}={}) {
