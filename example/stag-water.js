@@ -133,7 +133,7 @@ function impactSlopes(xz,waves) {
   })()
 }
 
-export function makeWater(bank,stones,stag) {
+export function makeWater(bank,stones,stag,reflectionScale=.5) {
   const ring=sipImpacts(stag)
   const clock=uniform(0),waves=Array.from({length:4},()=>uniform(new T.Vector4(0,0,0,0)))
   const {data,size}=rippleSlopes({size:128,waves:27,seed:193})
@@ -167,16 +167,20 @@ export function makeWater(bank,stones,stag) {
     .add(polarized(cosine.mul(waterIndex),below)).mul(.5)
   const scatter=flow.z.div(below).mul(-.48).exp().oneMinus()
 
-  const mirror=reflector({resolutionScale:.34,samples:0,bounces:false})
+  // The bank, legs and head cut hard dark edges against the reflected
+  // sky. Resolve them with coverage samples before the waves stretch them.
+  const mirror=reflector({resolutionScale:reflectionScale,samples:4,bounces:false})
   mirror.target.position.y=waterHeight
   mirror.target.rotation.x=-Math.PI/2
   const tilt=cameraViewMatrix.mul(vec4(slope.x,0,slope.y,0)).xyz
-  const open=smoothstep(.012,.153,flow.xy.length())
+  const gap=positionWorld.sub(uniform(stag.pose.muzzle)),distance2=gap.dot(gap)
+  // The clipped mirror has sky just beyond both contact contours. Don't
+  // pull those texels under the lip, even during the strongest pulse.
+  const free=smoothstep(.052**2,.074**2,distance2)
+  const open=smoothstep(.012,.153,flow.xy.length()).mul(free)
   mirror.uvNode=mirror.uvNode.add(tilt.xz.mul(vec2(-.147,.29)).mul(open)).clamp(.002,.998)
   const material=new T.MeshLambertNodeMaterial({transparent:true,depthWrite:true})
-  const lip=uniform(stag.pose.muzzle)
-  const gap=positionWorld.sub(lip)
-  const contact=gap.dot(gap).mul(-135).exp().mul(-.69).add(1)
+  const contact=distance2.mul(-135).exp().mul(-.69).add(1).mul(free.mul(.54).add(.46))
   // Split the non-reflected light between the visible bed and weak
   // in-scattering. Unpremultiply only the two surface terms for blending.
   const scattered=fresnel.oneMinus().mul(scatter)
@@ -185,8 +189,10 @@ export function makeWater(bank,stones,stag) {
   material.normalNode=viewNormal
   material.colorNode=vec3(.023,.021,.011).add(flow.w.mul(.072)).mul(scattered).mul(weight)
   const crest=mirror.rgb.mul(pulse.z.mul(2.56).add(1)).add(pulse.z.max(0).mul(.69))
-  material.emissiveNode=crest.mul(fresnel).mul(weight).mul(open.mul(.62).add(.38))
-  material.opacityNode=opacity
+  material.emissiveNode=crest.mul(fresnel).mul(weight).mul(open.mul(.62).add(free.mul(.22)).add(.16))
+  // Zero flow stops distortion, not Fresnel reflection. Fade the whole
+  // surface into the wet bed over the first centimetres of water depth.
+  material.opacityNode=opacity.mul(smoothstep(.002,.021,flow.z))
   material.addEventListener('dispose',()=>{slopes.dispose();mirror.dispose()})
   const mesh=new T.Mesh(streamGeometry(bank,stones),material)
   mesh.name='River'

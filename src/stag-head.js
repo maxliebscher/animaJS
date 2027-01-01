@@ -307,6 +307,8 @@ function whiskers(g,s){
 // A 0.56 mm rise above the globe at the apex. Both height and slope
 // join the sphere continuously at the edge, including during a blink.
 const globe=.026,aperture=.019,rise=.00056
+// Half angles of the open lids, from the middle of the globe.
+const upper=.52,lower=.46
 function orbit(g,i) {
   const s=i?1:-1,c=eye(s),{u,v,n}=eyeFrame(s)
   const at=(x,y,z)=>c.clone().addScaledVector(u,x).addScaledVector(v,y).addScaledVector(n,z)
@@ -336,23 +338,31 @@ function orbit(g,i) {
   g.cap(last,at(0,0,globe+rise),IRIS+i,s<0)
   // Keep the spacing at the wet edge and upper fold. The remaining
   // rows turn under the cheek, where the skin hides the extra samples.
-  const rows=g.count([0,1,2,3,4,5,6,8,10,13],[0,1,2,3,4,5],[0,1,2,3]),cols=g.count(30,16,8)
-  // The nasal corner of the eye disappears into the face sooner than
-  // the outer one. Taper both lid margins before they enter the skin.
-  const opening=a=>(1-.58*a*a)*(1-smooth(a>0?.455:.72,a>0?.854:1,abs(a)))
-  const slope=a=>-.15*a-.129*smooth(.39,.91,a)
+  const rows=g.count([0,1,2,3,4,5,6,8,10,13],[0,1,2,3,4,5],[0,1,2,3])
+  // A large, slightly oval opening. The outer corner is round and the
+  // nasal one a little tighter. Both close before they enter the skin.
+  // The same curve roots the lashes.
+  const opening=a=>{
+    const t=min(1,abs(a)/(a>0?.84:.83))
+    return pow(1-t*t,a>0?.55:.5)
+  }
+  const slope=a=>-.12*a-.035*smooth(.39,.91,a)
   for(const sign of [-1,1]){
     const bone=LID+2*i+(sign<0?1:0)
     let prev
-    const lower=sign<0&&g.level<2
-    for(const k of lower?[0,.021*rows.at(-1),...rows.slice(1)]:rows){
+    const wet=sign<0&&g.level<2
+    for(const k of wet?[0,.021*rows.at(-1),...rows.slice(1)]:rows){
       const ring=[],t=k/rows.at(-1)
+      // Resolve the silhouette and wet edge, not the hidden return.
+      const cols=g.count(k<=1?64:k===2?32:16,16,8)
       for(let j=0;j<=cols;j++){
-        const a=2*j/cols-1,corner=smooth(.74,1,abs(a)),x=(.0249+.00083*corner)*a
+        const b=2*j/cols-1
+        // Closer columns near both corners, where the margins turn.
+        const a=.45*b+.55*sin(.5*PI*b),corner=smooth(.74,1,abs(a)),x=(.0249+.00083*corner)*a
         // End the glistening edge where the two rims meet.
-        const foldEnd=smooth(-.86,-.93,a)
-        g.mark(lower&&t<.023&&foldEnd<1?'waterline':t<(lower?.115:.19)?'rim':'lid')
-        const height=sqrt(.02675**2-x*x),open=sign>0?.47:-.43
+        const foldEnd=smooth(-.74,-.82,a)
+        g.mark(wet&&t<.023&&foldEnd<1?'waterline':t<(wet?.115:.19)?'rim':'lid')
+        const height=sqrt(.02675**2-x*x),open=sign>0?upper:-lower
         // Bring the wet edges together before the fold disappears under the skin.
         const gap=opening(a)*(1-foldEnd*smooth(.15,.03,t))
         const theta=open*gap+slope(a)+sign*.69*t
@@ -360,7 +370,7 @@ function orbit(g,i) {
         // is thicker and folds once more below the ridge of the brow.
         const thick=(sign>0?.0031:.0019)*smooth(0,.17,t)*smooth(.968,.63,abs(a))
         const fold=(sign>0?.0023:.001)*bell((t-.46)/.13,0)
-        const bead=lower&&t<.023?(k?.00018:-.00022)*gap*(.81+.19*sin(9*a+s)):0
+        const bead=wet&&t<.023?(k?.00018:-.00022)*gap*(.81+.19*sin(9*a+s)):0
         const r=height+thick-fold+bead
         const y=r*sin(theta),z=r*cos(theta)+.0012*sin(PI*t)
         const p=at(x,y,z)
@@ -374,10 +384,11 @@ function orbit(g,i) {
           g.guide.push([base,p.x],[base+1,p.y],[base+2,p.z])
           p.addScaledVector(u,-.001*smooth(.35,.11,t))
         }
-        const join=max(smooth(.145,.425,t),.86*smooth(.67,.858,a),.63*smooth(-.79,-.978,a))
+        const join=max(smooth(.145,.425,t),.9*smooth(.7,.86,a),.9*smooth(-.74,-.88,a))
         if(join)g.margins.push([g.pos.length/3,join])
-        // Keep the tip on the skull and let the next span roll shut.
-        const fixed=max(smooth(-.86,-1,a),smooth(.15,.82,t))
+        // Each lid rolls in proportion to its opening. The corners stay
+        // on the skull, so a blink cannot pull the skin away from them.
+        const fixed=max(smooth(-.86,-1,a),smooth(.15,.82,t),min(.97,1-opening(a)))
         ring.push(g.vertex(p,blend(bone,HEAD,fixed)))
       }
       if(prev)g.bridge(prev,ring,sign*s<0,false)
@@ -388,29 +399,30 @@ function orbit(g,i) {
       const groups=g.level?[2,3,2,3,2]:[2,3,4,2,4,3,2,4,3,3,2,2]
       for(let j=0;j<groups.length;j++)for(let k=0;k<groups[j];k++){
         const spread=k-(groups[j]-1)/2
-        const a=1.54*(j+.45+.21*sin(4.4*j+s))/groups.length-.91+.026*spread
-        const x=.0249*a,theta=.47*opening(a)+.033+slope(a)
+        const a=1.41*(j+.45+.21*sin(4.4*j+s))/groups.length-.79+.026*spread
+        const x=.0249*a,theta=upper*opening(a)+.033+slope(a)
         const r=sqrt(.02675**2-x*x)+.00129*smooth(1,.72,abs(a))
         const p=at(x,r*sin(theta),r*cos(theta)),wave=sin(14.1*j+3.4*k+s)
         const len=(.0118+.0022*wave+.0016*cos(9*j))*(1-.42*a*a)
         const sweep=-.32+.41*a+.074*spread
         const width=(g.level?.00044:.00027)+.000063*wave
-        const root=g.vertex(p.clone().addScaledVector(u,-width),bone)
-        g.vertex(p.clone().addScaledVector(u,width),bone)
+        const hold=blend(bone,HEAD,1-opening(a))
+        const root=g.vertex(p.clone().addScaledVector(u,-width),hold)
+        g.vertex(p.clone().addScaledVector(u,width),hold)
         if(!g.level){
           const mid=p.clone().addScaledVector(n,.49*len).addScaledVector(v,-.167*len).addScaledVector(u,.44*sweep*len)
-          g.vertex(mid.clone().addScaledVector(u,-width*.62),bone)
-          g.vertex(mid.addScaledVector(u,width*.62),bone)
+          g.vertex(mid.clone().addScaledVector(u,-width*.62),hold)
+          g.vertex(mid.addScaledVector(u,width*.62),hold)
           g.bridge([root,root+1],[root+2,root+3],s<0,false)
         }
-        const tip=g.vertex(p.addScaledVector(n,len).addScaledVector(v,(-.25+.108*wave)*len).addScaledVector(u,sweep*len),bone)
+        const tip=g.vertex(p.addScaledVector(n,len).addScaledVector(v,(-.25+.108*wave)*len).addScaledVector(u,sweep*len),hold)
         g.tri(tip-2,tip-1,tip,s<0)
       }
     }
   }
   g.mark('glint')
-  g.tube([[...at(.005,.0066,.02479).toArray(),.00049],
-    [...at(.005,.0066,.02528).toArray(),.00038]],1,g.count(9,6,4),EYE+i)
+  g.tube([[...at(-.0052,.0042,.025).toArray(),.00074],
+    [...at(-.0052,.0042,.02572).toArray(),.00062]],1,g.count(9,6,4),EYE+i)
 }
 
 // A curled leaf with a rolled rim. Both sides share the edge and the

@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {cameraPosition,mix,normalWorldGeometry,positionWorld,smoothstep,texture,uniform,varying,vec3} from 'three/tsl'
+import {attribute,cameraPosition,mix,normalWorldGeometry,positionWorld,smoothstep,texture,uniform,varying,vec3} from 'three/tsl'
 import {createGrounds} from 'groundsjs/height'
 import {airToWater,computeShoreWetness} from 'wateryjs'
 import {compile,heightAt,stream,surfaceData} from 'geolojs'
@@ -122,16 +122,18 @@ function riverStone(transmission) {
   // Keep the splash line horizontal even on rolled rocks. Capillary
   // wetting varies over a few centimetres around the common water gauge.
   const level=above.add(stain.r.sub(.5).mul(.052)).add(fleck.g.sub(.5).mul(.011))
-  const wet=smoothstep(.031,.084,level).oneMinus()
+  const patina=attribute('patina','vec4')
+  const wet=smoothstep(.001,.037,level).oneMinus()
   const top=smoothstep(.23,.82,normalWorldGeometry.y).mul(smoothstep(.064,.142,level))
   const moss=top.mul(smoothstep(.37,.59,stain.r.mul(.68).add(fleck.g.mul(.32))))
   const growth=mix(vec3(.019,.028,.008),vec3(.096,.126,.026),fleck.g)
     .mul(fleck.b.mul(.67).add(.63))
   const crystal=material.colorNode
   const grey=crystal.dot(vec3(.29,.57,.14))
-  const mineral=mix(crystal,vec3(grey),.71).mul(vec3(.45,.416,.377)).mul(stain.g.mul(.6).add(.67))
-  material.colorNode=mix(mineral,growth,moss).mul(wet.mul(-.62).add(1)).mul(transmission)
-  material.roughnessNode=mix(mix(material.roughnessNode,.95,moss),.34,wet)
+  const mineral=mix(crystal,vec3(grey),.71).mul(patina.rgb).mul(stain.g.mul(.6).add(.67))
+  material.colorNode=mix(mineral,growth,moss).mul(wet.mul(-.72).add(1)).mul(transmission)
+  const dry=mix(material.roughnessNode,patina.a,.68)
+  material.roughnessNode=mix(mix(dry,.95,moss),patina.a.mul(.47),wet)
   material.addEventListener('dispose',()=>{
     surface.map.dispose()
     surface.normalRoughness.dispose()
@@ -176,9 +178,38 @@ export function makeShingle(bank) {
     place(.717+.215*rand(),z,.015+.063*rand()**2,.216)
   }
   for(const {x,z,radius} of occupied)bank.shade(x,z,1.28*radius,.84)
+  const grain=stream(313,'bank','mineral')
+  for(const piece of pieces){
+    const pebble=piece.kind==='pebble'
+    if(pebble){
+      const scale=.58+.42*grain()**.56
+      piece.size=piece.size.map(d=>d*scale)
+    }
+    piece.embed=piece.size[1]*(pebble?.19+.25*grain():.09)
+  }
   const rocks=compile({pieces,seed:313,rock:'granite',terrain:bank.terrain})
   const material=riverStone(bank.transmission)
   const mesh=stoneMesh(rocks.cells[0],material)
+  const p=mesh.geometry.attributes.position
+  const patina=new T.Float32BufferAttribute(new Float32Array(4*p.count),4)
+  for(const [i,{vertex,vertices}] of mesh.userData.ranges.entries()){
+    const tone=grain(),light=.78+.54*grain(),rough=.62+.36*grain()
+    const [r,g,b]=tone<.29?[.91,.478,.183]:tone<.73?[.69,.558,.438]:[.32,.288,.267]
+    let bottom=Infinity
+    for(let j=vertex;j<vertex+vertices;j++){
+      // Flatten the embedded underside against the actual drawn soil.
+      // Retain the worn normals above it and stain the contact edge.
+      const h=bank.at(p.getX(j),p.getZ(j)),dy=Math.max(0,p.getY(j)-h)
+      p.setY(j,h+dy)
+      bottom=Math.min(bottom,h+dy)
+      const value=light*(.38+.62*smooth(0,pieces[i].size[1]*.28,dy))
+      patina.setXYZW(j,r*value,g*value,b*value,rough)
+    }
+    rocks.objects[i].bottom=bottom
+  }
+  mesh.geometry.setAttribute('patina',patina)
+  mesh.geometry.computeBoundingBox()
+  mesh.geometry.computeBoundingSphere()
   mesh.name='Washed granite'
   mesh.castShadow=mesh.receiveShadow=true
   return {mesh,occupied,clear,contacts:rocks.objects}

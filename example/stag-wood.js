@@ -2,7 +2,7 @@ import * as T from 'three/webgpu'
 import {attribute,cameraViewMatrix,diffuseColor,normalView,positionViewDirection,uniform,vec3,vec4} from 'three/tsl'
 import {random} from 'weedsjs/grass'
 import {createPlantGeometry} from 'weedsjs/geometry'
-import {clamp,TAU} from '../src/frame.js'
+import {clamp,smooth,TAU} from '../src/frame.js'
 import {bend,cover,shade,trail,waterHeight} from './stag-bank.js'
 
 // A little transmitted light on the side facing the camera. The stems
@@ -56,12 +56,36 @@ class BladeLighting extends T.PhongLightingModel {
 
 function grassShape(name){
   const pos=[],colour=[],tip=[],index=[]
-  function vertex(x,y,z,t){
+  function vertex(x,y,z,t,straw=false){
     pos.push(x,y,z)
-    colour.push(.147+t*1.07,.164+t*.94,.102+t*.81)
+    if(straw)colour.push(.65+t*1.18,.34+t*.51,.17+t*.36)
+    else colour.push(.147+t*1.07,.164+t*.94,.102+t*.81)
     tip.push(t)
   }
-  if(name==='Plantain'){
+  if(name==='Tuft'){
+    // One small crown: four curved leaves, short new growth and two
+    // fallen blades. Keep the cut ends below the soil, even on slopes.
+    for(let i=0;i<12;i++){
+      const a=2.4*i,c=Math.cos(a),s=Math.sin(a),k=tip.length
+      const straw=i>=10,short=i>=4&&!straw
+      const h=straw?.017:short?.021+.009*(i-4):.154-.018*i
+      const reach=straw?.088:short?.048:.034+.013*i,w=straw?.0038:.00123+.00046*(i%3)
+      function blade(r,b,y,t){
+        const d=.0018+r*reach
+        vertex(c*d-s*b*w,y,s*d+c*b*w,t,straw)
+      }
+      blade(0,-1,-.008,0)
+      blade(0,1,-.008,0)
+      index.push(k,k+2,k+1)
+      if(!short){
+        const bend=straw?.48:.13+.065*i
+        blade(bend,-.62,h*.59,.48)
+        blade(bend,.62,h*.59,.48)
+        index.push(k+1,k+2,k+3,k+2,k+4,k+3)
+      }
+      blade(1,0,straw?.004:h,1)
+    }
+  }else if(name==='Plantain'){
     // Five folded leaves with a raised midrib and softer outer edges.
     for(let i=0;i<5;i++){
       const a=i*2.4,c=Math.cos(a),s=Math.sin(a),k=tip.length
@@ -144,7 +168,9 @@ function meadow(bank,stones,roots){
       const lift=(.41+.59*green)*(.6+.83*field)*(foot?.56:1)
       const h=herb?.78+.6*rand():lift*(bent?.13+.15*rand():.048+.136*rand()**1.26)
       const reach=herb?.68+.58*rand():h*(bent?.43+.62*rand():.067+.48*rand())
-      const width=herb?reach:(.0048+.0057*rand())*(bent?1.12:1)
+      // Narrow the isolated blades where they interleave with the tufts.
+      const fringe=smooth(-1.7,-.6,u)*smooth(-2.8,-1.28,v)*smooth(0,-.3,v)
+      const width=herb?reach:(.0048+.0057*rand())*(bent?1.12-.48*fringe:1-.62*fringe)
       const pitch=bent?dry*(.33+.46*rand()):0
       const spread=herb?.133*reach:reach*Math.cos(pitch)+h*Math.sin(pitch)+width
       if(trail(u,v)<.315+spread||!stones.clear(u,v,spread))continue
@@ -178,7 +204,44 @@ function meadow(bank,stones,roots){
     mesh.computeBoundingSphere()
     return mesh
   }
-  return [scatter('Fine grass',43700,991),scatter('Bent grass',3900,1911),scatter('Plantain',90,739)]
+  // Spend some of the single triangles on the low fringe between the
+  // taller stands and the hoof track. Vary both crown and leaf spread.
+  function fringe(count){
+    const rand=random(268),geometry=grassShape('Tuft'),base=geometry.attributes.position
+    const mesh=new T.InstancedMesh(geometry,mat,count)
+    mesh.name=geometry.name
+    mesh.receiveShadow=true
+    let i=0
+    for(let attempt=0;i<count&&attempt<10*count;attempt++){
+      const near=i<count*.55
+      const z=near?-.371-1.28*rand()**2.29:.4+4.6*rand()
+      const x=near?bend(z)+.815-1.71*rand()**1.72:.12-1.25*rand()**1.8
+      const spread=.53+.69*rand(),radius=.092*spread
+      if(trail(x,z)<.31+radius||!stones.clear(x,z,radius))continue
+      if(roots.some(o=>(o.x-x)**2+(o.z-z)**2<(o.radius+radius)**2))continue
+      const h=(.34+.74*rand())*(.75+.43*cover(x,z))
+      plant.rotation.set(0,TAU*rand(),0)
+      plant.scale.set(spread,h,spread)
+      plant.updateMatrix()
+      let y=bank.at(x,z)-.001
+      for(let j=0;j<base.count;j++)if(base.getY(j)<0){
+        p.fromBufferAttribute(base,j).applyMatrix4(plant.matrix)
+        y=Math.min(y,bank.at(x+p.x,z+p.z)-p.y-.002)
+      }
+      if(y<waterHeight+.022)continue
+      plant.matrix.setPosition(x,y,z)
+      mesh.setMatrixAt(i,plant.matrix)
+      const dry=rand()**2
+      tone.setRGB(.136+.27*dry,.212+.072*dry,.029+.053*dry)
+      mesh.setColorAt(i,tone.multiplyScalar((.58+.52*rand())*shade(x,z)))
+      bank.shade(x,z,.097*spread,.79,waterHeight)
+      i++
+    }
+    mesh.count=i
+    mesh.computeBoundingSphere()
+    return mesh
+  }
+  return [scatter('Fine grass',29000,991),scatter('Bent grass',3900,1911),scatter('Plantain',90,739),fringe(368)]
 }
 
 export function makeReeds(bank,stones,sites,sun) {
