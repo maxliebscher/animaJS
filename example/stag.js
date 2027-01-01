@@ -9,6 +9,7 @@ import {makeReeds,plantVisibility} from './stag-wood.js'
 import {rootHeights,streamTrees} from './stag-trees.js'
 import {loadCharts,loadWood} from './stag-beech.js'
 import {makeWater} from './stag-water.js'
+import {mountTour} from './stag-views.js'
 
 // Sheet order. Each row is time in seconds, distance, angle and light.
 export const photos=[
@@ -132,7 +133,7 @@ export function makeShot(maps,{sun=new T.DirectionalLight(),canopyShadow,dispose
     camera.setFocalLength(50)
   }
   const aim=new T.Vector3(),offset=new T.Vector3()
-  function frame(seconds,distance,angle) {
+  function frame(seconds,distance,angle,world=false) {
     lens(distance)
     const pose=stag.drinking(seconds)
     stag.setLevel(distance<4?0:distance<7?1:2)
@@ -145,10 +146,16 @@ export function makeShot(maps,{sun=new T.DirectionalLight(),canopyShadow,dispose
     }
     const a=angle*Math.PI/180
     const elevation=(distance<4?.066:.032)+.113*(1-pose.lift)
-    offset.copy(pose.forward).multiplyScalar(Math.sin(a)).addScaledVector(pose.across,Math.cos(a))
+    // The tour tracks the stag without orbiting him as he turns. Reference
+    // photos keep their original angles relative to the body.
+    if(world)offset.set(Math.sin(a),0,Math.cos(a))
+    else offset.copy(pose.forward).multiplyScalar(Math.sin(a)).addScaledVector(pose.across,Math.cos(a))
     offset.y=Math.tan(elevation)
     camera.position.copy(offset.setLength(distance)).add(aim)
     camera.lookAt(aim)
+    expose(seconds,distance,elevation)
+  }
+  function expose(seconds,distance,elevation) {
     camera.updateMatrixWorld()
     cullPlants(camera)
     if(wood){
@@ -182,7 +189,7 @@ export function makeShot(maps,{sun=new T.DirectionalLight(),canopyShadow,dispose
     scene.clear()
   }
   lighting('morning')
-  return {scene,camera,stag,sites,sun,sky,floor,setWood,resize,frame,lighting,dispose}
+  return {scene,camera,stag,sites,sun,sky,floor,setWood,resize,frame,expose,lighting,dispose}
 }
 
 // Use the real shadow, reflection and colour targets. Each distance picks
@@ -196,10 +203,10 @@ export function rehearse(shot,renderer) {
 }
 
 export async function start() {
-  const canvas=document.querySelector('canvas'),time=document.querySelector('#time')
-  const play=document.querySelector('#play'),output=document.querySelector('output')
-  const angle=document.querySelector('#angle'),light=document.querySelector('#light'),distance=document.querySelector('#distance')
+  const output=document.querySelector('canvas')
   const params=new URLSearchParams(location.search),backend=params.get('backend')
+  const film=params.has('film')?await import('./stag-film.js'):null
+  const canvas=film?document.createElement('canvas'):output
   const renderer=new T.WebGPURenderer({canvas,antialias:true,forceWebGL:backend==='gl'})
   let shaderError
   async function init(){
@@ -214,7 +221,7 @@ export async function start() {
       renderer.dispose()
       throw new Error('WebGPU is unavailable. Open the study with WebGL 2 instead.')
     }
-    canvas.dataset.backend=renderer.backend.isWebGPUBackend?'gpu':'gl'
+    output.dataset.backend=renderer.backend.isWebGPUBackend?'gpu':'gl'
     if(renderer.backend.isWebGLBackend){
       // Shader linking can fail asynchronously during the detailed forest warm-up.
       renderer.debug.onShaderError=(gl,program)=>{
@@ -231,60 +238,44 @@ export async function start() {
   renderer.toneMapping=T.AgXToneMapping
   renderer.toneMappingExposure=1.19
   const shot=makeShot(maps,forest.forestSun())
-  const photo=Number(params.get('photo'))
-  let [seconds,metres,view,preset]=photos[photo-1]??[0,5,42,'morning']
-  distance.value=String(metres)
-  angle.value=String(view)
-  light.value=preset
-  if(preset!=='morning')shot.lighting(preset)
+  const photo=photos[Number(params.get('photo'))-1]
+  if(film)shot.lighting('back')
+  else if(photo)shot.lighting(photo[3])
   shot.setWood(forest.firstWood(stock,shot.sites,shot))
-  const labels=Array.from({length:drinkingDuration*100+1},(_,i)=>(i/100).toFixed(2)+' / '+drinkingDuration.toFixed(2))
-  time.max=drinkingDuration
-  let playing=false,request=0,previous=0
-  function draw() {
-    shot.frame(seconds,metres,view)
+  function render() {
     renderer.render(shot.scene,shot.camera)
     if(shaderError)throw shaderError
-    output.textContent=labels[Math.round(seconds*100)]
-    time.valueAsNumber=seconds
   }
-  function pause() {
-    playing=false
-    cancelAnimationFrame(request)
-    play.textContent=seconds>=drinkingDuration?'Replay':'Play'
-  }
-  function tick(now) {
-    const elapsed=now-previous
-    if(elapsed>=1000/60-.3){
-      seconds=Math.min(drinkingDuration,seconds+elapsed/1000)
-      previous=now
-      draw()
-      if(seconds===drinkingDuration)pause()
-    }
-    if(playing)request=requestAnimationFrame(tick)
-  }
+  const tour=film?null:mountTour(shot,canvas,render,drinkingDuration,photo)
+  const take=film?.makeFilm(shot,canvas,output,render)
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight
     if(!w||!h)return
     renderer.setPixelRatio(Math.min(1.65,devicePixelRatio,Math.sqrt(2560*1440/(w*h))))
     renderer.setSize(w,h,false)
     shot.resize(w,h,canvas.height)
-    draw()
+    tour.draw()
   }
-  const hide=()=>{if(document.hidden)pause()}
-  document.addEventListener('visibilitychange',hide)
-  window.addEventListener('resize',resize)
   window.addEventListener('pagehide',event=>{
-    pause()
+    tour?.stop()
     if(event.persisted)return
-    document.removeEventListener('visibilitychange',hide)
+    tour?.dispose()
+    if(take)delete window.film
     window.removeEventListener('resize',resize)
     shot.dispose()
     renderer.dispose()
   })
-  resize()
+  if(film){
+    renderer.setPixelRatio(1)
+    renderer.setSize(film.width,film.height,false)
+    shot.resize(film.width,film.height)
+    await take.frame(0)
+  }else{
+    window.addEventListener('resize',resize)
+    resize()
+  }
   document.querySelector('#error').hidden=true
-  canvas.dataset.preview='1'
+  output.dataset.preview='1'
   const [charts]=await Promise.all([
     loadCharts(),new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   ])
@@ -298,17 +289,11 @@ export async function start() {
   }
   shot.setWood(stand)
   rehearse(shot,renderer)
-  draw()
-  play.onclick=()=>{
-    if(playing)return pause()
-    if(seconds===drinkingDuration)seconds=0
-    playing=true
-    play.textContent='Pause'
-    previous=performance.now()
-    request=requestAnimationFrame(tick)
+  if(take){
+    await take.frame(0)
+    window.film=take
+  }else{
+    tour.draw()
+    tour.start()
   }
-  time.oninput=()=>{seconds=time.valueAsNumber;pause();draw()}
-  distance.onchange=()=>{metres=Number(distance.value);draw()}
-  angle.onchange=()=>{view=Number(angle.value);draw()}
-  light.onchange=()=>{shot.lighting(light.value);draw()}
 }

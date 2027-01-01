@@ -81,6 +81,8 @@
     "example/encounters.js",
     "example/stag.html",
     "example/stag.js",
+    "example/stag-views.js",
+    "example/stag-views/*.webp",
     "example/stag-bank.js",
     "example/stag-beech.js",
     "example/stag-beech.bin",

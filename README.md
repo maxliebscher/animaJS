@@ -332,9 +332,9 @@ npm run dev
 
 Open the URL printed by the server. Use **Environment** to switch between WebGL 2 and native WebGPU. The specimen viewer defaults to 60 fps and living habitats to [30 fps](https://maxliebscher.github.io/animaJS/?living=rain&fps=30). Both stop rendering while paused and idle.
 
-Open [the red stag study](https://maxliebscher.github.io/animaJS/stag.html) or visit `/example/stag.html` on the local server. The 18-second film follows the stag as he drinks and turns away from the brook. Pause and scrub to compare the three camera angles, distances and light settings. [WeedsJS](https://github.com/maxliebscher/WeedsJS/tree/e77e1dfe76c0d726bd64e31d4befcfbeb12228b7) and [AllWeatherJS](https://github.com/maxliebscher/AllWeatherJS/tree/4cdd9a40fd5213f17d17a15e8ab302f883368a52) supply the demo's vegetation and daylight. Both are pinned development dependencies. The library has no additional runtime dependency.
+Open [the red stag study](https://maxliebscher.github.io/animaJS/stag.html) or visit `/example/stag.html` on the local server. Six views follow the stag as he drinks and turns away from the brook. Choose a picture, use the arrow keys or swipe to stay with a view. Open **Light & time** to change the light, pause or scrub the 18-second take. [WeedsJS](https://github.com/maxliebscher/WeedsJS/tree/e77e1dfe76c0d726bd64e31d4befcfbeb12228b7) and [AllWeatherJS](https://github.com/maxliebscher/AllWeatherJS/tree/4cdd9a40fd5213f17d17a15e8ab302f883368a52) supply the demo's vegetation and daylight. Both are pinned development dependencies. The library has no additional runtime dependency.
 
-Use `/example/stag.html?photo=1` through `?photo=9` to open a paused reference view. The camera, light and time controls match the selected frame. For captures, wait for `body[data-ready="1"]` after the detailed trees, water drops and all three film levels have drawn. `canvas[data-preview="1"]` marks the first picture.
+Use `/example/stag.html?photo=1` through `?photo=9` to open a paused reference view. Each link keeps its original camera, light and time. For captures, wait for `body[data-ready="1"]` after the detailed trees, water drops and all three film levels have drawn. `canvas[data-preview="1"]` marks the first picture.
 
 | Photo | Time (s) | Distance (m) | View | Light |
 | --- | ---: | ---: | --- | --- |

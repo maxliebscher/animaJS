@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { animalPacks, animalPackFiles } from '../src/animals.js'
 import { sculptKeys } from '../src/loader.js'
+import { views } from '../example/stag-views.js'
 
 const dir = 'dist/pages'
 const read = file => readFile(file, 'utf8')
@@ -90,6 +91,13 @@ const packageFile = (name, file) => resolve(dirname(resolvePackage(name)), '..',
 for (const name of ['stag-beech.bin', 'stag-shoots.bin']) {
   await copyFile('example/' + name, dir + '/scripts/' + name)
 }
+await mkdir(dir + '/stag-views', { recursive: true })
+for (const { key } of views) {
+  const file = 'stag-views/' + key + '.webp'
+  const bytes = await readFile('example/' + file)
+  assert.ok(bytes.length <= 15000, file + ' exceeds 15 KB')
+  await writeFile(dir + '/' + file, bytes)
+}
 await mkdir(dir + '/textures', { recursive: true })
 for (const name of ['gravel.webp', 'gravel-normal.webp', 'lawn.webp']) {
   await copyFile(packageFile('groundsjs', 'textures/' + name), dir + '/textures/' + name)
@@ -112,7 +120,7 @@ for (const [file, page, entry] of [
     .replace(/<script type="importmap">[\s\S]*?<\/script>/, '')
     .replace(page === 'stag.html' ? startup[0] : /<script type="module" src="[^"]+"><\/script>/, moduleTag)
   if (page === 'stag.html') {
-    // Both dynamic imports are inside the one bundle. Preload only its final URL.
+    // The dynamic imports share one bundle. Preload only its final URL.
     html = html.replace('href="../"', 'href="./"')
       .replace('href="./stag.js"', 'href="' + src + '"')
       .replace(/<link rel="modulepreload" href="\.\/stag-canopy\.js">/, '')
