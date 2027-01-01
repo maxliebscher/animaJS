@@ -500,15 +500,30 @@ async function start() {
     dirty = true
     queue()
   }
-  // A short touch flick changes animal. A deliberate drag still orbits.
+  // A drag orbits. A click or tap makes the animal answer with its next motion.
   canvas.onpointerup=e=>{
-    if(!pointer||e.pointerType!=='touch')return
-    const dx=e.clientX-pointer[0],dy=e.clientY-pointer[1],dt=e.timeStamp-pointer[4]
-    if(dt<286&&Math.abs(dx)>Math.max(55,Math.abs(dy)*2.34,dt*.47)){
-      settings.yaw=pointer[2]
-      settings.elevation=pointer[3]
-      browseTo(dx<0?1:-1)
-    }
+    if(!pointer||e.button!==0)return
+    if(Math.hypot(e.clientX-pointer[0],e.clientY-pointer[1])>6||e.timeStamp-pointer[4]>500)return
+    if(!playing)pause(false)
+    if(actions(settings.species).length>1||speciesIndex[settings.species].kind==='bird')nextGait(1)
+    // With a single motion the take starts again.
+    else{seconds=last=next=0;dirty=true;queue()}
+  }
+  // Touch swipes change the animal on the bars only, never on the picture.
+  for(const bar of [browse,document.querySelector('footer')]){
+    let stroke=null
+    bar.addEventListener('pointerdown',e=>{
+      stroke=e.isPrimary&&e.pointerType!=='mouse'&&!e.target.closest('input')?[e.pointerId,e.clientX,e.clientY]:null
+    })
+    bar.addEventListener('pointercancel',()=>{stroke=null})
+    bar.addEventListener('pointerup',e=>{
+      if(stroke?.[0]!==e.pointerId)return
+      const dx=e.clientX-stroke[1],dy=e.clientY-stroke[2]
+      stroke=null
+      if(Math.abs(dx)>Math.max(55,Math.abs(dy)*2))browseTo(dx<0?1:-1)
+    })
+    // A clicked button keeps no focus, so that space still means pause.
+    bar.addEventListener('click',e=>{if(e.detail)e.target.closest('button:not([aria-haspopup])')?.blur()})
   }
   canvas.onlostpointercapture = () => { pointer = null }
   canvas.ondblclick = () => change({ camera: settings.camera })

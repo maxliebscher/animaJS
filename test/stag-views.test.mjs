@@ -95,3 +95,13 @@ test('play from the last frame fades through the cut and pause can interrupt it'
   run(tour,15)
   ok(state.opacity===1&&state.seconds>0&&state.index===0)
 })
+
+test('a drag turns the camera a little, also while paused, and glides back',()=>{
+  const tour=makeTour(18),{state}=tour
+  tour.toggle()
+  tour.drag(-9)
+  run(tour,60)
+  ok(state.look>17&&state.look<=18&&state.index===0&&state.seconds===0&&tour.active)
+  run(tour,360)
+  ok(state.look===0&&!tour.active)
+})

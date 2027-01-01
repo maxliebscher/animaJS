@@ -15,19 +15,28 @@ export const views=[
     start:13.12,distance:5.65,angle:-64,light:'morning'}
 ]
 
-export function frameView(shot,view,seconds,still=false) {
+// Looking around with a drag stays on the same side of the stag, within a few
+// degrees of the directed camera, and glides back once left alone.
+export const reach=18
+export function frameView(shot,view,seconds,still=false,look=0) {
   const t=still?0:seconds-view.start
   const orbit=3.6*Math.sin(.205*t)
   const distance=view.distance*(1-.027*Math.sin(.24*t))
-  shot.frame(seconds,distance,view.angle+orbit,true)
+  shot.frame(seconds,distance,view.angle+orbit+look,true)
 }
 
 // Only the unattended tour changes views. A visitor can keep watching the
 // current camera, including through a replay of the take.
 export function makeTour(duration,photo) {
   const state={index:photo?-1:0,seconds:photo?.[0]??views[0].start,light:photo?.[3]??views[0].light,
-    playing:!photo,auto:!photo,opacity:1}
-  let pending=null,elapsed=0
+    playing:!photo,auto:!photo,opacity:1,look:0}
+  let pending=null,elapsed=0,goal=0,idle=0
+  // A fraction of the picture's width.
+  function drag(x) {
+    take()
+    goal=Math.max(-reach,Math.min(reach,goal-x*60))
+    idle=0
+  }
   function take() {
     if(state.auto)pending=null
     state.auto=false
@@ -53,7 +62,14 @@ export function makeTour(duration,photo) {
     // Let advance() cover the cut even when resuming from the last frame.
     if(!state.playing)pending=null
   }
+  function turn(dt) {
+    idle+=dt
+    if(idle>3)goal=0
+    state.look+=(goal-state.look)*(1-Math.exp(-7*dt))
+    if(!goal&&Math.abs(state.look)<.01)state.look=0
+  }
   function advance(dt) {
+    turn(dt)
     if(state.playing){
       state.seconds=Math.min(duration,state.seconds+dt)
       elapsed+=dt
@@ -78,9 +94,10 @@ export function makeTour(duration,photo) {
     }
     pending=null
     elapsed=0
+    goal=state.look=0
   }
-  return {state,advance,take,choose,step,toggle,seek,get active(){
-    return state.playing||pending!==null||state.opacity<1
+  return {state,advance,take,choose,step,toggle,seek,drag,get active(){
+    return state.playing||pending!==null||state.opacity<1||goal!==0||state.look!==0
   }}
 }
 
@@ -151,7 +168,7 @@ export function mountTour(shot,canvas,render,duration,photo) {
     if(!settings.hidden)updateTime()
     const a=state.opacity
     if(a<1||canvas.style.opacity)canvas.style.opacity=a===1?'':String(a*a*(3-2*a))
-    if(view)frameView(shot,view,state.seconds,reduce)
+    if(view)frameView(shot,view,state.seconds,reduce,state.look)
     else shot.frame(state.seconds,photo[1],photo[2])
     render()
   }
@@ -178,6 +195,11 @@ export function mountTour(shot,canvas,render,duration,photo) {
     if(!tour.active)stop()
     draw()
     wake()
+  }
+  // A click on the picture runs the current view again from its start.
+  function again() {
+    if(state.index<0){if(!state.playing)toggle()}
+    else{tour.choose(state.index);wake()}
   }
   listen(get('prev'),'click',()=>step(-1))
   listen(get('next'),'click',()=>step(1))
@@ -207,26 +229,50 @@ export function mountTour(shot,canvas,render,duration,photo) {
     }else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
       take()
       step(e.key==='ArrowLeft'?-1:1)
-    }else if(e.key===' '&&!e.target.closest?.('button,a,input')){
+    }else if(e.key===' '&&!e.target.closest?.('button:focus-visible,a:focus-visible,input')){
       take()
       toggle()
     }else return
     e.preventDefault()
   })
 
-  let swipe
+  // Drag looks around, a click starts the view again. Neither changes views.
+  let press
   listen(canvas,'pointerdown',e=>{
     if(!e.isPrimary||e.button!==0)return
-    swipe=e
+    press={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,moved:false}
     canvas.setPointerCapture(e.pointerId)
   })
-  listen(canvas,'pointercancel',()=>{swipe=null})
+  listen(canvas,'pointermove',e=>{
+    if(e.pointerId!==press?.id)return
+    if(!press.moved&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<7)return
+    press.moved=true
+    tour.drag((e.clientX-press.lastX)/canvas.clientWidth)
+    press.lastX=e.clientX
+    wake()
+  })
+  listen(canvas,'pointercancel',()=>{press=null})
   listen(canvas,'pointerup',e=>{
-    if(e.pointerId!==swipe?.pointerId)return
-    const dx=e.clientX-swipe.clientX,dy=e.clientY-swipe.clientY
-    swipe=null
+    if(e.pointerId!==press?.id)return
+    const {moved}=press
+    press=null
+    if(!moved&&ready)again()
+  })
+  // Touch swipes change views on the bar only.
+  const bar=document.querySelector('nav')
+  let stroke
+  listen(bar,'pointerdown',e=>{
+    stroke=e.isPrimary&&e.pointerType!=='mouse'&&!e.target.closest('input')?{id:e.pointerId,x:e.clientX,y:e.clientY}:null
+  })
+  listen(bar,'pointercancel',()=>{stroke=null})
+  listen(bar,'pointerup',e=>{
+    if(e.pointerId!==stroke?.id)return
+    const dx=e.clientX-stroke.x,dy=e.clientY-stroke.y
+    stroke=null
     if(Math.abs(dx)>Math.max(38,1.4*Math.abs(dy)))step(dx<0?1:-1)
   })
+  // A clicked button keeps no focus, so that space still means pause.
+  listen(bar,'click',e=>{if(e.detail)e.target.closest('button')?.blur()})
   listen(document,'visibilitychange',()=>document.hidden?stop():wake())
   listen(window,'pageshow',wake)
   return {draw,start(){ready=true;wake()},stop,dispose(){stop();eventScope.abort()}}

@@ -13,7 +13,7 @@
     *{box-sizing:border-box}
     [hidden]{display:none!important}
     body{margin:0;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;overflow:hidden;background:var(--bar);color:var(--ink);font:15px/1.35 "Segoe UI",system-ui,sans-serif}
-    canvas{display:block;width:100%;height:100%;min-width:0;min-height:0;touch-action:pan-y pinch-zoom}
+    canvas{display:block;width:100%;height:100%;min-width:0;min-height:0;touch-action:pinch-zoom;cursor:grab}
     .film canvas{object-fit:contain}
     .film nav,.film #error:not([role=alert]){display:none}
     nav{
@@ -32,7 +32,8 @@
     #lab{grid-area:lab;color:var(--amber);font-weight:600}
     #code{grid-area:code;font-size:14px;color:var(--muted);gap:4px}
     a:hover{text-decoration:underline;text-underline-offset:4px}
-    .step{grid-area:step;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center}
+    .step{grid-area:step;display:grid;grid-template-columns:44px 44px minmax(0,1fr);column-gap:6px;align-items:center;text-align:left}
+    nav{touch-action:pan-y}
     #name{margin:0;font:400 28px/1.12 Georgia,serif;letter-spacing:-.03em}
     #line{margin:3px 0 0;color:var(--muted);font-size:14px}
     #caption{white-space:nowrap;min-width:0}
@@ -77,7 +78,7 @@
       .step{width:min(100%,390px);justify-self:center}
       #lab,#code,#clock{font-size:13px}
       a svg{display:none}
-      #name{font-size:21px}
+      #name{font-size:clamp(17px,5.3vw,21px)}
       #line{font-size:12px}
       #views{gap:6px}
       #views button{height:40px;min-height:40px}
@@ -86,9 +87,14 @@
       #lights button{width:36px;min-height:36px}
       #play{width:38px;min-height:38px}
     }
+    @media(max-width:420px){
+      #caption{white-space:normal}
+      #name{white-space:nowrap}
+      #line{line-height:1.2}
+    }
     @media(max-width:359px){
       nav{grid-template-columns:38px minmax(0,1fr) 38px;column-gap:3px;padding-inline:6px}
-      .step{grid-template-columns:38px 1fr 38px}
+      .step{grid-template-columns:38px 38px minmax(0,1fr)}
       .step button,#adjust{min-height:38px}
       #name{font-size:17px}
       #line{font-size:11px}
@@ -124,7 +130,7 @@
   <link rel="modulepreload" href="./stag-canopy.js">
 </head>
 <body>
-  <canvas aria-label="Red deer stag drinking from a forest stream"></canvas>
+  <canvas aria-label="Red deer stag drinking from a forest stream. Drag to look around, click to watch again."></canvas>
   <nav aria-label="Stag views">
     <a href="../" id="lab" aria-label="Back to the wildlife lab">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 10H3m6-6-6 6 6 6"/></svg>Lab
@@ -133,13 +139,13 @@
       <button id="prev" type="button" aria-label="Previous view" aria-keyshortcuts="ArrowLeft" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg>
       </button>
+      <button id="next" type="button" aria-label="Next view" aria-keyshortcuts="ArrowRight" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg>
+      </button>
       <div id="caption" aria-live="off" aria-atomic="true">
         <h1 id="name">At the stream</h1>
         <p id="line">Rings spread with each sip.</p>
       </div>
-      <button id="next" type="button" aria-label="Next view" aria-keyshortcuts="ArrowRight" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg>
-      </button>
     </div>
     <div id="views" role="group" aria-label="Choose a view"></div>
     <div id="settings" role="group" aria-label="Light and time" hidden>

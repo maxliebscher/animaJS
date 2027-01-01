@@ -418,3 +418,5 @@ dialog pre { font-size: 12px; line-height: 1.6; white-space: pre-wrap }
   .living .fieldControls button { font-size:12px; padding:6px 9px }
   .living .lens { left:auto; right:var(--pad) }
 }
+/* A swipe along the bars changes the animal, so the browser must not claim it. */
+footer, #browse button { touch-action: pan-y }
