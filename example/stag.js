@@ -198,16 +198,39 @@ export async function start() {
   const canvas=document.querySelector('canvas'),time=document.querySelector('#time')
   const play=document.querySelector('#play'),output=document.querySelector('output')
   const angle=document.querySelector('#angle'),light=document.querySelector('#light'),distance=document.querySelector('#distance')
-  const renderer=new T.WebGPURenderer({canvas,antialias:true})
+  const params=new URLSearchParams(location.search),backend=params.get('backend')
+  const renderer=new T.WebGPURenderer({canvas,antialias:true,forceWebGL:backend==='gl'})
+  let shaderError
+  async function init(){
+    try{
+      await renderer.init()
+    }catch(cause){
+      const api=backend==='gl'?'WebGL 2':backend==='gpu'?'WebGPU':'WebGPU or WebGL 2'
+      throw new Error('This device could not start '+api+' for the red stag study.',{cause})
+    }
+    // Keep automatic fallback for normal visits. An explicit GPU check must run natively.
+    if(backend==='gpu'&&!renderer.backend.isWebGPUBackend){
+      renderer.dispose()
+      throw new Error('WebGPU is unavailable. Open the study with WebGL 2 instead.')
+    }
+    canvas.dataset.backend=renderer.backend.isWebGPUBackend?'gpu':'gl'
+    if(renderer.backend.isWebGLBackend){
+      // Shader linking can fail asynchronously during the detailed forest warm-up.
+      renderer.debug.onShaderError=(gl,program)=>{
+        shaderError=new Error('WebGL 2 cannot draw the red stag study on this device. Try WebGPU.',
+          {cause:gl.getProgramInfoLog(program)})
+      }
+    }
+  }
   const [maps,stock,forest]=await Promise.all([
-    loadTextures(undefined,4),loadWood(),import('./stag-canopy.js'),renderer.init()
+    loadTextures(undefined,4),loadWood(),import('./stag-canopy.js'),init()
   ])
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.toneMapping=T.AgXToneMapping
   renderer.toneMappingExposure=1.19
   const shot=makeShot(maps,forest.forestSun())
-  const photo=Number(new URLSearchParams(location.search).get('photo'))
+  const photo=Number(params.get('photo'))
   let [seconds,metres,view,preset]=photos[photo-1]??[0,5,42,'morning']
   distance.value=String(metres)
   angle.value=String(view)
@@ -220,6 +243,7 @@ export async function start() {
   function draw() {
     shot.frame(seconds,metres,view)
     renderer.render(shot.scene,shot.camera)
+    if(shaderError)throw shaderError
     output.textContent=labels[Math.round(seconds*100)]
     time.valueAsNumber=seconds
   }

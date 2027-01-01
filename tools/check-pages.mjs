@@ -15,7 +15,7 @@ await mkdir(output,{recursive:true})
 try {
   for (const backend of ['gl','gpu']) {
     const page = await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'})
-    const errors = [], downloads = new Set()
+    const errors = [], downloads = new Set(), stagFiles = []
     if (!live) await page.route('**/*', async route => {
       const url = new URL(route.request().url())
       const file = url.pathname.slice(new URL(home).pathname.length) || 'index.html'
@@ -26,6 +26,10 @@ try {
     })
     page.on('pageerror', e => errors.push(String(e)))
     page.on('console', m => { if (m.type()==='error') errors.push(m.text()) })
+    page.on('request', request => {
+      const file = new URL(request.url()).pathname.split('/').pop()
+      if (/^stag-.*\.(bin|js)$/.test(file)) stagFiles.push(file)
+    })
     page.on('response', r => {
       if (!r.ok() && r.status()!==304) errors.push(r.status()+' '+r.url())
       if (r.url().endsWith('.glb')) downloads.add(r.url())
@@ -34,6 +38,7 @@ try {
     await idle(page)
     assert.equal(await page.locator('canvas').getAttribute('data-backend'),backend)
     assert.equal(downloads.size,2,'Only the core pack should load initially')
+    assert.equal(await page.locator('#panel a[href="./stag.html"]').count(),1)
     await page.locator('#more').click()
     const catalogue=page.locator('#catalogList button:visible')
     assert.equal(await catalogue.count(),329)
@@ -171,8 +176,28 @@ try {
     await page.goto(home+'example.html')
     await page.waitForFunction(()=>document.querySelector('output')?.value.includes('3 visible'))
     await shot(page,'pages-'+backend+'-example')
-    assert.deepEqual(errors,[])
-    console.log(live?'Published':'Staged',backend,downloads.size,'model files, catalogue, sculpt switching, swim, hunt, snail, cat, school and minimal scene OK')
+    assert.equal(stagFiles.length,0,'The lab and minimal scene must not load the stag')
+    await page.goto(home+'stag.html?backend='+backend)
+    await page.locator('body[data-ready="1"], #error[role="alert"]').waitFor({timeout:120_000})
+    assert.equal(await page.locator('body').getAttribute('data-ready'),'1',await page.locator('#error').textContent())
+    assert.equal(await page.locator('canvas').getAttribute('data-backend'),backend)
+    assert.equal(await page.locator('nav a').evaluate(a=>a.href),home)
+    for (const file of ['stag-beech.bin','stag-shoots.bin']) {
+      assert.equal(stagFiles.filter(f=>f===file).length,1,file+' should load once')
+    }
+    assert.equal(stagFiles.filter(f=>f.endsWith('.js')).length,1,'One stag bundle')
+    await shot(page,'pages-'+backend+'-stag')
+    await page.setViewportSize({width:390,height:844})
+    assert.ok(await page.evaluate(()=>{
+      const controls=[...document.querySelectorAll('nav a,nav button,nav input,nav select,nav output')]
+      const boxes=controls.map(el=>el.getBoundingClientRect())
+      return controls.length===7 && controls.every(el=>!el.disabled) && boxes.every((b,i)=>
+        b.width>0 && b.height>0 && b.left>=0 && b.top>=0 && b.right<=innerWidth && b.bottom<=innerHeight &&
+        boxes.slice(0,i).every(a=>a.right<=b.left || b.right<=a.left || a.bottom<=b.top || b.bottom<=a.top))
+    }),'Stag controls must fit without overlapping at 390 × 844')
+    await shot(page,'pages-'+backend+'-stag-mobile')
+    assert.ok(!errors.length,errors.slice(0,5).join('\n'))
+    console.log(live?'Published':'Staged',backend,downloads.size,'model files, catalogue, sculpt switching, swim, hunt, snail, cat, school, minimal scene and red stag OK')
     await page.close()
   }
 } finally {

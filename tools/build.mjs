@@ -49,6 +49,8 @@ for (const [name, entry, template] of [
   const data = name === 'index' ? 'const __ANIMA_PACKS__=' + JSON.stringify(Object.fromEntries(urls)) + ';\n' : ''
   const js = data + result.outputFiles[0].text.replaceAll('</script', '<\\/script')
   let html = await read(template)
+  // The standalone lab has no neighbouring study page.
+  if (name === 'index') html = html.replace('<a href="./example/stag.html">Red stag</a>', '')
   html = html.replace(/<script type="importmap">[\s\S]*?<\/script>/, '')
     .replace(/<script type="module" src="[^"]+"><\/script>/, () => '<script type="module">' + js + '</script>')
   if (name === 'index') {
