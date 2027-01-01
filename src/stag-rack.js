@@ -45,7 +45,7 @@ function frames(track,steps,start=0,first=vec(0,0,1)) {
 
 // The major axis travels around the beam. Flutes split and rejoin as
 // they run along it. Smooth the last few centimetres of worn bone.
-function bonePoint(g,f,a,s,main,web=0) {
+function bonePoint(g,f,a,s,main,web=0,origin=0) {
   const {p,u,v,t,r}=f
   const raw=smooth(main?.949:.863,.434,t)
   const twist=2.84*t+.41*sin(9*t+s)
@@ -55,7 +55,7 @@ function bonePoint(g,f,a,s,main,web=0) {
   const radius=r*(1+raw*(oval+relief))
   const q=p.clone().addScaledVector(u,radius*cos(a)*(1+.257*web))
     .addScaledVector(v,radius*sin(a)*(1-.24*web))
-  g.antler[g.pos.length/3]=[t,a,r,raw*relief]
+  g.antler[g.pos.length/3]=[t,a,r,raw*relief,origin,web]
   return g.vertex(q,HEAD)
 }
 
@@ -99,7 +99,7 @@ function tine(g,track,s,loop,root) {
   for(let j=0;j<path.length;j++){
     const f=path[j],ring=[]
     const webbing=smooth(start+.179,start,f.t)*(.96-.58*abs(f.axis.dot(root.axis)))
-    for(let i=0;i<n;i++)ring.push(bonePoint(g,f,TAU*i/n,s,false,webbing))
+    for(let i=0;i<n;i++)ring.push(bonePoint(g,f,TAU*i/n,s,false,webbing,root.t))
     if(!j){
       const web=[]
       for(let k=0;k<loop.length;k++){
@@ -114,7 +114,7 @@ function tine(g,track,s,loop,root) {
         // Pull the flanks tight while leaving a thin buttress under
         // the branch in the plane of the parent beam.
         q.addScaledVector(f.v,-.116*a.sub(root.p).dot(f.v))
-        g.antler[g.pos.length/3]=[.5*start,TAU*k/loop.length,f.r,0]
+        g.antler[g.pos.length/3]=[.5*start,TAU*k/loop.length,f.r,0,root.t,1]
         web.push(g.vertex(q,HEAD))
       }
       if(web.length){
@@ -125,24 +125,27 @@ function tine(g,track,s,loop,root) {
     g.bridge(prev,ring)
     prev=ring
   }
-  g.antler[g.pos.length/3]=[1,0,0,0]
+  g.antler[g.pos.length/3]=[1,0,0,0,root.t]
   g.cap(prev,path.at(-1).p,HEAD,false)
 }
 
-function pearl(g,p,f,noise) {
+function pearl(g,anchor,f,noise,base=false) {
+  const p=vec().fromArray(g.pos,3*anchor)
   const axis=p.clone().sub(f.p).normalize(),u=f.axis.clone().projectOnPlane(axis).normalize()
-  const v=vec().crossVectors(axis,u),size=.0011+.00258*noise
-  p.addScaledVector(u,.004*sin(noise*316)).addScaledVector(v,.00183*cos(noise*87))
-  const ring=[],top=[],n=g.level?5:6
+  const v=vec().crossVectors(axis,u),size=base?.0032+.0029*noise:.0014+.0027*noise
+  const foot=base?.0038:.00164,stretch=base?1.32:1.75
+  p.addScaledVector(u,(base?.0021:.0034)*sin(noise*316)).addScaledVector(v,.0011*cos(noise*87))
+  const ring=[],top=[],n=g.level||!base?5:6
   for(let i=0;i<n;i++){
     const a=TAU*i/n,d=size*(1+.217*sin(3*a+noise*91))
-    ring.push(g.vertex(p.clone().addScaledVector(axis,-.00127).addScaledVector(u,d*cos(a)*1.83)
+    ring.push(g.vertex(p.clone().addScaledVector(axis,-foot).addScaledVector(u,d*cos(a)*stretch)
       .addScaledVector(v,d*sin(a)),HEAD))
-    if(!g.level&&noise>.63)top.push(g.vertex(p.clone().addScaledVector(axis,d*.33)
-      .addScaledVector(u,d*(1.17*cos(a)+.21)).addScaledVector(v,.62*d*sin(a)),HEAD))
+    if(!g.level&&noise>(base?.38:.63))top.push(g.vertex(p.clone().addScaledVector(axis,d*.35)
+      .addScaledVector(u,d*(.63*stretch*cos(a)+.14)).addScaledVector(v,.64*d*sin(a)),HEAD))
   }
   if(top.length)g.bridge(ring,top)
   g.cap(top.length?top:ring,p.addScaledVector(axis,size*(.44+.27*noise)).addScaledVector(u,size*.291),HEAD,false)
+  g.pearls.push([anchor,ring[0],g.pos.length/3-1])
 }
 
 export function antlers(g,s) {
@@ -152,11 +155,18 @@ export function antlers(g,s) {
     [...face(.058,.083,.047*s).toArray(),.034],[...root.toArray(),.031]],g.count(9,5,3),g.count(18,12,7),HEAD,
     (_,t)=>g.margins.push([g.pos.length/3,smooth(.98,.48,t)]))
   g.mark('burr')
+  const coronet=[],axis=vec(-.15,1,.34*s).normalize()
   g.tube([[-.012,.031],[-.005,.041],[.005,.043],[.011,.036],[.022,.03]].map(([h,r])=>
     [root.x-.15*h,root.y+h,root.z+.34*h*s,r]),g.count(9,5,2),g.count(40,18,8),HEAD,(p,t,a,row)=>{
       const f=1+.101*sin(13*a+t*3+s)+.061*sin(7*a-4*t)+.039*sin(19*a+.83*sin(4*a))
       p.sub(vec().fromArray(row)).multiplyScalar(f).add(vec().fromArray(row))
       p.y+=.0031*sin(a*5+s+.3*t)+.0018*sin(a*12)
+      // Take anchors from the actual uneven rim. Alternate the height
+      // so the burr reads as a cluster of bosses at the pedicle.
+      if(g.level<2&&t>.36&&t<.64){
+        const noise=.5+.5*sin(a*17+s+2.36*sin(7*a))
+        if((t<.5)===(sin(13*a+s)>.11))coronet.push([g.pos.length/3,{p:vec().fromArray(row),axis},noise])
+      }
     })
   const paths=rack(s),pearls=[],grid=[]
   const n=g.count(28,12,5),step=g.count(5,2,2)
@@ -169,12 +179,12 @@ export function antlers(g,s) {
       if(gap){row.push(-1);continue}
       const a=TAU*j/n,id=bonePoint(g,f,a,s,true)
       row.push(id)
-      if(g.level===2||f.t<.033||f.t>.72||
+      if(g.level===2||f.t<.033||f.t>.565||
         holes.some(h=>i>=h.lo&&i<=h.hi&&(j-h.left+n)%n<=h.width))continue
       const value=sin(349.19*i+17.26*j+3.32*s)*4123.841,noise=value-floor(value)
       const band=.81+.32*sin(4*a+13*f.t)+.2*sin(12*a-29*f.t)
-      if(noise<band*(g.level?.45:.318)*smooth(.667,.089,f.t))
-        pearls.push([vec().fromArray(g.pos,3*id),f,abs(sin(value*81.2))])
+      if(noise<band*(g.level?.45:.288)*smooth(.565,.089,f.t))
+        pearls.push([id,f,abs(sin(value*81.2))])
     }
     if(i)for(let j=0;j<n;j++){
       if(holes.some(h=>i>h.lo&&i<=h.hi&&(j-h.left+n)%n<h.width))continue
@@ -191,5 +201,6 @@ export function antlers(g,s) {
   g.mark('tine')
   for(let i=0;i<holes.length;i++)tine(g,paths[i+1],s,edge(holes[i],grid,n),beam[step*stations[i]])
   g.mark('pearl')
-  for(const [p,f,noise] of pearls)pearl(g,p,f,noise)
+  for(const [id,f,noise] of pearls)pearl(g,id,f,noise)
+  for(const [id,f,noise] of coronet)pearl(g,id,f,noise,true)
 }

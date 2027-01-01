@@ -1,9 +1,9 @@
-import {BufferAttribute} from 'three'
+import {BufferAttribute,Matrix4} from 'three'
 import {splitCharts} from './groom.js'
 import {smooth} from './frame.js'
-import {vec,mix} from './stag-shape.js'
+import {vec,mix,bell} from './stag-shape.js'
 import {skull,earAxis,JOINTS} from './stag-skeleton.js'
-import {eyeRadius,mouth} from './stag-head.js'
+import {eyeRadius,glandDepth,glandLine,mouth,nosePad} from './stag-head.js'
 
 const {abs,sin,cos,min,max,sqrt,hypot,floor,sign}=Math
 const toFace=skull.clone().invert()
@@ -46,8 +46,17 @@ function growth(dir,p,n,neck,swirl,noise) {
 // over the poll. It turns into the lay of the neck within the fold.
 const along=vec()
 function lay(dir,p,q,n,nape,swirl,noise) {
-  const {x,y}=q
-  along.set(-1,-.46*smooth(.012,-.086,y)*smooth(.3,.1,x)+.17*smooth(.036,.083,y)+swirl,.1*noise*sign(q.z))
+  const {x,y,z}=q
+  // Part around the orbit. On the forehead one off-centre whorl
+  // feeds the hair between the pedicles and out over both brows.
+  const brow=bell((x-.15)/.067,(y-.021)/.041)
+  const slope=-.62*smooth(.012,-.086,y)*smooth(.3,.1,x)+.17*smooth(.036,.083,y)
+    +brow*19*(y-.021)+swirl
+  const dx=x-.108,dz=z+.005,r=hypot(dx,dz)
+  const turn=smooth(.064,.021,r)*smooth(.047,.085,y)
+  const scale=turn/max(.004,r)
+  along.set(turn-1+(.43*dx-.9*dz)*scale,slope*(1-.83*turn),
+    (.1*noise+.23*smooth(.031,.094,y))*sign(z)+(.9*dx+.43*dz)*scale)
     .transformDirection(skull).projectOnPlane(n).normalize()
   if(!nape)return dir.copy(along)
   growth(dir,p,n,true,swirl,noise)
@@ -70,7 +79,7 @@ export function combCheek(geo,areas,g,passes) {
   for(let i=start;i<total;i++){
     const part=areas[i]
     free[i]=i>=count||part==='nape'||part==='cheek'||
-      part==='face'&&q.fromBufferAttribute(position,i).applyMatrix4(toFace).x<.26?1:0
+      part==='face'&&q.fromBufferAttribute(position,i).applyMatrix4(toFace).x<.343?1:0
   }
   const links=[]
   for(let k=0;k<idx.length;k+=3)for(let i=0;i<3;i++){
@@ -82,7 +91,7 @@ export function combCheek(geo,areas,g,passes) {
     const noise=mottling(a,21),nape=g.nape[j]??0
     lay(u,a,q.copy(a).applyMatrix4(toFace),n,nape,.24*noise,noise).negate()
     v.crossVectors(n,u).multiplyScalar(sign(a.z)||1)
-    const scale=mix(8.24,3.73,nape),w=1/(.004+b.length())
+    const scale=mix(8.24+2.6*smooth(.115,.317,q.x),3.73,nape),w=1/(.004+b.length())
     const du=u.dot(b)*scale*w,dv=v.dot(b)*(scale+.68)*w
     links.push(j,l,w)
     delta[2*j]-=du;delta[2*j+1]-=dv;mass[j]+=w
@@ -177,9 +186,41 @@ function haunches(geo,areas,end) {
   }
 }
 
+// A dense winter coat bridges the narrow hollows between muscles. Blend
+// the shading of both skin and guards toward the slope of each broad
+// muscle, tapering out before the spine, rump patch and lower joints.
+export function muscleMask({x,y,z}) {
+  if(y<.65||y>1.242||abs(z)<.084||x<-.657||x>.58||abs(x)<.061)return 0
+  const lateral=smooth(.084,.146,abs(z))*smooth(.65,.792,y)*smooth(1.242,1.107,y)
+  // Leave the abrupt turn onto the inside of the stifle intact.
+  const socket=x<0?1-smooth(-.376,-.275,x)*smooth(.976,.859,y):1
+  return lateral*socket*smooth(.061,.192,abs(x))*smooth(x>0?.58:.657,x>0?.434:.517,abs(x))
+}
+function muscleCoat({position,normal,tuft,uv}) {
+  const p=vec(),n=vec(),slope=vec()
+  for(let i=0;i<position.count;i++){
+    p.fromBufferAttribute(position,i)
+    const blend=muscleMask(p)
+    if(!blend)continue
+    const {x,y,z}=p
+    const fore=x>0
+    const axis=fore?.47:.31
+    const across=fore?x-.378+axis*(y-.947):x+.451+axis*(y-.921)
+    const along=across/(fore?.154:.183)
+    const muscle=bell(along,(y-.929)/.251),ridge=.39*along*muscle
+    slope.set(ridge,axis*ridge+1.79*(y-.949),sign(z)).normalize()
+    n.fromBufferAttribute(normal,i)
+    n.lerp(slope,.735*blend*smooth(-.04,.69,n.z*sign(z))).normalize()
+    normal.setXYZ(i,n.x,n.y,n.z)
+    // Bend the undercoat after fitting the chart so the change cannot
+    // propagate down a leg through the smoothing passes.
+    if(!tuft.getZ(i))uv.setY(i,uv.getY(i)+(fore?-.132:.162)*blend*muscle)
+  }
+}
+
 // A stratified sample of the actual skin. All members of a lock inherit
 // the same barycentric root, even where an arm meets the chest.
-export function growHair(geo,areas,g) {
+export function growHair(geo,areas,g,raised) {
   const attrs=geo.attributes,source=geo.index.array
   const singles=g.count(14950,1770,307),locks=g.count(1087,555,238)
   // Spend two triangles from a side branch on a cut down the centre
@@ -190,11 +231,14 @@ export function growHair(geo,areas,g) {
   const perLock=2*rows-1+(split?2:0)+forks*3+wisps
   const curls=g.count(351,63,0),lining=g.count(1560,173,29)
   const fringeTail=g.count(413,114,42),beard=g.count(345,117,32)
-  const curlRows=g.count(4,1,1),earRows=g.count(2,1,1)
-  const strips=singles+locks*(1+forks+wisps)+curls+lining+groups+fringeTail+beard
-  const triangles=singles+locks*perLock+curls*(2*curlRows-1)+lining*(2*earRows-1)
-    +(groups+fringeTail+beard)*(2*groupRows-1)
-  const count=attrs.position.count,total=count+triangles+2*strips
+  const curlRows=g.count(3,1,1),earRows=g.count(2,1,1)
+  const muzzle=g.count(928,103,16),faceTufts=g.count(1860,221,27)
+  const crown=g.count(486,71,9),hanging=g.count(116,102,69)
+  const strips=singles+locks*(1+forks+wisps)+curls+lining+groups+fringeTail+beard+muzzle+crown+hanging
+  const triangles=singles+locks*perLock+curls*(2*curlRows-1)+lining*(2*earRows-1)+muzzle+crown
+    +(groups+fringeTail+beard)*(2*groupRows-1)+3*faceTufts+hanging*(2*rows-1)
+  // Three facial fibres share four root vertices along the skin.
+  const count=attrs.position.count,total=count+triangles+2*strips+4*faceTufts
   const index=new (total<65535?Uint16Array:Uint32Array)(source.length+triangles*3)
   index.set(source)
   for(const [key,attr] of Object.entries(attrs)){
@@ -210,12 +254,13 @@ export function growHair(geo,areas,g) {
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   function scatter(amount,density,grow,bodyShare=0) {
     if(!amount)return
-    let sum=0,head=0
+    let sum=0,head=0,wing=0
     for(let i=0;i<source.length;i+=3){
       const j=source[i]
       if(bodyShare&&!head&&i&&g.nape[j]!=null)head=i/3
+      if(bodyShare&&!wing&&areas[j]==='wing')wing=i/3
       a.fromBufferAttribute(position,j)
-      const weight=density(areas[j],a,j)
+      const weight=density(areas[j],a,j,i)
       if(weight>0){
         b.fromBufferAttribute(position,source[i+1])
         c.fromBufferAttribute(position,source[i+2])
@@ -224,10 +269,16 @@ export function growHair(geo,areas,g) {
       area[i/3]=sum
     }
     if(head){
-      // Reweight only the head. Extra density at the eye must not move
-      // the roots on the legs, or change the lay of the coat on the back.
-      const body=area[head-1],total=body/bodyShare,scale=(total-body)/(sum-body)
-      for(let i=head;i<area.length;i++)area[i]=body+(area[i]-body)*scale
+      // Keep the original sampling density up to the nose. Otherwise a
+      // change of nasal area also moves guards on the poll and alters
+      // the measured clearance of the rack. Distribute the balance over
+      // the appendages that follow the cranium in the index buffer.
+      const body=area[head-1],total=body/bodyShare
+      const scale=g.count(.8522580671020309,.8611139990558208,.8416036667554136)
+      const end=area[wing-1]
+      for(let i=head;i<wing;i++)area[i]=body+(area[i]-body)*scale
+      const face=area[wing-1],rest=(total-face)/(sum-end)
+      for(let i=wing;i<area.length;i++)area[i]=face+(area[i]-end)*rest
       sum=total
     }
     let tr=0,i0,i1,i2,w0,w1,w2
@@ -387,7 +438,7 @@ export function growHair(geo,areas,g) {
         const slope=(q.y-.021)*(14+22*smooth(.115,.194,q.x))+wave
         dir.set(-1,slope,.14*sign(q.z)).transformDirection(skull).projectOnPlane(n).normalize()
         side.crossVectors(dir,n).normalize()
-        c.lerp(random()<.37?tmp.set(.48,.376,.246):tmp.set(.066,.041,.027),.22+.29*random())
+        c.lerp(random()<.37?tmp.set(.36,.245,.149):tmp.set(.066,.041,.027),.12+.19*random())
         ribbon(1,.005+.008*random(),.00013+.00022*random(),.132+.198*random(),
           0,.22*wave,.842+.37*random(),0)
         return
@@ -395,7 +446,11 @@ export function growHair(geo,areas,g) {
       if(q.x<.081||q.y>.057){
         const curl=q.y>.057
         const flow=mottling(p,43)
-        lay(dir,p,q,n,0,.21*flow+.33*(random()-.5),flow)
+        // The tall guards lie back above the shorter rotating coat.
+        // Keep their original envelope at the base of the rack.
+        const slope=-.46*smooth(.012,-.086,q.y)*smooth(.3,.1,q.x)+.17*smooth(.036,.083,q.y)
+        dir.set(-1,slope+.21*flow+.33*(random()-.5),.1*flow*sign(q.z))
+          .transformDirection(skull).projectOnPlane(n).normalize()
         side.crossVectors(dir,n).normalize()
         ribbon(1,(curl?.013:.024)*(.64+.92*random()),.00023+.00057*random(),.13+.39*random(),
           0,.429*(random()-.5),.69+.67*random(),0)
@@ -465,13 +520,13 @@ export function growHair(geo,areas,g) {
   }
   function curl() {
     const q=tmp.copy(p).applyMatrix4(toFace)
-    const angle=Math.atan2(q.z,.104-q.x)+.54*sin(q.x*83+q.z*43)
+    const wave=mottling(q,58)
     const scale=smooth(.179,.094,q.x)
-    dir.set(-cos(angle),.44*cos(angle),sin(angle)).projectOnPlane(n).normalize()
+    lay(dir,p,q,n,0,.26*wave,wave)
     side.crossVectors(dir,n).normalize()
-    const length=(.012+.017*random())*(.42+.58*scale)
-    ribbon(curlRows,length,.00025+.00076*random(),.21+.23*random(),
-      .88*(random()-.5)+.57*sin(19*angle),.49*(random()-.5),.51+1.24*random(),0,0,.14+.144*random())
+    const length=(.011+.014*random())*(.55+.45*scale)
+    ribbon(curlRows,length,.00022+.00055*random(),.19+.23*random(),
+      .56*(random()-.5)+.43*wave,.36*(random()-.5),.61+.84*random(),0,0,.036+.061*random())
   }
   const earAxes=[earAxis(-1),earAxis(1)]
   const earWidths=earAxes.map((u,i)=>vec().crossVectors(u,vec(.87,.026,i?.644:-.644)).normalize())
@@ -514,6 +569,137 @@ export function growHair(geo,areas,g) {
     ribbon(groupRows,length,.00014+.00042*random(),.28+.29*random(),.35*wave,curl,
       .73+.46*random(),0,0,0,.84+.16*wave)
   }
+  function muzzleEdge(part,point,j){
+    if(part!=='face'&&!(part==='wing'&&g.alar[j]===0))return 0
+    const q=tmp.copy(point).applyMatrix4(toFace)
+    if(q.x<.338||q.y<-.073)return 0
+    const lip=smooth(.002,.011,abs(q.y-mouth(q.x)))
+    return lip*smooth(.338,.387,q.x)*(1-nosePad(q))*(.62+smooth(.02,-.018,q.y))
+  }
+  function lipHair(){
+    const q=tmp.copy(p).applyMatrix4(toFace),sideways=sign(q.z)
+    const lip=q.y-mouth(q.x),edge=nosePad(q),wave=mottling(q,113)
+    const slope=lip<0?-.63:mix(-.14,.26,smooth(-.015,.034,q.y))
+    dir.set(-1,slope+.32*wave+.26*(random()-.5),sideways*(.15+.09*wave))
+      .transformDirection(skull).projectOnPlane(n).normalize()
+    side.crossVectors(dir,n).normalize()
+    const length=(.004+.0057*random())*(1-.66*edge)*(.63+.37*smooth(0,.01,abs(lip)))
+    c.lerp(tmp.set(.38,.275,.166),(.018+.078*random())*(1-edge))
+    ribbon(1,length,(.00015+.000186*random())*(1+.47*g.level),.123+.213*random(),
+      0,.18*(random()-.5),.64+.57*random(),0,0,0,.4)
+  }
+  function facial(part,point,j){
+    if(part!=='face'&&part!=='cheek'&&part!=='lid')return 0
+    const q=tmp.copy(point).applyMatrix4(toFace)
+    if(q.x>.396||q.y<-.107||q.x<.026)return 0
+    const orbit=eyeRadius(q)
+    if(part==='lid')return 6.8*smooth(.59,.818,orbit)*smooth(1.13,.91,orbit)
+    const lip=mix(1,smooth(.008,.025,abs(q.y-mouth(q.x))),smooth(.214,.298,q.x))
+    const ridge=smooth(.062,.014,abs(q.z))*smooth(.017,.048,q.y)
+    const brow=bell((orbit-1.42)/.51,(q.y-.047)/.034)
+    const bridge=smooth(.181,.273,q.x)*smooth(.39,.363,q.x)*smooth(-.026,.018,q.y)
+    const bank=glandDepth(q.x)*bell((abs(q.y-glandLine(q.x))-.0037)/.0038,0)
+    return lip*(.73+2.31*ridge+2.94*brow+.86*bridge+6.6*bank)*smooth(.95,1.22,orbit)
+      *smooth(.396,.352,q.x)*smooth(.62,.16,g.nape[j]??0)*smooth(-.107,-.048,q.y)
+  }
+  function brush(part,j){
+    const q=tmp.copy(p).applyMatrix4(toFace)
+    const close=smooth(.181,.374,q.x),brow=smooth(2,1.14,eyeRadius(q))
+    const wave=mottling(q,84),curl=mottling(q,37)
+    lay(dir,p,q,n,g.nape[j]??0,.23*wave+.15*curl+.29*(random()-.5),curl)
+    if(part==='lid'){
+      // Sweep around the opening. The down at the inner corner would
+      // otherwise cross the wet line and stick out over the cornea.
+      const dx=q.x-.15
+      side.set(dx,2.47*(q.y-.021+.087*dx),0).transformDirection(skull).projectOnPlane(n).normalize()
+      dir.addScaledVector(side,max(0,.34-dir.dot(side))).normalize()
+    }
+    side.crossVectors(dir,n).normalize()
+    const fold=glandDepth(q.x)*bell((q.y-glandLine(q.x))/.009,0)
+    const length=mix(.0145,.0094,close)*(.78+.46*random()+.21*curl)
+      *(part==='lid'?.47:1-.29*brow-.31*fold)
+    const width=(.00058+.00057*random())*(1+.31*g.level)*(part==='lid'?.68:1-.19*close)
+    const rise=(.128+.24*random()+.063*wave)*(1-.63*fold)
+    const tint=.54+.91*random()+.24*wave
+    const scatter=min(1,lightAtRoot+.17+.128*random()),u=random(),v=random()
+    // Alternating roots and tips make three narrow, independently
+    // tapered triangles. Keep the root normal at the skin and let
+    // individual tips catch the light as they separate from it.
+    for(let k=0;k<7;k++){
+      const i=vertex++,tip=k&1,len=length*tip*(.65+.54*random())
+      const x=(k-3)*.5*width,fan=x+len*(.13*(random()-.5)+.023*(k-3))
+      const height=len*(rise+.196*(random()-.5))-.00015
+      tmp.copy(p).addScaledVector(dir,len).addScaledVector(n,height).addScaledVector(side,fan)
+      position.setXYZ(i,tmp.x,tmp.y,tmp.z)
+      tmp.copy(n).addScaledVector(side,tip*.38*(random()-.5)).addScaledVector(dir,.12*tip).normalize()
+      normal.setXYZ(i,tmp.x,tmp.y,tmp.z)
+      const light=tip?tint*(.74+.61*random()):.93
+      color.setXYZW(i,min(1,c.x*light),min(1,c.y*light),min(1,c.z*light),1)
+      coat.setXYZW(i,.86,0,scatter,0)
+      uv.setXY(i,u+len*8.6,v+fan*10)
+      tuft.setXYZW(i,k/6,tip,.04,0)
+      skinIndex.array.set(ids,4*i)
+      skinWeight.array.set(mass,4*i)
+      if(k>0&&!tip){
+        index[offset++]=i-2
+        index[offset++]=i
+        index[offset++]=i-1
+      }
+    }
+  }
+  function pedicle(part,point){
+    if(part!=='pedicle')return 0
+    const q=tmp.copy(point).applyMatrix4(toFace)
+    // Exclude the end caps and the buried side of each stalk.
+    return smooth(.066,.093,q.y)*smooth(.119,.101,q.y)*smooth(.014,.042,abs(q.z))
+  }
+  function coronet(){
+    const q=tmp.copy(p).applyMatrix4(toFace)
+    const wave=mottling(q,91)
+    dir.set(.12*wave+.46*(random()-.5),1,.16*sign(q.z)+.31*wave)
+      .transformDirection(skull).projectOnPlane(n).normalize()
+    side.crossVectors(dir,n).normalize()
+    c.lerp(tmp.set(.104,.066,.042),.38)
+    ribbon(1,.011+.011*random()+.003*wave,.00027+.00049*random(),.33+.39*random(),
+      0,.36*(random()-.5),.69+.67*random(),0)
+  }
+  function brisket(part,point,j,i){
+    if(part!=='neck'&&part!=='body')return 0
+    // At level 2 the first long face runs from the chest to the neck.
+    // Weight its centre, not the corner on the chest side of the seam.
+    if(point.y>.96||point.x<.49)return 0
+    tmp.copy(point).add(b.fromBufferAttribute(position,source[i+1]))
+      .add(c.fromBufferAttribute(position,source[i+2])).multiplyScalar(1/3)
+    return smooth(.528,.62,tmp.x)*smooth(.861,.734,tmp.y)*smooth(.126,.046,abs(tmp.z))
+  }
+  // The underside turns almost horizontal in the alert pose. A tangent
+  // to the skin there would comb every lock flat against the chest.
+  // Take gravity back through the same four bones as the follicle.
+  const inverse=new Matrix4()
+  function hang(){
+    const e=inverse.elements
+    e.fill(0)
+    for(let k=0;k<4;k++)if(mass[k]){
+      const m=raised[ids[k]].elements
+      for(let j=0;j<16;j++)e[j]+=m[j]*mass[k]
+    }
+    inverse.invert()
+    const wave=mottling(p,23),parting=sign(p.z)
+    const x=p.x+.023*wave+.12*abs(p.z)
+    const group=floor(x/.042),centre=(group+.5+.28*corner(group,9,13))*.042
+    const reach=corner(group,5,7),spread=centre-x
+    const length=(.081+.026*reach+.021*wave-.61*abs(spread))*(.69+.51*random())
+      *(.32+.68*smooth(.535,.64,p.x))*(1-.41*smooth(.072,.139,abs(p.z)))
+    const fan=parting*(.089+.117*wave)+.134*(random()-.5)
+    dir.set(.63*spread/max(.029,length)-.13+.18*reach+.13*wave,-1,fan).transformDirection(inverse)
+    const angle=1.96*(random()-.5)+.46*parting
+    side.set(cos(angle),0,sin(angle)).transformDirection(inverse).projectOnPlane(dir).normalize()
+    n.lerp(tmp.set(.41,-.24,.81*parting).transformDirection(inverse),.46).normalize()
+    const width=length*(.051+.068*random())*g.count(1.05,1.24,1.78)
+    const gain=.88+.35*random()+.12*reach
+    ribbon(split?2:rows,length,width,.035,.317*wave,.196*(random()-.5),gain,
+      length*.78*smooth(.66,.814,p.y),0,.031,0,split)
+  }
   scatter(locks,mane,lock)
   scatter(curls,brow,curl)
   scatter(lining,inner,comb)
@@ -523,6 +709,13 @@ export function growHair(geo,areas,g) {
   scatter(singles,fine,guard,g.count(.5874624546519248,.5831581677927474,.6038353837299733))
   scatter(fringeTail,part=>part==='tail'?1:0,tail)
   scatter(beard,chin,clump)
+  // Keep the new short coat independent of the number of long guides.
+  seed=63179
+  scatter(muzzle,muzzleEdge,lipHair)
+  scatter(faceTufts,facial,brush)
+  scatter(crown,pedicle,coronet)
+  scatter(hanging,brisket,hang)
+  muscleCoat(attrs)
   // Quantise only after interpolation, giving the largest influence
   // the remainder so four normalised weights still sum to exactly one.
   const packed=new Uint16Array(total*4)

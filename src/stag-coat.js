@@ -1,16 +1,16 @@
 import {BufferAttribute,Color,DoubleSide,Matrix4} from 'three'
 import {MeshPhysicalNodeMaterial,PhysicalLightingModel} from 'three/webgpu'
 import {
-  Fn,attribute,cameraViewMatrix,faceDirection,float,fwidth,mix as blend,normalMap,normalView,normalViewGeometry,
-  positionLocal,positionViewDirection,smoothstep,texture,uniform,uv,vec2,vec3,vec4
+  Fn,If,atan,attribute,cameraViewMatrix,faceDirection,float,fwidth,mix as blend,normalMap,normalView,normalViewGeometry,
+  parallaxDirection,positionGeometry,positionLocal,positionViewDirection,smoothstep,texture,uniform,uv,varying,vec2,vec3,vec4
 } from 'three/tsl'
 import {clamp,smooth} from './frame.js'
 import {coatTiles} from './groom.js'
 import {vec,bell,mix} from './stag-shape.js'
-import {growHair,mottling,combTrunk,combCheek} from './stag-hair.js'
+import {growHair,mottling,muscleMask,combTrunk,combCheek} from './stag-hair.js'
 import {skull} from './stag-skeleton.js'
 import {makeStagMotion} from './stag-motion.js'
-import {blendFace,eyeRadius,mouth} from './stag-head.js'
+import {blendFace,eyeRadius,glandDepth,glandLine,mouth,nosePad} from './stag-head.js'
 
 const {abs,sin,cos,max,hypot,PI}=Math
 const toFace=skull.clone().invert()
@@ -59,9 +59,36 @@ class CoatLighting extends PhysicalLightingModel {
     const up=cameraViewMatrix.mul(vec4(0,1,0,0)).xyz
     const height=positionViewDirection.negate().reflect(normalView).dot(up)
     const fresnel=edge.pow(5).mul(.975).add(.025)
-    const mirror=smoothstep(-.02,.34,height).mul(.93).add(.07).mul(fresnel).mul(this.cornea)
+    const sky=vec3(.69,.768,.84).mul(height.clamp().mul(.31).add(.76))
+    const earth=vec3(.193,.153,.104).mul(height.negate().clamp().mul(.79).add(.21))
+    const mirror=blend(earth,sky,smoothstep(-.109,.223,height)).mul(fresnel).mul(this.cornea)
     reflectedLight.indirectSpecular.addAssign(irradiance.mul(mirror))
   }
+}
+
+// Project the colour behind the dome in its own moving tangent frame.
+// The apparent depth is 2.7 mm at the centre, tapering to zero at the
+// limbus. Only the eye needs the radial fibres and soft pupil edge.
+function eyeColour(base,globe,footprint) {
+  return Fn(builder=>{
+    if(builder.material.isShadowPassMaterial)return vec3(1)
+    // Evaluate derivatives before the branch, as for the coat normal.
+    const view=parallaxDirection.xy.toVar(),pixel=footprint.toVar()
+    const result=base.toVar()
+    If(globe.greaterThan(.5),()=>{
+      const xy=uv().sub(view.mul(uv().dot(uv()).oneMinus().clamp().mul(.142)))
+      const r=xy.length(),pupil=xy.mul(vec2(19/10.7,19/3.4)).length()
+      const halfWidth=pixel.mul(1.37).add(.151).min(.47)
+      const open=smoothstep(halfWidth.oneMinus(),halfWidth.add(1),pupil)
+      const a=atan(xy.y.mul(1.6),xy.x.add(.00001))
+      const grain=a.mul(76).add(a.mul(21).sin().mul(2.4)).add(r.mul(8)).sin()
+      const fleck=a.mul(29).sub(r.mul(5)).sin().mul(.031).add(grain.mul(.059))
+      const colour=fleck.mul(smoothstep(.012,.065,pixel).oneMinus()).add(.69)
+      const iris=blend(vec3(.054,.092,.211),vec3(1,.94,.87).mul(colour),open)
+      result.assign(blend(iris,vec3(.094,.14,.223),smoothstep(.695,1.045,r)))
+    })
+    return result
+  })()
 }
 
 // All three levels use the same material graph and the same two pairs of
@@ -79,7 +106,7 @@ export function stagMaterial() {
   const free=lock.z.greaterThan(0)
   const optics=free.select(field.zw,lock.xy)
   const surface=free.select(vec2(.94,0),field.zw)
-  const grain=surface.x,mineral=surface.y.mul(2).clamp()
+  const grain=surface.x,mineral=smoothstep(.55,.99,surface.y)
   const fringe=optics.x.mul(free.select(lock.y.mul(.79).add(.24),float(.245)))
   const ear=optics.y.mul(free.select(float(.87),down.a))
   // Skin first, then let the free lengths hang as the throat turns
@@ -91,7 +118,14 @@ export function stagMaterial() {
   mat.castShadowPositionNode=free.select(vec3(0),positionLocal)
   // In thick fur some light reaches shaded fibres through their lit
   // neighbours. Keep the roots darker than the free ends under the jaw.
+  // The deep throat coat also receives light scattered across the
+  // shadow of the jaw. Carry this weight with the unposed surface.
+  const throat=varying(smoothstep(.531,.77,positionGeometry.x)
+    .mul(smoothstep(.975,1.085,positionGeometry.x).oneMinus())
+    .mul(smoothstep(.696,.933,positionGeometry.y))
+    .mul(smoothstep(1.412,1.596,positionGeometry.y).oneMinus()))
   const fill=smoothstep(.35,.91,optics.x).mul(free.select(lock.y.mul(.245).add(.132),float(.143)))
+    .add(throat.mul(smoothstep(.35,.73,optics.x)).mul(.461))
   mat.receivedShadowNode=Fn(([visibility])=>blend(visibility,float(1),fill))
   const margin=lock.x.sub(.5).abs().mul(.89)
   const tips=smoothstep(.15,1,lock.y).mul(.79)
@@ -104,28 +138,41 @@ export function stagMaterial() {
   const footprint=fwidth(uv()).length()
   const damp=wet.mul(field.g),amount=grain.mul(smoothstep(.011,.049,footprint).mul(-.63).add(1))
   const hard=texture(bone.map),ridges=texture(bone.normal)
+  // Hooves share the mineral tile, but retain their own smoother finish.
+  const rack=mineral.mul(smoothstep(.57,.74,field.r))
   // Half scale selects the pad in the spare channels of the antler
   // pair. Its pebble relief is independent of moisture and roughness.
   // Only the eyeball is this smooth.
-  const cornea=free.select(float(0),smoothstep(.116,.13,field.r).oneMinus())
+  const cornea=smoothstep(.116,.13,field.r).oneMinus()
+  const mirror=smoothstep(.133,.194,field.r).oneMinus()
   const pad=surface.y.mul(2).sub(1).abs().oneMinus()
-  mat.setupLightingModel=()=>new CoatLighting(fringe,ear,pad.mul(damp),cornea)
+  // The red channel is the height of each island of nasal skin. Its
+  // crown reflects the sky, the channels keep a rougher, darker film.
+  const crown=smoothstep(.727,.862,hard.r)
+  const exposed=pad.mul(smoothstep(.74,.97,field.r).oneMinus())
+  const film=exposed.mul(crown.mul(.39).add(.073).add(damp.mul(.63)))
+  mat.setupLightingModel=()=>new CoatLighting(fringe,ear,film,mirror)
   const pigment=blend(blend(fibre.rgb,hard.ggg,mineral),hard.rrr,pad)
   const relief=blend(blend(down.rgb,ridges.rgb,mineral),
     vec3(hard.a,ridges.a,1),pad)
-  mat.colorNode=blend(vec3(1),pigment.mul(255/211),amount).mul(damp.mul(-.689).add(1))
+  const base=blend(vec3(1),pigment.mul(255/211),amount).mul(damp.mul(-.689).add(1))
+  mat.colorNode=eyeColour(base,cornea,footprint)
   // A guard hair keeps its follicle normal when seen from the reverse
   // side. Undo the usual back-face flip on the two-sided strips.
   // Keep a small positive angle to the eye. A normal that points away
   // leaves the sheen term without a denominator and the pixel black.
-  const bent=normalMap(relief,vec2(amount.mul(.48).mul(damp.mul(-.48).add(1)))).mul(faceDirection)
+  const scale=blend(damp.mul(-.23).add(.48).add(rack.mul(.23)),float(.93),pad)
+  const bent=normalMap(relief,vec2(amount.mul(scale))).mul(faceDirection)
   mat.normalNode=bent.add(positionViewDirection.mul(float(.045).sub(bent.dot(positionViewDirection)).max(0))).normalize()
-  mat.roughnessNode=blend(field.r,float(.26),damp)
-  mat.sheenNode=vec3(.078,.059,.041).mul(mineral.oneMinus()).mul(grain).mul(damp.oneMinus())
+  const pores=exposed.mul(float(.163).sub(crown.mul(.256)))
+  mat.roughnessNode=blend(field.r,float(.26),damp).add(pores).clamp(.08,1)
+  mat.sheenNode=vec3(.078,.059,.041).mul(mineral.oneMinus()).mul(pad.oneMinus()).mul(grain).mul(damp.oneMinus())
   mat.sheenRoughnessNode=float(.72)
   // No highlight escapes from inside the nose, and little from the
   // dark lid margin, which would outline the eye in white.
-  mat.specularIntensityNode=free.select(float(1),smoothstep(.9,.985,field.r).oneMinus())
+  const specular=smoothstep(.9,.985,field.r).oneMinus().mul(mirror.mul(-.375).add(1))
+  mat.specularIntensityNode=free.select(float(1),specular.mul(blend(float(1),crown.mul(.55).add(.24),pad))
+    .mul(rack.mul(-.68).add(1)))
   return {mat,wet,fall}
 }
 
@@ -148,8 +195,14 @@ function trunk(c,p,n,region,level) {
     .lerp(tint.set(0x47372d),cape)
     .lerp(tint.set(0x271f1a),breast*.91)
   const blade=x-.456+.64*(y-.941)
-  c.multiplyScalar(1-.23*bell((blade+.143)/.056,(y-1.026)/.161)+.16*bell(blade/.082,(y-1.078)/.136)
-    -.24*bell((x+.236)/.058,(y-.884)/.152)+.118*bell((x+.479)/.136,(y-.86)/.204))
+  const flank=x+.236+.39*(y-.937)+.019*down
+  const hide=1-.23*bell((blade+.143)/.056,(y-1.026)/.161)+.16*bell(blade/.082,(y-1.078)/.136)
+    -.24*bell((x+.236)/.058,(y-.884)/.152)+.118*bell((x+.479)/.136,(y-.86)/.204)
+  const mantle=1-.113*bell((blade+.143)/.091,(y-1.026)/.161)+.12*bell(blade/.108,(y-1.078)/.136)
+    -.098*bell(flank/.119,(y-.884)/.152)+.096*bell((x+.479)/.152,(y-.86)/.204)
+  // Guard hairs sample all three corners of the parent face. Leave
+  // room for the longest face above the lower leg and its free tips.
+  c.multiplyScalar(mix(hide,mantle,muscleMask(p)*smooth(.736,.815,y)))
   c.lerp(tint.set(0x685441),.64*smooth(1.154,1.598,y)*smooth(.025,.096,l)*cape)
     .lerp(tint.set(0x31271e),.57*smooth(.121,.014,l)*cape)
     .lerp(tint.set(0x2d251f),spine*(.77+.16*patches))
@@ -180,20 +233,17 @@ function trunk(c,p,n,region,level) {
   return clamp(splash+.72*mud)
 }
 
-function mask(c,p) {
+function mask(c,p,wing) {
   const {x,y,z}=p,l=abs(z)
   const eye=eyeRadius(p)
-  const pit=bell((x-.199)/.021,(y-.003+.62*(x-.199))/.0055)
+  const groove=y-glandLine(x)
+  const pit=glandDepth(x)*(.73*bell(groove/.00128,0)+.27*bell(groove/.0051,0))
   const lip=mouth(x),chin=smooth(-.035,-.077,y)*smooth(.145,.31,x)
   const white=bell((x-.349)/.051,(y+.032)/.019)
   const rim=bell((eye-1.385+.132*mottling(p,94)+.076*sin(152*x+81*y))/.455,0)
   const lips=bell((abs(y-lip)-.009)/.0071,(x-.346)/.061)
   const sweep=bell((x-.207)/.109,(y+.022+.192*(x-.15))/.016)
-  // The naked pad runs back over each nostril and narrows to the middle
-  // of the upper lip. Fur covers the sides of the lip below the wings.
-  const edge=x-.16*max(0,l-.012)*smooth(.0,.03,y)-.021*smooth(.021,.045,l)*smooth(.004,-.026,y)
-    +.1*Math.min(0,y+.01)+.0034*mottling(p,210)
-  const nose=smooth(.384,.3965,edge)*smooth(lip-.001,lip+.007,y)
+  const nose=max(wing,nosePad(p,.0037*mottling(p,210)))
   const seal=smooth(.006,.001,abs(y-lip))*smooth(.254,.289,x)
   c.set(0x654e3b).lerp(tint.set(0x3c3029),.77*smooth(.068,.01,l)*smooth(-.03,.024,y))
     .lerp(tint.set(0x302620),.67*bell((x-.082)/.083,l/.057)*smooth(.038,.082,y))
@@ -205,16 +255,16 @@ function mask(c,p) {
     .lerp(tint.set(0x96795a),.374*smooth(2.67,1.23,eye))
     .lerp(tint.set(0xe2d2b5),.2115*rim*(.48+.52*smooth(.184,.164,x)))
     .lerp(tint.set(0x201916),.9*smooth(1.17,.83,eye+.05*mottling(p,120)))
-    .lerp(tint.set(0x36231c),.72*pit)
-    .lerp(tint.set(0x2a211e),smooth(.337,.408,x)*.67)
-    .lerp(tint.set(0xe8dbc4),.87*smooth(-.047,-.071,y)*smooth(.233,.35,x))
-    .lerp(tint.set(0xf0dfc2),.89*lips)
-    .lerp(tint.set(0x272223),nose)
-    .lerp(tint.set(0x3a3230),.5*nose*bell((edge-.398)/.008,(y-.03)/.013))
-    .lerp(tint.set(0x151112),nose*smooth(.005,-.032,y))
+    .lerp(tint.set(0x281a14),.88*pit)
+    .lerp(tint.set(0x392b24),smooth(.337,.408,x)*.43)
+    .lerp(tint.set(0xeadcc4),.94*smooth(-.043,-.064,y)*smooth(.233,.35,x))
+    .lerp(tint.set(0xdec197),.41*bell((x-.389)/.04,(y+.026)/.019))
+    .lerp(tint.set(0xf0dfc2),.82*lips)
+    .lerp(tint.set(0x2c2524),nose)
+    .lerp(tint.set(0x161316),nose*smooth(.005,-.032,y))
     .multiplyScalar(1-.48*nose*bell(l/.0047,(y+.023)/.018))
     .lerp(tint.set(0x180f10),seal)
-  return max(nose,seal)
+  return nose
 }
 
 // A chart follows the growth direction of each tract. The two sides
@@ -268,7 +318,8 @@ function paint(g,geo) {
       }
       case 'face':case 'pedicle':case 'lid':case 'wing':case 'nostril': {
         const inner=part==='nostril',wing=part==='wing'
-        const bare=wing||inner?1:mask(c,q)
+        const depth=g.alar[i]??1
+        const bare=inner?1:mask(c,q,wing?smooth(-.036,.227,depth):0)
         const nape=g.nape[i]??0
         if(nape){
           // The pigment of the neck runs up over the jaw in soft tongues.
@@ -276,14 +327,18 @@ function paint(g,geo) {
           c.lerp(under,clamp(smooth(.02,.83,nape+.13*mottling(p,19)+.07*mottling(p,47))))
           areas[i]=nape>.46?'nape':'cheek'
         }
-        if(wing)c.set(0x272223).lerp(tint.set(0x181415),smooth(.017,-.014,q.y))
-        if(inner)c.set(0x050304)
+        // A little light reaches the lower wall under the overhanging
+        // rim. The distant wall spans the lip and recess in one row.
+        if(inner){
+          const shade=depth+.086*smooth(-.004,.012,q.y)
+          c.set(0x392d29).lerp(tint.set(0x0d0809),smooth(.54,g.count(.91,.97,1),shade))
+        }
         scatter=mix((.122+.27*smooth(.031,.107,q.y))*(1-bare),.72,nape)
         // Wrap the pores around both wings without a pole at the tip.
-        const pad=wing||inner?1:smooth(.36,.39,q.x)
-        u=mix(8.24*q.x,3.41+12*(q.x-.39)-12.9*q.y,pad)
+        const pad=smooth(.377,.416,q.x)
+        u=mix(8.24*q.x,3.41+10*(q.x-.39)-15.3*q.y,pad)
         v=mix(-.886*Math.atan2(abs(q.z),q.y+.02)+.054*sin(q.x*41+z*28),
-          -16.95*q.z*(1+7.75*(.422-q.x)),pad)
+          -18.3*abs(q.z)*(1+8.7*(.422-q.x))+.043*sin(z*63+q.y*36),pad)
         if(part==='pedicle'){
           // Start in the chart of the forehead and turn up the stalk.
           const up=smooth(.05,.1,q.y)
@@ -293,11 +348,14 @@ function paint(g,geo) {
         }
         const wick=.011*mottling(q,84)+.007*mottling(q,174)
         const lower=smooth(-.001,-.017,q.y+.29*wick)
-        rough=inner?1:mix(.762,mix(.5,.219,lower),bare)
+        rough=inner?mix(.653,1,smooth(.45,.81,depth)):mix(.762,mix(.526,.237,lower),bare)
         const film=lower*smooth(.001,.009,abs(q.y-mouth(q.x)))
-        wet=inner?0:smooth(.274,.384,q.x+wick)*mix(smooth(.042,-.018,q.y+wick),.37*film,bare)
+        const chin=smooth(-.043,-.069,q.y)
+        wet=inner?0:smooth(.274,.384,q.x+wick)*mix(smooth(.042,-.018,q.y+wick)*(.76-.29*chin),.37*film,bare)
         bone=.5*bare
-        grain=inner?.137:1-.108*bare
+        grain=inner?.36*smooth(.83,.47,depth):1-.044*bare
+        // The fine down on the mobile fold runs out at the wet edge.
+        if(part==='lid')grain=.47+.53*smooth(.637,1.16,eyeRadius(q))
         break
       }
       case 'ear':case 'earInside': {
@@ -319,20 +377,26 @@ function paint(g,geo) {
         break
       }
       case 'tine':case 'beam':case 'burr':case 'pearl': {
-        const [t,a,r,relief]=g.antler[i]??[0,0,.03,0],main=part==='beam'
-        const wear=smooth(main?.827:.681,.992,t+.016*sin(3*a+7*t))
-        const high=.178+.115*cos(6*a+.7*sin(13*t))+.173*t+.97*relief
-        c.set(part==='pearl'?0x6a5139:part==='burr'?0x39291e:0x3c2a1e)
-          .lerp(tint.set(0x896544),clamp(high))
-          .multiplyScalar(1+2.17*relief)
-          .lerp(tint.set(0x987653),.485*smooth(.45,.853,t))
-          .lerp(tint.set(0xe4d5b6),wear)
+        const [t,a,,relief,origin=0,web=0]=g.antler[i]??[0,0,0,0],main=part==='beam'
+        const stain=mottling(p,9),chalk=mottling(p,38)
+        const wear=smooth(main?.843:.713,.984,t+.021*sin(3*a+7*t)+.041*chalk)
+        const ridge=.5+.5*cos(6*a+.65*sin(11*t)+.53*sin(3*a))
+        const grey=clamp(.19+.49*stain+.23*chalk+.28*t+.16*ridge)
+        c.set(part==='pearl'?0x59483a:part==='burr'?0x37291f:0x37251c)
+          .lerp(tint.set(0x81796a),grey*.69)
+          .multiplyScalar(clamp(.76+ridge*.34+3.46*relief+.24*chalk,.29,1.58))
+          .lerp(tint.set(0xa2947e),.39*smooth(.4,.884,t+.12*stain))
+          .lerp(tint.set(0xe0d5bb),wear)
         if(g.antler[i]){
-          u=t*(main?6.26:1.946)
-          v=abs(PI-a)*r*8.39
+          // Keep the angular coordinate stable as a beam tapers. A
+          // radius-dependent chart pulls long grooves across the fork.
+          u=2.56*origin+t*(main?2.56:.87)+.016*sin(2*a)
+          v=abs(PI-a)*(main?.246:.162)+.031*sin(4*a+6*t)+.016*cos(8*t-a)
         }else{u=x*15+y*6;v=z*14+y*9}
-        rough=.761-.3*wear
-        grain=.99-.72*wear
+        rough=.934-.104*wear+.031*chalk
+        // The beam and tine meet at different angles. Let the grooves
+        // fade into the smooth web instead of crossing it sideways.
+        grain=(1-.81*wear)*(1-.73*web)
         bone=1
         break
       }
@@ -345,12 +409,10 @@ function paint(g,geo) {
         c.set(i%7?0x57463c:0x9d8265)
         grain=0
         break
-      case 'gland':case 'rim':case 'lash':case 'glint':case 'iris':case 'pupil':case 'sclera': {
-        const iris=part==='iris'
-        c.set(iris?0x24150d:part==='glint'?0xfff9df:part==='gland'?(g.level?0x5b4634:0x33261f):
-          part==='sclera'?0x0e0a09:part==='pupil'?0x050506:ink)
-        if(iris)c.multiplyScalar(.96+.2*cos(x*3264+y*2119))
-        rough=part==='gland'?.72:part==='lash'?.65:part==='rim'?.95:.108
+      case 'rim':case 'waterline':case 'lash':case 'glint':case 'iris':case 'pupil':case 'sclera': {
+        c.set(part==='glint'?0xbac7cd:part==='waterline'?0x211515:
+          part==='lash'||part==='rim'?ink:0x301e13)
+        rough=part==='lash'?.69:part==='rim'?.95:part==='waterline'?.154:part==='glint'?.186:.108
         grain=0
         u=q.x*11;v=q.y*11
         break
@@ -363,6 +425,19 @@ function paint(g,geo) {
     uv.setXY(i,u+.038*sin(5*v),v+.026*cos(3*u+v))
     coat.setXYZW(i,rough,wet,grain,bone)
     tuft.setXY(i,scatter,thin)
+  }
+  // The foot of each boss takes the stain and normal of the beam it
+  // grew from. Leave a small worn crown on the outward-facing end.
+  for(const [anchor,first,tip] of g.pearls){
+    under.fromBufferAttribute(color,anchor)
+    q.fromBufferAttribute(normal,anchor)
+    for(let i=first;i<=tip;i++){
+      const raised=i===tip?1:(i-first)%2&&tip-first>6?.55:0
+      c.fromBufferAttribute(color,i).lerp(under,.88-.48*raised)
+      color.setXYZ(i,c.r,c.g,c.b)
+      n.fromBufferAttribute(normal,i).lerp(q,.39-.25*raised).normalize()
+      normal.setXYZ(i,n.x,n.y,n.z)
+    }
   }
   geo.setAttribute('color',color).setAttribute('uv',uv).setAttribute('coat',coat).setAttribute('tuft',tuft)
   return areas
@@ -395,15 +470,16 @@ function unfold(g,geo) {
     normal.setXYZ(i,p.x,p.y,p.z)
   }
   posed.dispose()
+  return skin
 }
 
 export function coatStag(g) {
   const geo=g.finish()
-  unfold(g,geo)
+  const raised=unfold(g,geo)
   const regions=paint(g,geo)
   blendFace(g,geo)
   combCheek(geo,regions,g,g.count(160,60,25))
   combTrunk(geo,regions,g.count(17,8,3))
-  growHair(geo,regions,g)
+  growHair(geo,regions,g,raised)
   return geo
 }

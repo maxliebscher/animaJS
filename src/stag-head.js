@@ -25,6 +25,24 @@ export const mouth=x=>-.053+.012*smooth(.276,.406,x)-.002*bell((x-.337)/.032,0)
 export const eyeRadius=({x,y})=>Math.hypot((x-.15)/.033,(y-.021+.087*(x-.15))/.021)
 const jawWeight=(x,y)=>smooth(-.004,-.043,y-mouth(x))*smooth(.031,.158,x)*smooth(.418,.398,x)
 
+// The hair line dips between the wings (Mohr, 1918, fig. 3). Only
+// a narrow, damp cleft reaches the upper lip at the midline.
+export function nosePad({x,y,z},noise=0) {
+  const side=abs(z)
+  const top=.031-.013*smooth(.022,.056,side)-.01*max(0,1-side/.026)
+  const bottom=-.0385+.0305*smooth(.018,.049,side)
+  return smooth(.395,.411,x+noise)*smooth(top+.007,top-.004,y-noise)
+    *smooth(bottom-.006,bottom+.003,y+.64*noise)
+}
+
+// From the inner canthus down the shallow sulcus into the preorbital
+// pouch. The same curve guides the skin, the pigment and the hairs.
+export function glandLine(x) {
+  const t=clamp((x-.174)/.044)
+  return .0152-.027*t-.0019*sin(TAU*t)
+}
+export const glandDepth=x=>smooth(.173,.193,x)*smooth(.22,.203,x)
+
 function width([x,lo,hi,r],y) {
   const h=clamp(2*(y-lo)/(hi-lo)-1,-1,1)
   const orbit=bell((x-.15)/.023,(y-.021)/.013)
@@ -140,7 +158,20 @@ function cranium(g) {
       const v=k<seam?(seam-k)/seam:(k-seam)/(sides-seam)
       const compressed=(k<seam?-line:PI-line)*pow(v,1.38)
       const a=mix(k*PI/sides,line+compressed,soft)
-      const y=mix(lo,hi,.5+.5*cos(a)),z=s*width(row,y)
+      let y=mix(lo,hi,.5+.5*cos(a)),fold=0
+      // Draw the existing cheek rows together on either side of the
+      // gland. Its upper lip is fuller than the lower one. Both run
+      // back into the cheek before reaching the end of the groove.
+      const bank=g.count(13,7,4)-k,d=abs(bank)
+      if(x>.165&&x<.231&&d<4){
+        const pull=smooth(.165,.18,x)*smooth(.231,.214,x)
+        const offset=[0,.00164,.0057,.014][d]*(1+.58*g.level)
+        const f=[1,1,.86,.54][d]*g.count(1,.78,.26)*pull
+        y=mix(y,glandLine(x)+Math.sign(bank)*offset,f)
+        fold=(bank===0?-.00144:bank===1?.00052:bank===-1?.00021:0)
+          *g.count(1,.52,.17)*glandDepth(x)
+      }
+      const z=s*(width(row,y)+fold)
       const cleft=.0024*smooth(.39,.426,x)*bell(z/.0067,(y+.022)/.023)
       const p=face(x-cleft,y,z)
       if(!u){ring.push(g.vertex(p,blend(HEAD,JAW,jawWeight(x,y))));continue}
@@ -204,9 +235,14 @@ function nostril(g,s,last,angles,join) {
     for(let j=0;j<angles.length;j++){
       // The opening narrows towards the cheek and rolls around the nose.
       const a=angles[j],u=radius*cos(a),v=radius*sin(a)
+      // The forward rim keeps the end of the measured snout. Behind
+      // it the upper lip curls down around a narrow, lateral tail.
+      const tail=smooth(.12,-.97,u),roll=smooth(.14,.79,t)
       const adj=relief*.71-.0065*u*u-.0012*v*v
-      const x=.418+.016*u+adj,z=.046-.0175*u+adj
-      const y=.0045+.0052*u-.0118*u*u+.0148*v*(1+.58*u)+s*.00052
+      const x=.418+.016*u+adj-.0032*tail
+      const z=.046-.0175*u+adj+tail*(.0011-.0016*roll)
+      const turn=.0048*bell((u+.18)/.327,(v+.63)/.72)*smooth(.98,.51,t)*smooth(.72,.32,u)-.0021*tail*tail
+      const y=.0045+.0052*u-.0118*u*u+.0148*v*(1+.58*u-.045*tail)+s*.00052+turn
       const p=face(x,y,s*z)
       if(i===0&&g.level===0){
         p.lerp(vec().fromArray(g.pos,3*last[j]),.51)
@@ -214,6 +250,7 @@ function nostril(g,s,last,angles,join) {
         const base=faceAt(q.x,q.y,s)
         if(s*(base.z-p.z)>0)p.lerp(base,.87)
       }
+      g.alar[g.pos.length/3]=t
       ring.push(g.vertex(p,HEAD))
     }
     if(i<g.count(2,1,1))join.push(...ring)
@@ -251,23 +288,7 @@ function roundPad(g,first,join) {
   }
 }
 
-function muzzle(g,s){
-  g.mark('gland')
-  // A slit between two raised lips of skin. Its floor lies in the
-  // hollow of the lacrimal bone and the lips meet at either end.
-  let prev
-  const segments=g.count(14,7,4),relief=[.0013,.0017,.0034,-.0014]
-  for(let i=0;i<=segments;i++) {
-    const t=i/segments,x=.1765+.045*t,y=.0155-.0285*t-.0025*sin(t*PI)
-    const swell=sin(PI*t)**.8,w=.0004+.0052*swell*(1-.35*t),row=[]
-    for(let k=-3;k<=3;k++){
-      const n=abs(k)
-      g.mark(n<2?'gland':'lid')
-      row.push(g.vertex(faceAt(x,y+w*[0,.34,.8,1.5][n]*Math.sign(k),s,relief[n]*(n===3?1:swell)-.0012*(1-swell)),HEAD))
-    }
-    if(prev)g.bridge(prev,row,s>0,false)
-    prev=row
-  }
+function whiskers(g,s){
   if(g.level===2)return
   g.mark('whisker')
   const count=g.count(21,8)
@@ -283,48 +304,67 @@ function muzzle(g,s){
   }
 }
 
+// A 0.56 mm rise above the globe at the apex. Both height and slope
+// join the sphere continuously at the edge, including during a blink.
+const globe=.026,aperture=.019,rise=.00056
 function orbit(g,i) {
   const s=i?1:-1,c=eye(s),{u,v,n}=eyeFrame(s)
   const at=(x,y,z)=>c.clone().addScaledVector(u,x).addScaledVector(v,y).addScaledVector(n,z)
-  const radius=.026,steps=g.count(28,16,9)
+  const steps=g.count(28,16,9)
   // Concentric sections on a corneal dome. The pupil is elongated in
   // the local horizon, independently of the direction of the snout.
   let last
   const iris=[[.0258,.0258],[.0236,.0236],[.0212,.0212],[.019,.019],[.0165,.0165],[.0135,.0125],
-    [.0116,.007],[.011,.0037],[.0107,.0034],[.007,.0022]]
+    [.0116,.007],[.0107,.0034],[.006,.0021]]
   for(let k=0;k<iris.length;k++){
-    if(g.level===2&&[1,3,5,6,9].includes(k))continue
+    if(g.level===2&&[1,3,5,6,8].includes(k))continue
     const [a,b]=iris[k],ring=[]
-    g.mark(k<4?'sclera':k<8?'iris':'pupil')
+    g.mark(k<4?'sclera':k<7?'iris':'pupil')
     for(let j=0;j<steps;j++){
       const d=j*TAU/steps,x=a*cos(d),y=b*sin(d)
-      ring.push(g.vertex(at(x,y,sqrt(radius*radius-x*x-y*y)),IRIS+i))
+      const r2=x*x+y*y,z=sqrt(globe*globe-r2),dome=max(0,1-r2/(aperture*aperture))
+      const slope=1/z+4*rise*dome/(aperture*aperture)
+      const normal=n.clone().addScaledVector(u,x*slope).addScaledVector(v,y*slope).normalize()
+      const id=g.vertex(at(x,y,z+rise*dome*dome),IRIS+i)
+      g.cornea.push([id,x/aperture,y/aperture,normal])
+      ring.push(id)
     }
     if(last)g.bridge(last,ring,s<0)
     last=ring
   }
-  g.cap(last,at(0,0,radius),IRIS+i,s<0)
-  const rows=g.count(13,5,3),cols=g.count(30,16,8)
+  g.cornea.push([g.pos.length/3,0,0,n])
+  g.cap(last,at(0,0,globe+rise),IRIS+i,s<0)
+  // Keep the spacing at the wet edge and upper fold. The remaining
+  // rows turn under the cheek, where the skin hides the extra samples.
+  const rows=g.count([0,1,2,3,4,5,6,8,10,13],[0,1,2,3,4,5],[0,1,2,3]),cols=g.count(30,16,8)
+  // The nasal corner of the eye disappears into the face sooner than
+  // the outer one. Taper both lid margins before they enter the skin.
+  const opening=a=>(1-.58*a*a)*(1-smooth(a>0?.455:.72,a>0?.854:1,abs(a)))
+  const slope=a=>-.15*a-.129*smooth(.39,.91,a)
   for(const sign of [-1,1]){
     const bone=LID+2*i+(sign<0?1:0)
     let prev
-    for(let k=0;k<=rows;k++){
-      const ring=[],t=k/rows
-      g.mark(t<.19?'rim':'lid')
+    const lower=sign<0&&g.level<2
+    for(const k of lower?[0,.021*rows.at(-1),...rows.slice(1)]:rows){
+      const ring=[],t=k/rows.at(-1)
+      g.mark(lower&&t<.023?'waterline':t<(lower?.115:.19)?'rim':'lid')
       for(let j=0;j<=cols;j++){
-        const a=2*j/cols-1,x=.0249*a
+        const a=2*j/cols-1,corner=smooth(.74,1,abs(a)),x=(.0249+.00083*corner)*a
         const height=sqrt(.02675**2-x*x),open=sign>0?.47:-.43
-        const theta=open*(1-.67*a**4)-.15*a+sign*.69*t
+        const theta=open*opening(a)+slope(a)+sign*.69*t
         // The rim stands on the eye with a visible edge. The upper lid
         // is thicker and folds once more below the ridge of the brow.
-        const thick=(sign>0?.0031:.0019)*smooth(0,.17,t)*smooth(1,.72,abs(a)),fold=(sign>0?.0023:.001)*bell((t-.46)/.13,0)
-        const r=height+thick-fold
+        const thick=(sign>0?.0031:.0019)*smooth(0,.17,t)*smooth(.968,.63,abs(a))
+        const fold=(sign>0?.0023:.001)*bell((t-.46)/.13,0)
+        const bead=lower&&t<.023?(k?.00018:-.00022)*opening(a)*(.81+.19*sin(9*a+s)):0
+        const r=height+thick-fold+bead
         const y=r*sin(theta),z=r*cos(theta)+.0012*sin(PI*t)
         const p=at(x,y,z)
         // Blend the lid back onto the bony orbital margin.
         const q=at(.042*a,sign*(.012+.023*sqrt(1-a*a)),.011).applyMatrix4(inverse)
         p.lerp(faceAt(q.x,q.y,s,-.0045),smooth(.16,1,t))
-        if(t>.18)g.margins.push([g.pos.length/3,smooth(.145,.425,t)])
+        const join=max(smooth(.145,.425,t),.86*smooth(.67,.858,a),.63*smooth(-.79,-.978,a))
+        if(join)g.margins.push([g.pos.length/3,join])
         ring.push(g.vertex(p,blend(bone,HEAD,smooth(.15,.82,t))))
       }
       if(prev)g.bridge(prev,ring,sign*s<0,false)
@@ -332,22 +372,32 @@ function orbit(g,i) {
     }
     if(sign>0&&g.level<2){
       g.mark('lash')
-      const count=g.count(34,12)
-      for(let j=0;j<count;j++){
-        const a=j/count*1.77-.91,x=.0249*a,theta=.475*(1-.67*a**4)-.15*a
-        const r=sqrt(.02675**2-x*x)+.0022*smooth(1,.72,abs(a))
-        const p=at(x,r*sin(theta),r*cos(theta))
-        const width=.00034+.000079*cos(j*22.38)
-        const b=g.vertex(p.clone().addScaledVector(u,-width),bone)
+      const groups=g.level?[2,3,2,3,2]:[2,3,4,2,4,3,2,4,3,3,2,2]
+      for(let j=0;j<groups.length;j++)for(let k=0;k<groups[j];k++){
+        const spread=k-(groups[j]-1)/2
+        const a=1.54*(j+.45+.21*sin(4.4*j+s))/groups.length-.91+.026*spread
+        const x=.0249*a,theta=.47*opening(a)+.033+slope(a)
+        const r=sqrt(.02675**2-x*x)+.00129*smooth(1,.72,abs(a))
+        const p=at(x,r*sin(theta),r*cos(theta)),wave=sin(14.1*j+3.4*k+s)
+        const len=(.0118+.0022*wave+.0016*cos(9*j))*(1-.42*a*a)
+        const sweep=-.32+.41*a+.074*spread
+        const width=(g.level?.00044:.00027)+.000063*wave
+        const root=g.vertex(p.clone().addScaledVector(u,-width),bone)
         g.vertex(p.clone().addScaledVector(u,width),bone)
-        g.vertex(p.addScaledVector(n,.0105+.004*cos(15*j)).addScaledVector(v,-.0015+.0025*sin(j*7)).addScaledVector(u,-.004+.005*a),bone)
-        g.tri(b,b+1,b+2,s<0)
+        if(!g.level){
+          const mid=p.clone().addScaledVector(n,.49*len).addScaledVector(v,-.167*len).addScaledVector(u,.44*sweep*len)
+          g.vertex(mid.clone().addScaledVector(u,-width*.62),bone)
+          g.vertex(mid.addScaledVector(u,width*.62),bone)
+          g.bridge([root,root+1],[root+2,root+3],s<0,false)
+        }
+        const tip=g.vertex(p.addScaledVector(n,len).addScaledVector(v,(-.25+.108*wave)*len).addScaledVector(u,sweep*len),bone)
+        g.tri(tip-2,tip-1,tip,s<0)
       }
     }
   }
   g.mark('glint')
-  g.tube([[...at(.005,.0066,.02442).toArray(),.00068],
-    [...at(.005,.0066,.02508).toArray(),.00061]],1,g.count(9,6,4),EYE+i)
+  g.tube([[...at(.005,.0066,.02479).toArray(),.00049],
+    [...at(.005,.0066,.02528).toArray(),.00038]],1,g.count(9,6,4),EYE+i)
 }
 
 // A curled leaf with a rolled rim. Both sides share the edge and the
@@ -387,9 +437,12 @@ function pinna(g,i) {
 
 export function buildHead(g) {
   cranium(g)
+  // The gland now lies in the cheek. Keep its landmark at the end of
+  // the closed skin, before the separate whiskers and eye surfaces.
+  g.mark('gland')
   for(let i=0;i<2;i++){
     const s=i?1:-1
-    muzzle(g,s)
+    whiskers(g,s)
     orbit(g,i)
     pinna(g,i)
     antlers(g,s)
@@ -400,10 +453,17 @@ export function buildHead(g) {
 // actual cheek and forehead triangles. Match the interpolated skin at
 // the join while leaving the wet rim and moving edge free to blink.
 export function blendFace(g,geo) {
-  const {normal,position,color}=geo.attributes
+  const {normal,position,color,uv}=geo.attributes
+  // An area-weighted vertex normal would pinch at the long pupil
+  // triangles and put a second, stationary lens in the reflection.
+  for(const [i,x,y,slope] of g.cornea){
+    normal.setXYZ(i,slope.x,slope.y,slope.z)
+    uv.setXY(i,x,y)
+  }
   const part=g.regions.findIndex(region=>region.name==='face')
   const start=g.regions[part].start,end=g.regions[part+1].start
-  const index=geo.index.array,first=index.findIndex(i=>i>=start)
+  // The first face vertex can be the last corner of a collar triangle.
+  const index=geo.index.array,first=3*Math.floor(index.findIndex(i=>i>=start)/3)
   const tri=new Triangle(),p=vec(),near=vec(),weights=vec(),tmp=vec(),result=vec()
   for(const [i,amount] of g.margins){
     if(!amount)continue

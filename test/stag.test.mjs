@@ -1,15 +1,16 @@
 import test,{after} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {isDeepStrictEqual} from 'node:util'
 import {Group,Material,Matrix4,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {animalLibrary,disposeAnimalLibrary,makeSurface} from '../src/index.js'
 import {makeRedStag,makeStagMotion,drinkingDuration,redStag} from '../src/stag.js'
 import {buildBody} from '../src/stag-body.js'
-import {buildHead,mouth} from '../src/stag-head.js'
+import {buildHead,eyeRadius,glandLine,mouth} from '../src/stag-head.js'
 import {antlers,rack} from '../src/stag-rack.js'
 import {Skin} from '../src/stag-shape.js'
-import {HEAD,EAR,EYE,LEG,NAPE,legs,neck,skull,ear} from '../src/stag-skeleton.js'
+import {HEAD,EAR,EYE,IRIS,LID,LEG,NAPE,legs,neck,skull,ear,eye,eyeFrame} from '../src/stag-skeleton.js'
 import {makeShot} from '../example/stag.js'
 import {coatTiles} from '../src/groom.js'
 
@@ -86,6 +87,37 @@ test('all five branches join the beam in one closed, outward surface on either s
   }
 })
 
+test('antlers stay matt from the pearled base to the pale tips',()=>{
+  const p=new Vector3(),q=new Vector3()
+  for(const [level,{mesh}] of subject().levels.slice(0,3).entries()){
+    const g=new Skin(level)
+    buildBody(g)
+    buildHead(g)
+    const {color,coat,position}=mesh.geometry.attributes
+    let light=0,dark=0,tips=0,bases=0
+    for(let i=0;i<g.antler.length;i++){
+      if(!g.antler[i])continue
+      assert.ok(coat.getX(i)>.77)
+      const t=g.antler[i][0]
+      if(t===1){light+=color.getY(i);tips++}
+      if(t<.36){dark+=color.getY(i);bases++}
+    }
+    assert.ok(tips>=12&&bases>0&&light/tips>5*dark/bases)
+    if(level===2)continue
+    const burrs=[0,0],beams=[0,0]
+    for(const [anchor,first,tip] of g.pearls){
+      p.fromBufferAttribute(position,anchor)
+      const side=Number(p.z>0)
+      if(g.antler[anchor]){
+        assert.ok(g.antler[anchor][0]<.57)
+        beams[side]++
+      }else burrs[side]++
+      assert.ok(first>anchor&&p.distanceTo(q.fromBufferAttribute(position,tip))<.008)
+    }
+    assert.ok(burrs.every(n=>n>=16)&&beams.every(n=>n>10))
+  }
+})
+
 test('only the solid skin casts shadows and every free strip receives them',()=>{
   for(const {mesh} of subject().levels.slice(0,3)){
     const {tuft}=mesh.geometry.attributes,index=mesh.geometry.index.array
@@ -158,6 +190,27 @@ test('long hanging locks and short, wet jaw tufts are present at each distance',
   }
 })
 
+test('hanging tips break up the lower chest across all three levels',()=>{
+  const stag=subject(),p=new Vector3()
+  for(let level=0;level<3;level++){
+    stag.setLevel(level)
+    const pose=stag.drinking(4.8),{mesh}=stag.levels[level]
+    const {position,tuft}=mesh.geometry.attributes
+    // Five adjacent 55 mm spans of the alert profile. At full lift
+    // the free-end displacement is purely lateral.
+    const low=Array(5).fill(Infinity)
+    for(let i=0;i<position.count;i++){
+      if(!tuft.getZ(i)||tuft.getY(i)<.85)continue
+      mesh.applyBoneTransform(i,p.fromBufferAttribute(position,i)).applyMatrix4(pose.matrix)
+      const k=Math.floor((p.x-.56)/.055)
+      if(k>=0&&k<5&&Math.abs(p.z)<.18&&p.y>.5)low[k]=Math.min(low[k],p.y)
+    }
+    assert.ok(low.every(y=>y<.65),'uncovered brisket at level '+level)
+    between(Math.max(...low)-Math.min(...low),.028,.105,'lower outline')
+  }
+  stag.setLevel(0)
+})
+
 test('close throat locks taper into two free tips of unequal length',()=>{
   const {geometry}=subject().levels[0].mesh
   const {position,tuft}=geometry.attributes
@@ -220,6 +273,36 @@ test('the leg sockets and lower joints have a closed consistently wound skin',()
       }
     }
     assert.equal(edges.size,0,'open edge at the cheek')
+  }
+})
+
+test('the coat softens the haunch and shoulder without moving the skin or smoothing the legs',()=>{
+  const p=new Vector3(),a=new Vector3(),b=new Vector3()
+  for(let level=0;level<3;level++){
+    const g=new Skin(level)
+    buildBody(g)
+    const bare=g.finish(),skin=bare.attributes
+    const {position,normal}=subject().levels[level].mesh.geometry.attributes
+    assert.ok(skin.position.array.every((x,i)=>position.array[i]===x))
+    for(let i=0;i<skin.position.count;i++)if(position.getY(i)<.65){
+      assert.ok(a.fromBufferAttribute(normal,i).equals(b.fromBufferAttribute(skin.normal,i)))
+    }
+    // Measure the sharp folds on the original mesh edges. The broad
+    // turn of the muscle dominates the mean at the coarsest level.
+    const turn=(attr,j,k)=>a.fromBufferAttribute(attr,j).angleTo(b.fromBufferAttribute(attr,k))
+    const p90=angles=>angles.sort((x,y)=>x-y)[Math.floor(.9*(angles.length-1))]
+    for(const [lo,hi] of [[-.552,-.383],[.19,.368]]){
+      const raw=[],coated=[]
+      for(let i=0;i<g.indices.length;i+=3)for(let k=0;k<3;k++){
+        const j=g.indices[i+k],l=g.indices[i+(k+1)%3]
+        p.fromBufferAttribute(position,j)
+        if(p.x<lo||p.x>hi||p.y<.82||p.y>1.085||Math.abs(p.z)<.129)continue
+        raw.push(turn(skin.normal,j,l))
+        coated.push(turn(normal,j,l))
+      }
+      assert.ok(p90(coated)<.75*p90(raw),'sharp fold at level '+level+' near '+lo)
+    }
+    bare.dispose()
   }
 })
 
@@ -393,6 +476,99 @@ test('the nose pad is moist above and wet at the lower edge',()=>{
   assert.ok(dry>40&&wet>40)
 })
 
+test('bare skin stops above the wings and the nasal walls turn inward into shadow',()=>{
+  const q=new Vector3()
+  for(const [level,{mesh}] of subject().levels.slice(0,3).entries()){
+    const {position,coat,color}=mesh.geometry.attributes
+    const g=new Skin(level)
+    buildBody(g)
+    buildHead(g)
+    const first=g.regions.find(r=>r.name==='face').start
+    const last=g.regions.find(r=>r.name==='gland').start
+    let high=-1,centre=-1,pale=0
+    for(let i=first;i<last;i++){
+      q.fromBufferAttribute(position,i).applyMatrix4(local)
+      if(q.x<.35)continue
+      if(coat.getW(i)>.49){
+        high=Math.max(high,q.y)
+        if(Math.abs(q.z)<.006)centre=Math.max(centre,q.y)
+      }
+      if(q.x>.367&&q.y<-.062&&color.getX(i)>.42)pale++
+    }
+    between(high,.016,.034,'top of pad')
+    if(level===0)between(high-centre,.003,.016,'dip above the nasal cleft')
+    assert.ok(pale>0)
+    for(const [j,region] of g.regions.entries())if(region.name==='nostril'){
+      const end=g.regions[j+1].start
+      let outer=0,light=0
+      for(let i=region.start;i<end;i++){
+        q.fromBufferAttribute(position,i).applyMatrix4(local)
+        outer=Math.max(outer,Math.abs(q.z))
+        light=Math.max(light,color.getX(i))
+      }
+      assert.ok(outer-Math.abs(q.z)>.009,'lateral recess')
+      assert.ok(light>2*color.getX(end-1),'nasal wall and floor')
+    }
+  }
+})
+
+test('facial guard hairs turn at the forehead and rise above the bridge',()=>{
+  const {geometry}=subject().levels[0].mesh
+  const {position,normal,tuft,skinIndex}=geometry.attributes,index=geometry.index.array
+  const p=new Vector3(),v=new Vector3(),n=new Vector3()
+  let forehead=0,turn=0,brow=0,cheek=0,bridge=0,back=0,raised=0,short=0,long=0
+  for(let i=0;i<index.length;i+=3){
+    const a=index[i],b=index[i+1],c=index[i+2]
+    if(!tuft.getZ(a)||tuft.getY(a)||tuft.getY(b)||tuft.getY(c)!==1||skinIndex.getX(a)!==HEAD)continue
+    p.fromBufferAttribute(position,a).lerp(v.fromBufferAttribute(position,b),.5).applyMatrix4(local)
+    if(p.x<.04||p.y<-.073||p.x>.36||p.y>.106)continue
+    v.fromBufferAttribute(position,c).applyMatrix4(local).sub(p)
+    if(p.x>.209&&p.y>.027&&Math.abs(p.z)<.043){
+      bridge++
+      if(v.x<0)back++
+      if(v.dot(n.fromBufferAttribute(normal,a).transformDirection(local))>.002)raised++
+      if(v.length()<.009)short++
+      if(v.length()>.012)long++
+    }else if(p.y>.064&&p.x<.179&&Math.abs(p.z)<.05){
+      forehead++
+      if((p.x-.108)*v.z-(p.z+.005)*v.x>0)turn++
+    }else if(eyeRadius(p)<1.9&&p.y>.023)brow++
+    else if(p.y<-.008&&p.x<.208)cheek++
+  }
+  assert.ok(bridge>950&&forehead>650&&brow>600&&cheek>500)
+  assert.ok(back>.94*bridge&&raised>.46*bridge&&turn>.64*forehead)
+  assert.ok(short>.14*bridge&&long>.14*bridge)
+})
+
+test('the preorbital groove is recessed into both cheeks and crossed by hair',()=>{
+  const {geometry}=subject().levels[0].mesh
+  const {position,tuft,skinIndex}=geometry.attributes,index=geometry.index.array
+  const point=(v,i)=>v.fromBufferAttribute(position,i).applyMatrix4(local)
+  const p=new Vector3(),u=new Vector3(),v=new Vector3()
+  const g=new Skin(0),recess=[0,0],hairs=[0,0]
+  buildBody(g)
+  buildHead(g)
+  const first=g.regions.find(r=>r.name==='face').start,end=g.regions.find(r=>r.name==='wing').start
+  for(let i=first;i<end;i++){
+    point(p,i)
+    if(p.x<.19||p.x>.209||Math.abs(p.y-glandLine(p.x))>.00005)continue
+    // The points above and below belong to the same facial section.
+    point(u,i-1);point(v,i+1)
+    const depth=Math.abs((u.z+v.z)/2)-Math.abs(p.z)
+    between(depth,.0008,.0028,'fold depth')
+    recess[Number(p.z>0)]++
+  }
+  for(let k=0;k<index.length;k+=3){
+    const a=index[k],b=index[k+1],c=index[k+2]
+    if(!tuft.getZ(a)||tuft.getY(a)||tuft.getY(b)||tuft.getY(c)!==1||skinIndex.getX(a)!==HEAD)continue
+    point(p,a).lerp(point(u,b),.5)
+    if(p.x<.183||p.x>.221||Math.abs(p.y-glandLine(p.x))>.008)continue
+    point(v,c)
+    if((p.y-glandLine(p.x))*(v.y-glandLine(v.x))<0)hairs[Number(p.z>0)]++
+  }
+  assert.ok(recess.every(n=>n>=3)&&hairs.every(n=>n>=6),'sections '+recess+', hairs '+hairs)
+})
+
 test('pupils stay level through the sip and turn, with a small glint in each eye',()=>{
   const g=new Skin(0)
   buildHead(g)
@@ -424,6 +600,36 @@ test('pupils stay level through the sip and turn, with a small glint in each eye
   }
   assert.equal(pupils,2)
   assert.equal(glints,2)
+})
+
+test('both corneas rise smoothly across the pupil and the wet edge follows the lower lid',()=>{
+  const p=new Vector3(),slope=new Vector3(),v=new Vector3()
+  for(const [level,{mesh}] of subject().levels.slice(0,3).entries()){
+    const {position,normal,skinIndex,uv,coat,tuft}=mesh.geometry.attributes
+    for(let i=0;i<2;i++){
+      const side=i?1:-1,c=eye(side),frame=eyeFrame(side)
+      let apex=0,edge=0,wet=0
+      for(let j=0;j<position.count;j++){
+        if(tuft.getZ(j))continue
+        const bone=skinIndex.getX(j)
+        if(bone===LID+2*i+1&&coat.getX(j)<.2)wet++
+        if(bone!==IRIS+i)continue
+        p.fromBufferAttribute(position,j).sub(c)
+        const x=p.dot(frame.u),y=p.dot(frame.v),z=p.dot(frame.n)
+        assert.ok(Math.hypot(x-.019*uv.getX(j),y-.019*uv.getY(j))<1e-6)
+        const r=Math.hypot(x,y)
+        if(r<.0001)apex=z
+        if(r>.019)edge=Math.max(edge,p.length())
+        // The dome normal is never pinched along either pupil axis.
+        slope.fromBufferAttribute(normal,j)
+        v.copy(p).addScaledVector(frame.n,-z)
+        assert.ok(slope.dot(frame.n)>0&&slope.dot(v)>-1e-7)
+        assert.ok(Math.abs(slope.dot(frame.u)*y-slope.dot(frame.v)*x)<1e-6)
+      }
+      between(apex-edge,.00035,.00073,'corneal rise')
+      if(level<2)assert.ok(wet>24)
+    }
+  }
 })
 
 test('the lip line is one shared edge with skin on both sides, even during a sip',()=>{
@@ -630,7 +836,7 @@ test('the raised rack clears the back throughout the look and walk',t=>{
 test('seeking restores the whole palette and airborne drops, controls are independent',()=>{
   const stag=subject(),water=stag.root.children.at(-1),pose=stag.pose
   function state(t,controls) {
-    assert.equal(stag.drinking(t,controls),pose)
+    assert.ok(stag.drinking(t,controls)===pose)
     return [pose.matrix.toArray(),pose.skin.map(m=>m.toArray()),pose.wet,pose.blink,water.count,
       Array.from(water.instanceMatrix.array.subarray(0,water.count*16))]
   }
@@ -641,12 +847,12 @@ test('seeking restores the whole palette and airborne drops, controls are indepe
   assert.notDeepEqual(turned[5],flight[5])
   offsets.headPitch=.02
   assert.notDeepEqual(state(5.4,offsets)[5],turned[5])
-  assert.deepEqual(state(5.4),flight)
-  assert.deepEqual(state(4.14),first)
+  assert.ok(isDeepStrictEqual(state(5.4),flight))
+  assert.ok(isDeepStrictEqual(state(4.14),first))
   assert.ok(state(6.55)[3]>.99)
   assert.equal(state(11.13)[4],0)
   for(const key of [0,5.116,15.5,2.1,10.063,1.48])state(key)
-  assert.deepEqual(state(4.14),first)
+  assert.ok(isDeepStrictEqual(state(4.14),first))
   const rest=state(5)
   const ear=state(5,{leftEar:.21}),look=state(5,{gazePitch:-.11,gazeYaw:.084})
   assert.notDeepEqual(ear[1][EAR],rest[1][EAR])
@@ -654,8 +860,8 @@ test('seeking restores the whole palette and airborne drops, controls are indepe
   assert.deepEqual(look[1][HEAD],rest[1][HEAD])
   assert.notDeepEqual(look[1][EYE],rest[1][EYE])
   assert.notDeepEqual(state(5,{headYaw:-.31})[1][HEAD],rest[1][HEAD])
-  assert.deepEqual(state(-1),state(0))
-  assert.deepEqual(state(90),state(drinkingDuration))
+  assert.ok(isDeepStrictEqual(state(-1),state(0)))
+  assert.ok(isDeepStrictEqual(state(90),state(drinkingDuration)))
   assert.throws(()=>stag.drinking(NaN),RangeError)
   assert.throws(()=>makeStagMotion({waterHeight:NaN}),RangeError)
   const path=[5.3,5.4,5.5].map(t=>{state(t);assert.equal(water.count,1);return water.instanceMatrix.array[13]})
@@ -703,11 +909,11 @@ test('three bounded skins, filtered coat and unchanged herd fallback',t=>{
     assert.ok(mesh.visible)
     t.diagnostic('Level '+i+' = '+triangles+' triangles, '+bytes+' array bytes')
     if(i===3){
-      assert.equal(mesh.geometry,far.parts[0].geo)
-      assert.notEqual(mesh.material,far.parts[0].mat)
+      assert.ok(mesh.geometry===far.parts[0].geo)
+      assert.ok(mesh.material!==far.parts[0].mat)
       continue
     }
-    assert.equal(mesh.material,material)
+    assert.ok(mesh.material===material)
     const [min,max,limit]=budget[i]
     between(triangles,min,max,'triangles')
     assert.ok(bytes<=limit)
