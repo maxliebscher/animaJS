@@ -1,5 +1,24 @@
+import {DataTexture,LinearFilter,RedFormat} from 'three/webgpu'
 import {random} from 'weedsjs/grass'
 import {TAU} from '../src/frame.js'
+
+// Survey only the ground reached by the roots. A texel is 15.6 cm across,
+// with one centimetre per level. Both tree passes read the same bank.
+export function rootHeights(bank,sites) {
+  const size=256,step=40/size,levels=new Uint8Array(size*size)
+  for(const {at:[x,,z],scale} of sites){
+    const cx=Math.floor(x/step)+size/2,cz=Math.floor(z/step)+size/2
+    const reach=1+Math.ceil(1.7*scale/step)
+    for(let j=cz-reach;j<=cz+reach;j++)for(let i=cx-reach;i<=cx+reach;i++){
+      const h=bank.at((i+.5-size/2)*step,(j+.5-size/2)*step)
+      levels[j*size+i]=Math.round(100*h+25)
+    }
+  }
+  const map=new DataTexture(levels,size,size,RedFormat)
+  map.magFilter=map.minFilter=LinearFilter
+  map.needsUpdate=true
+  return map
+}
 
 // The WeedsJS stand in lab/stands.js order. Forms 0–4 are tall trunks,
 // 5–7 young beeches, 8 the seedling and 9 the broad wood-edge crown.

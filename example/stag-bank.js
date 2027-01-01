@@ -97,12 +97,14 @@ export function makeBank(maps,paws,sun=new T.Vector3(0,1,0)) {
   // Use exactly the drawn faces, including their diagonals, for rooting
   // plants, solving stone contacts and surveying the stream.
   const terrain={positions:p.array,indices:geometry.index.array}
-  function darken(x,z,radius,amount) {
+  function darken(x,z,radius,amount,minimum=-Infinity) {
     for(let j=0;j<zs.length;j++){
       if(Math.abs(zs[j]-z)>radius)continue
       for(let i=0;i<xs.length;i++){
         if(Math.abs(xs[i]-x)>radius)continue
-        const k=i+j*xs.length,r=Math.hypot(xs[i]-x,zs[j]-z)
+        const k=i+j*xs.length
+        if(p.getY(k)<minimum)continue
+        const r=Math.hypot(xs[i]-x,zs[j]-z)
         layer.setZ(k,Math.max(.163,layer.getZ(k)*(1-amount*smooth(radius,0,r))))
       }
     }

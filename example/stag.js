@@ -6,7 +6,7 @@ import {makeSurface} from '../src/frame.js'
 import {drinkingDuration,makeRedStag} from '../src/stag.js'
 import {grounds,makeBank,makeShingle,trail,waterHeight} from './stag-bank.js'
 import {makeReeds,plantVisibility} from './stag-wood.js'
-import {streamTrees} from './stag-trees.js'
+import {rootHeights,streamTrees} from './stag-trees.js'
 import {loadCharts,loadWood} from './stag-beech.js'
 import {makeWater} from './stag-water.js'
 
@@ -93,7 +93,7 @@ export function makeShot(maps,{sun=new T.DirectionalLight(),canopyShadow,dispose
   }
   sun.target.position.set(.13,.74,1.96)
   const direction=new T.Vector3(),bank=makeBank(maps,stag.pose.paws,direction)
-  const rocks=makeShingle(bank),sites=streamTrees(bank)
+  const rocks=makeShingle(bank),sites=streamTrees(bank),floor=rootHeights(bank,sites)
   const plants=makeReeds(bank,rocks,sites,direction)
   const cullPlants=plantVisibility(plants)
   const stream=makeWater(bank,rocks,stag)
@@ -167,6 +167,7 @@ export function makeShot(maps,{sun=new T.DirectionalLight(),canopyShadow,dispose
   }
   function dispose() {
     wood?.dispose()
+    floor.dispose()
     disposeLight?.()
     air.dispose()
     stag.dispose()
@@ -181,7 +182,7 @@ export function makeShot(maps,{sun=new T.DirectionalLight(),canopyShadow,dispose
     scene.clear()
   }
   lighting('morning')
-  return {scene,camera,stag,sites,sun,sky,setWood,resize,frame,lighting,dispose}
+  return {scene,camera,stag,sites,sun,sky,floor,setWood,resize,frame,lighting,dispose}
 }
 
 // Use the real shadow, reflection and colour targets. Each distance picks
@@ -287,7 +288,7 @@ export async function start() {
   const [charts]=await Promise.all([
     loadCharts(),new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   ])
-  const stand=forest.fullWood(stock,shot.sites,charts)
+  const stand=forest.fullWood(stock,shot.sites,charts,shot)
   shot.scene.add(stand.group)
   try{
     await stand.warm(renderer,shot.scene,shot.camera)
