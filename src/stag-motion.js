@@ -257,8 +257,8 @@ export function makeStagMotion({ground=makeSurface(),waterHeight=-.035}={}) {
       m.multiplyMatrices(pose.matrix,gaze)
       const roll=atan2(-p.copy(u).transformDirection(m).y,q.copy(v).transformDirection(m).y)
       local(skin[IRIS+i],n,s*roll,eyes[i],gaze)
-      local(skin[LID+2*i],u,s*.477*pose.blink,eyes[i],head)
-      local(skin[LID+2*i+1],u,-s*.267*pose.blink,eyes[i],head)
+      local(skin[LID+2*i],u,s*.62*pose.blink,eyes[i],head)
+      local(skin[LID+2*i+1],u,-s*.36*pose.blink,eyes[i],head)
     }
     const swish=.41*(pulse(1.31,1.94,t)-.42*pulse(1.77,2.21,t)+pulse(7.31,8.06,t))
     local(skin[TAIL],axisZ,-.09-.13*walk-.24*swish,dock,trunk)

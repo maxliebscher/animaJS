@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {isDeepStrictEqual} from 'node:util'
-import {Group,Material,Matrix4,Ray,Triangle,Vector2,Vector3} from 'three'
+import {Group,Material,Matrix4,PerspectiveCamera,Ray,Triangle,Vector2,Vector3} from 'three'
 import {positionWorld,screenCoordinate} from 'three/tsl'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {animalLibrary,disposeAnimalLibrary,makeSurface} from '../src/index.js'
@@ -12,11 +12,12 @@ import {buildBody} from '../src/stag-body.js'
 import {buildHead,eyeRadius,glandLine,mouth} from '../src/stag-head.js'
 import {antlers,rack} from '../src/stag-rack.js'
 import {Skin} from '../src/stag-shape.js'
-import {HEAD,EAR,EYE,IRIS,LID,LEG,NAPE,legs,neck,skull,ear,eye,eyeFrame} from '../src/stag-skeleton.js'
+import {HEAD,EAR,EYE,IRIS,LID,LEG,NAPE,legs,neck,skull,face,ear,eye,eyeFrame} from '../src/stag-skeleton.js'
 import {makeShot,photos,rehearse} from '../example/stag.js'
 import {unpack,unpackWood} from '../example/stag-beech.js'
 import {trail,waterHeight} from '../example/stag-bank.js'
 import {sipImpacts} from '../example/stag-water.js'
+import {closing,compose,frames,sample as filmAt} from '../example/stag-film.js'
 import {hoofMarks} from '../example/stag-floor.js'
 import {heightAt} from 'geolojs'
 import {coatTiles} from '../src/groom.js'
@@ -1281,6 +1282,36 @@ describe('forest stream',()=>{
       levels|=1<<shot.stag.level
     }})
     assert.ok(levels===7)
+  })
+
+  test('the film keeps the eye, the muzzle and the antler base in every frame',()=>{
+    const camera=new PerspectiveCamera(30,16/9,.03,50),p=new Vector3()
+    const marks=[eye(1),face(.42,-.02),face(.05,.1,.05)]
+    for(let i=0;i<frames;i+=10){
+      const {x,y,z,tx,ty,tz,fov,seconds}=filmAt(i),pose=shot.stag.drinking(seconds)
+      camera.position.set(x,y,z)
+      camera.fov=fov
+      camera.updateProjectionMatrix()
+      camera.lookAt(tx,ty,tz)
+      camera.updateMatrixWorld()
+      for(const mark of marks){
+        p.copy(mark).applyMatrix4(pose.skin[HEAD]).applyMatrix4(pose.matrix).project(camera)
+        assert.ok(Math.abs(p.x)<.9&&Math.abs(p.y)<.94,'mark leaves frame '+i)
+      }
+      const distance=Math.hypot(x-tx,y-ty,z-tz)
+      assert.ok(2*distance*Math.tan(fov*Math.PI/360)>.6,'too close at '+i)
+    }
+  })
+
+  test('the last film frame leads into the first without a step in the pose',()=>{
+    const bones=i=>{
+      compose(shot,i)
+      return shot.stag.levels[0].mesh.skeleton.bones.map(bone=>bone.matrixWorld.toArray())
+    }
+    const end=bones(frames-1),start=bones(0)
+    assert.ok(closing(frames/2).share===0&&closing(frames-1).share>.999)
+    assert.ok(Math.abs(closing(frames).seconds-filmAt(0).seconds)<1e-9)
+    assert.ok(end.every((m,j)=>m.every((v,k)=>Math.abs(v-start[j][k])<.0005)))
   })
 
   test('the nine reference views have clear lines from the camera to the stag',()=>{

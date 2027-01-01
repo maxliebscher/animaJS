@@ -92,7 +92,7 @@ function morning(scene,bank,sun,sky,direction) {
   return {lighting,update,dispose(){wisp.dispose();mist.dispose()}}
 }
 
-export function makeShot(maps,{sun=new T.DirectionalLight(),canopyShadow,disposeLight}={}) {
+export function makeShot(maps,{sun=new T.DirectionalLight(),canopyShadow,disposeLight,reflectionScale}={}) {
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.032,53)
   const stag=makeRedStag({ground:makeSurface({height:grounds.at}),waterHeight})
   scene.background=new T.Color()
@@ -113,7 +113,7 @@ export function makeShot(maps,{sun=new T.DirectionalLight(),canopyShadow,dispose
   const rocks=makeShingle(bank),sites=streamTrees(bank),floor=rootHeights(bank,sites)
   const plants=makeReeds(bank,rocks,sites,direction)
   const cullPlants=plantVisibility(plants)
-  const stream=makeWater(bank,rocks,stag)
+  const stream=makeWater(bank,rocks,stag,reflectionScale)
   const air=morning(scene,bank,sun,sky,direction)
   scene.add(sky,sun,sun.target,bank.mesh,rocks.mesh,plants,stream.mesh,stag.root)
   const wind={x:0,z:0},view=new T.PerspectiveCamera()
@@ -253,7 +253,8 @@ export async function start() {
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.toneMapping=T.AgXToneMapping
   renderer.toneMappingExposure=1.19
-  const shot=makeShot(maps,forest.forestSun())
+  // The film is not drawn in real time and can afford a full-size mirror.
+  const shot=makeShot(maps,{...forest.forestSun(),reflectionScale:film?1:undefined})
   const photo=photos[Number(params.get('photo'))-1]
   if(film)shot.lighting('back')
   else if(photo)shot.lighting(photo[3])

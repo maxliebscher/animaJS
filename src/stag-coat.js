@@ -55,14 +55,15 @@ class CoatLighting extends PhysicalLightingModel {
     const edge=normalView.dot(positionViewDirection).abs().clamp().oneMinus()
     const water=edge.pow(4).mul(.092).add(.011).mul(this.film)
     reflectedLight.indirectSpecular.addAssign(irradiance.mul(water))
-    // The cornea mirrors the sky above a soft horizon. Normal incidence
+    // The cornea mirrors the sky above a wide, misty horizon. A narrow one
+    // would rule a straight line across the whole eye. Normal incidence
     // is 2.5 percent, for a refractive index near 1.376.
     const up=cameraViewMatrix.mul(vec4(0,1,0,0)).xyz
     const height=positionViewDirection.negate().reflect(normalView).dot(up)
     const fresnel=edge.pow(5).mul(.975).add(.025)
     const sky=vec3(.69,.768,.84).mul(height.clamp().mul(.31).add(.76))
     const earth=vec3(.193,.153,.104).mul(height.negate().clamp().mul(.79).add(.21))
-    const mirror=blend(earth,sky,smoothstep(-.109,.223,height)).mul(fresnel).mul(this.cornea)
+    const mirror=blend(earth,sky,smoothstep(-.62,1.04,height)).mul(fresnel).mul(this.cornea)
     reflectedLight.indirectSpecular.addAssign(irradiance.mul(mirror))
   }
 }
@@ -256,7 +257,7 @@ function mask(c,p,wing) {
     .lerp(tint.set(cream),.52*white+.77*chin)
     .lerp(tint.set(0x96795a),.374*smooth(2.67,1.23,eye))
     .lerp(tint.set(0xe2d2b5),.2115*rim*(.48+.52*smooth(.184,.164,x)))
-    .lerp(tint.set(0x201916),.9*smooth(1.17,.83,eye+.05*mottling(p,120)))
+    .lerp(tint.set(0x201916),.9*smooth(1.17,.83,eye+.46*smooth(.136,.119,x)+.05*mottling(p,120)))
     .lerp(tint.set(0x281a14),.88*pit)
     .lerp(tint.set(0x392b24),smooth(.337,.408,x)*.43)
     .lerp(tint.set(0xdac6a6),.83*smooth(-.041,-.083,down)*smooth(.207,.365,x))

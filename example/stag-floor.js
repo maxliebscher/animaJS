@@ -105,7 +105,9 @@ export function litterTile() {
 export function soilMaterial(maps,paws,transmission,waterHeight) {
   const material=new T.MeshStandardNodeMaterial()
   const layer=attribute('bankCover','vec3'),wet=layer.y
-  const shore=wet.mul(smoothstep(waterHeight-.015,waterHeight,positionWorld.y))
+  const level=positionWorld.y.sub(waterHeight)
+  let rim=level
+  const shore=wet.mul(smoothstep(-.015,0,level))
   let colour=mix(vec3(.18,.139,.088),vec3(.081,.095,.028),layer.x)
   let roughness=mix(.93,.51,shore)
   if(maps){
@@ -118,7 +120,10 @@ export function soilMaterial(maps,paws,transmission,waterHeight) {
     const fall=texture(litter,positionWorld.xz.mul(1/tileSize))
     const drift=texture(litter,positionWorld.zx.mul(.153)).g
     const patch=mix(fall.g,drift,.46),variation=patch.sub(.5)
-    const land=smoothstep(waterHeight+.002,waterHeight+.023,positionWorld.y)
+    // Capillary rise follows the coarse soil and individual grains,
+    // not a straight isoline on the triangulated bank.
+    rim=level.add(fall.g.sub(.5).mul(.025)).add(stone.r.sub(.5).mul(.012))
+    const land=smoothstep(.002,.023,rim)
     const grass=smoothstep(.04,.96,layer.x.add(lawn.g.sub(.064).mul(1.55))
       .sub(stone.r.sub(.52).mul(.36)).add(variation.mul(.84))).mul(land)
     const cut=print.g.mul(-2).add(1)
@@ -143,7 +148,8 @@ export function soilMaterial(maps,paws,transmission,waterHeight) {
     roughness=mix(mix(roughness,grass.mul(.106).add(.852),land),cut.mul(-.25).add(.76),churn)
     material.addEventListener('dispose',()=>{tracks.dispose();litter.dispose()})
   }
-  let light=layer.z.mul(wet.mul(-.53).add(1))
+  const band=smoothstep(-.035,-.005,rim).mul(smoothstep(.002,.022,rim).oneMinus())
+  let light=layer.z.mul(wet.mul(-.53).add(1)).mul(band.mul(-.44).add(1))
   for(const paw of paws){
     const gap=positionWorld.sub(uniform(paw.position)).mul(vec3(11,24,15))
     light=light.mul(gap.dot(gap).negate().exp().mul(-.69).add(1))

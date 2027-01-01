@@ -133,18 +133,19 @@ function pearl(g,anchor,f,noise,base=false) {
   const p=vec().fromArray(g.pos,3*anchor)
   const axis=p.clone().sub(f.p).normalize(),u=f.axis.clone().projectOnPlane(axis).normalize()
   const v=vec().crossVectors(axis,u),size=base?.0032+.0029*noise:.0014+.0027*noise
-  const foot=base?.0038:.00164,stretch=base?1.32:1.75
+  const rounded=base&&!g.level
+  const foot=rounded?.0018:base?.0038:.00164,stretch=base?1.32:1.75
   p.addScaledVector(u,(base?.0021:.0034)*sin(noise*316)).addScaledVector(v,.0011*cos(noise*87))
-  const ring=[],top=[],n=g.level||!base?5:6
+  const ring=[],top=[],n=rounded?8:5
   for(let i=0;i<n;i++){
-    const a=TAU*i/n,d=size*(1+.217*sin(3*a+noise*91))
+    const a=TAU*i/n,d=size*(1+(rounded?.064:.217)*sin(3*a+noise*91))
     ring.push(g.vertex(p.clone().addScaledVector(axis,-foot).addScaledVector(u,d*cos(a)*stretch)
       .addScaledVector(v,d*sin(a)),HEAD))
-    if(!g.level&&noise>(base?.38:.63))top.push(g.vertex(p.clone().addScaledVector(axis,d*.35)
+    if(rounded||!g.level&&noise>.63)top.push(g.vertex(p.clone().addScaledVector(axis,d*(rounded?.27:.35))
       .addScaledVector(u,d*(.63*stretch*cos(a)+.14)).addScaledVector(v,.64*d*sin(a)),HEAD))
   }
   if(top.length)g.bridge(ring,top)
-  g.cap(top.length?top:ring,p.addScaledVector(axis,size*(.44+.27*noise)).addScaledVector(u,size*.291),HEAD,false)
+  g.cap(top.length?top:ring,p.addScaledVector(axis,size*(rounded?.46:.44+.27*noise)).addScaledVector(u,size*.291),HEAD,false)
   g.pearls.push([anchor,ring[0],g.pos.length/3-1])
 }
 
@@ -155,15 +156,21 @@ export function antlers(g,s) {
     [...face(.058,.083,.047*s).toArray(),.034],[...root.toArray(),.031]],g.count(9,5,3),g.count(18,12,7),HEAD,
     (_,t)=>g.margins.push([g.pos.length/3,smooth(1,.8,t),.048]))
   g.mark('burr')
+  // Spend the fine grid around the silhouette rather than on a boss
+  // at every sample. Use two staggered rows of rounded bosses.
+  const sides=g.count(56,18,8)
   const coronet=[],axis=vec(-.15,1,.34*s).normalize()
   g.tube([[-.012,.031],[-.005,.041],[.005,.043],[.011,.036],[.022,.03]].map(([h,r])=>
-    [root.x-.15*h,root.y+h,root.z+.34*h*s,r]),g.count(9,5,2),g.count(40,18,8),HEAD,(p,t,a,row)=>{
-      const f=1+.101*sin(13*a+t*3+s)+.061*sin(7*a-4*t)+.039*sin(19*a+.83*sin(4*a))
-      p.sub(vec().fromArray(row)).multiplyScalar(f).add(vec().fromArray(row))
-      p.y+=.0031*sin(a*5+s+.3*t)+.0018*sin(a*12)
+    [root.x-.15*h,root.y+h,root.z+.34*h*s,r]),g.count(9,5,2),sides,HEAD,(p,t,a,row)=>{
+      const f=g.level?1+.101*sin(13*a+t*3+s)+.061*sin(7*a-4*t)+.039*sin(19*a+.83*sin(4*a))
+        :1+.026*sin(10*a+t*3+s)+.041*sin(6*a-3*t)
+      const center=vec().fromArray(row)
+      const radius=g.level?row[3]:.0305+.0125*sin(Math.PI*t)**1.08
+      p.sub(center).multiplyScalar(f*radius/row[3]).add(center)
+      p.y+=.0031*sin(a*5+s+.3*t)+(g.level?.0018:.00075)*sin(a*12)
       // Take anchors from the actual uneven rim. Alternate the height
       // so the burr reads as a cluster of bosses at the pedicle.
-      if(g.level<2&&t>.36&&t<.64){
+      if(g.level<2&&t>.36&&t<.64&&(g.level||round(a*sides/TAU)%3===0)){
         const noise=.5+.5*sin(a*17+s+2.36*sin(7*a))
         if((t<.5)===(sin(13*a+s)>.11))coronet.push([g.pos.length/3,{p:vec().fromArray(row),axis},noise])
       }
