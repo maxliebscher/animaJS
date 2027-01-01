@@ -42,6 +42,63 @@ function growth(dir,p,n,neck,swirl,noise) {
   return dir.projectOnPlane(n).normalize()
 }
 
+// The lay of the face runs back from the nose, down across the cheek and
+// over the poll. It turns into the lay of the neck within the fold.
+const along=vec()
+function lay(dir,p,q,n,nape,swirl,noise) {
+  const {x,y}=q
+  along.set(-1,-.46*smooth(.012,-.086,y)*smooth(.3,.1,x)+.17*smooth(.036,.083,y)+swirl,.1*noise*sign(q.z))
+    .transformDirection(skull).projectOnPlane(n).normalize()
+  if(!nape)return dir.copy(along)
+  growth(dir,p,n,true,swirl,noise)
+  return dir.multiplyScalar(nape).addScaledVector(along,1-nape).projectOnPlane(n).normalize()
+}
+
+// Cut the chart where the cheek joins the neck, then fit the back of the
+// face to its lay. Both sides of the cut have the same scale and flow.
+export function combCheek(geo,areas,g,passes) {
+  const start=g.regions.find(row=>row.name==='face').start,count=geo.attributes.position.count
+  const {extra}=splitCharts(geo,(a,b,c)=>max(a,b,c)<start?1:2)
+  for(const i of extra){
+    g.nape[areas.length]=1
+    areas.push(areas[i])
+  }
+  const {position,normal,uv}=geo.attributes,idx=geo.index.array
+  const q=vec(),a=vec(),b=vec(),n=vec(),u=vec(),v=vec(),total=areas.length
+  const free=new Uint8Array(total),mass=new Float32Array(total)
+  const delta=new Float32Array(2*total),out=new Float32Array(2*total)
+  for(let i=start;i<total;i++){
+    const part=areas[i]
+    free[i]=i>=count||part==='nape'||part==='cheek'||
+      part==='face'&&q.fromBufferAttribute(position,i).applyMatrix4(toFace).x<.26?1:0
+  }
+  const links=[]
+  for(let k=0;k<idx.length;k+=3)for(let i=0;i<3;i++){
+    const j=idx[k+i],l=idx[k+(i+1)%3]
+    if(!free[j]&&!free[l])continue
+    a.fromBufferAttribute(position,j)
+    b.fromBufferAttribute(position,l).sub(a)
+    n.fromBufferAttribute(normal,j)
+    const noise=mottling(a,21),nape=g.nape[j]??0
+    lay(u,a,q.copy(a).applyMatrix4(toFace),n,nape,.24*noise,noise).negate()
+    v.crossVectors(n,u).multiplyScalar(sign(a.z)||1)
+    const scale=mix(8.24,3.73,nape),w=1/(.004+b.length())
+    const du=u.dot(b)*scale*w,dv=v.dot(b)*(scale+.68)*w
+    links.push(j,l,w)
+    delta[2*j]-=du;delta[2*j+1]-=dv;mass[j]+=w
+    delta[2*l]+=du;delta[2*l+1]+=dv;mass[l]+=w
+  }
+  for(let s=0;s<passes;s++){
+    out.set(delta)
+    for(let k=0;k<links.length;k+=3){
+      const j=links[k],l=links[k+1],w=links[k+2]
+      out[2*j]+=uv.getX(l)*w;out[2*j+1]+=uv.getY(l)*w
+      out[2*l]+=uv.getX(j)*w;out[2*l+1]+=uv.getY(j)*w
+    }
+    for(let i=start;i<total;i++)if(free[i])uv.setXY(i,out[2*i]/mass[i],out[2*i+1]/mass[i])
+  }
+}
+
 // Fit chart gradients to the same growth field as the outer hairs. A
 // few Jacobi passes distribute stretch where the two sides wrap around
 // the elbows and shoulders. The fit runs only during construction.
@@ -131,7 +188,7 @@ export function growHair(geo,areas,g) {
   const rows=g.count(3,2,1),forks=g.count(2,0,0),wisps=g.count(6,1,0)
   const groups=g.count(3900,661,246),groupRows=g.count(2,1,1)
   const perLock=2*rows-1+(split?2:0)+forks*3+wisps
-  const curls=g.count(351,63,0),lining=g.count(1169,173,29)
+  const curls=g.count(351,63,0),lining=g.count(1560,173,29)
   const fringeTail=g.count(413,114,42),beard=g.count(345,117,32)
   const curlRows=g.count(4,1,1),earRows=g.count(2,1,1)
   const strips=singles+locks*(1+forks+wisps)+curls+lining+groups+fringeTail+beard
@@ -156,7 +213,7 @@ export function growHair(geo,areas,g) {
     let sum=0,head=0
     for(let i=0;i<source.length;i+=3){
       const j=source[i]
-      if(bodyShare&&!head&&areas[j]==='face')head=i/3
+      if(bodyShare&&!head&&i&&g.nape[j]!=null)head=i/3
       a.fromBufferAttribute(position,j)
       const weight=density(areas[j],a,j)
       if(weight>0){
@@ -272,9 +329,9 @@ export function growHair(geo,areas,g) {
 
   // Change the lay over the scapula and stifle, divide at the spine,
   // then sweep down the outside of each leg along its tendons.
-  function winter(part,group) {
-    const {x,y,z}=p
-    const neck=part==='neck'
+  function winter(part,group,j) {
+    const {x,y,z}=p,nape=g.nape[j]??0
+    const neck=part==='neck'||part==='nape'
     const leg=smooth(1.015,.593,y)*smooth(.168,.317,abs(x))*smooth(.651,.441,x)
     const crest=smooth(.3,.91,n.y),belly=smooth(-.49,-.968,n.y)
     // Both the crest and throat are close to the midline, but only
@@ -284,8 +341,11 @@ export function growHair(geo,areas,g) {
     const tuft=.78+.38*random()+.21*wave
     let length=mix(.028+.017*belly+.007*crest,.014+.01*smooth(.278,.644,y),leg)
     if(neck)length=.035+.018*crest+.048*mane
+    // Lengthen over the whole fold between the cheek and the neck.
+    if(nape)length=mix(.011,length,smooth(.05,.95,nape))
     length*=tuft*(group?1.03:.78+.37*random())*(1-.116*g.level)
-    growth(dir,p,n,neck,curl,wave)
+    if(nape)lay(dir,p,tmp.copy(p).applyMatrix4(toFace),n,nape,curl,wave)
+    else growth(dir,p,n,neck,curl,wave)
     side.crossVectors(dir,n).normalize()
     const width=length*(group?.046+.049*random():.012+.022*random())*(1+.36*g.level)
     const rise=(group?.074:.186)+(.146+.129*crest)*random()+.047*wave+.118*leg+.063*crest
@@ -293,17 +353,20 @@ export function growHair(geo,areas,g) {
     ribbon(group?groupRows:1,length,width,rise,.51*(random()-.5),.18*curl,gain,neck?2.16*mane*length:0)
   }
   function fringe(part,p,j) {
+    if(part==='nape')part='neck'
+    if(part==='cheek')return .9*(g.nape[j]??0)
     if(part!=='body'&&part!=='leg'&&part!=='neck')return 0
     const edge=1-abs(normal.getZ(j))
     const nape=part==='neck'?1.67*smooth(-.06,.65,normal.getY(j)):0
     const shin=part==='leg'?1+1.5*smooth(.741,.446,p.y):.91+1.48*smooth(-.571,-.684,p.x)
     return (part==='neck'?.142+nape:shin)*(.303+4.49*edge*edge)
   }
-  const density={tail:4,face:2.15,earInside:18,ear:3.64,pedicle:3}
+  const density={cheek:13,tail:4,face:2.15,earInside:18,ear:3.64,pedicle:3}
   function fine(part,point,j){
     if(part==='face'){
       const q=tmp.copy(point).applyMatrix4(toFace)
-      if(q.x>.345||abs(q.y-mouth(q.x))<.021&&q.x>.224)return 0
+      if(q.x>.3895-.03*smooth(.01,-.02,q.y)||abs(q.y-mouth(q.x))<.014&&q.x>.224)return 0
+      if(q.x>.3)return 7
       const r=eyeRadius(q)
       if(r<2.1){
         const gland=smooth(.163,.19,q.x)*smooth(.015,.006,abs(q.y-.008+.57*(q.x-.194)))
@@ -313,8 +376,8 @@ export function growHair(geo,areas,g) {
     }
     return density[part]??fringe(part,point,j)
   }
-  function guard(part){
-    if(part==='neck'||part==='leg'||part==='body')return winter(part,false)
+  function guard(part,j){
+    if(part==='neck'||part==='nape'||part==='cheek'||part==='leg'||part==='body')return winter(part,false,j)
     const ear=part==='earInside',level=g.level
     if(part==='face'){
       const q=tmp.copy(p).applyMatrix4(toFace)
@@ -332,7 +395,7 @@ export function growHair(geo,areas,g) {
       if(q.x<.081||q.y>.057){
         const curl=q.y>.057
         const flow=mottling(p,43)
-        dir.set(-1,curl?.49:-.59+.47*flow,.39*sin(p.z*54+13*p.x)+.26*flow).projectOnPlane(n).normalize()
+        lay(dir,p,q,n,0,.21*flow+.33*(random()-.5),flow)
         side.crossVectors(dir,n).normalize()
         ribbon(1,(curl?.013:.024)*(.64+.92*random()),.00023+.00057*random(),.13+.39*random(),
           0,.429*(random()-.5),.69+.67*random(),0)
@@ -351,7 +414,7 @@ export function growHair(geo,areas,g) {
     ribbon(1,length,width,ear?.35:.265,0,0,gain,0)
   }
   function mane(part,p,j) {
-    if(part!=='neck')return 0
+    if(part!=='neck'&&part!=='nape')return 0
     const edge=smooth(.41,.961,p.x-.36*(p.y-1))
     const patch=1+.64*mottling(p,18)+.29*mottling(p,36)
     return (.26+edge+(1.27+.79*g.level)*smooth(.063,.81,normal.getX(j)))
@@ -364,11 +427,22 @@ export function growHair(geo,areas,g) {
     const flow=.64*sin(p.y*18+3.1*parting+23*p.z)+.39*cos(52*p.x-29*p.y)+.93*wave
     // Let the lower locks sweep into the shorter brisket coat before
     // the ventral curve turns back under the chest.
-    const len=mix(.055,.15,throat)*(.745+.36*random()+.061*flow)
-      *(.33+.67*smooth(1.561,1.344,p.y))*(.388+.612*smooth(.728,.946,p.y))
+    const clump=mottling(p,8.3)
+    const len=mix(.055,.15,throat)*(.72+.38*random()+.061*flow)*(1+.46*clump)
+      *(.33+.67*smooth(1.561,1.344,p.y))*(.36+.3*max(0,clump)+.64*smooth(.728,.99,p.y))
     const band=random(),halfWidth=band<.28?.032:band<.76?.049:.072
     const width=len*(split?halfWidth:(.049+.062*band)*g.count(1,.944,1.402))
-    dir.set(-.64+.44*throat+.136*flow+.13*swirl,-1,.21*parting+.16*flow).projectOnPlane(n).normalize()
+    dir.set(-.64+.44*throat+.136*flow+.13*swirl,-1,.21*parting+.16*flow)
+    // Wet, unkempt hair gathers into points. Each tip leans toward the
+    // middle of its strand, in staggered rows down the throat.
+    const row=floor(p.y/.083),middle=v=>{
+      const k=floor(v/.043+.5*(row&1))
+      return (k+.5-.5*(row&1)+.38*corner(k,row,9))*.043-v
+    }
+    const gather=.74*throat/max(.05,len)
+    dir.x+=gather*middle(p.x)
+    dir.z+=gather*middle(p.z)
+    dir.projectOnPlane(n).normalize()
     side.crossVectors(dir,n).normalize()
     const drift=.24*(random()-.5)+.127*flow
     const curve=.64*(random()-.5)+.213*swirl,rise=.05+.134*random()+.27*throat+.108*wave
@@ -415,7 +489,7 @@ export function growHair(geo,areas,g) {
     dir.copy(earAxes[k]).addScaledVector(earWidths[k],-.438*x+.148*wave+.34*(random()-.5))
       .projectOnPlane(n).normalize()
     side.crossVectors(dir,n).normalize()
-    const length=(.021+.037*random())*(.27+.73*smooth(.923,.39,t))
+    const length=(.026+.044*random())*(.27+.73*smooth(.923,.39,t))
     ribbon(earRows,length,.00011+.000344*random(),.17+.318*random(),.38*(random()-.5)+.174*wave,
       .29*(random()-.5),.87+.42*random(),0,0,.082+.05*fluff)
   }
@@ -443,7 +517,7 @@ export function growHair(geo,areas,g) {
   scatter(locks,mane,lock)
   scatter(curls,brow,curl)
   scatter(lining,inner,comb)
-  scatter(groups,fringe,part=>winter(part,true))
+  scatter(groups,fringe,(part,j)=>winter(part,true,j))
   // Original body fractions of the density-weighted area at each level.
   // Keep the precision here as part of the seed for the follicle layout.
   scatter(singles,fine,guard,g.count(.5874624546519248,.5831581677927474,.6038353837299733))

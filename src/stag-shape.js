@@ -27,6 +27,8 @@ export class Skin {
     this.margins=[]
     this.ear=[]
     this.cannon=[]
+    this.nape=[]
+    this.collar=null
   }
   count(near,middle,low) {return this.level===0?near:this.level===1?middle:low}
   mark(name) {

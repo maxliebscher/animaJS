@@ -19,6 +19,8 @@ export const lip=face(.414,-.023)
 export const dock=vec(-.658,1.158,0)
 
 export const HEAD=11,JAW=12,EAR=13,EYE=15,LID=17,TAIL=21,LEG=23,WITHERS=43,THROAT=44,NAPE=53,IRIS=62,JOINTS=64
+// Neck station where the skin of the cheek takes over from the neck.
+export const COLLAR=6
 // Dorsal and ventral edges with lateral radius in bind space, followed
 // by the two edges at the water. Keep the uncompressed bind profile for
 // the coat, the rigid skull attachments and the reach of the drinking pose.

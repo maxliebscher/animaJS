@@ -1,6 +1,6 @@
 import {smooth,TAU} from './frame.js'
 import {vec,blend,mix,bell,section} from './stag-shape.js'
-import {neck,legs,LEG,TAIL,WITHERS,THROAT,NAPE,dock} from './stag-skeleton.js'
+import {neck,legs,LEG,TAIL,WITHERS,THROAT,NAPE,COLLAR,dock} from './stag-skeleton.js'
 
 const {cos,sin,abs,pow,PI,min,max}=Math
 
@@ -161,37 +161,43 @@ function hoof(g,i) {
   }
 }
 
+// Surface of the neck at a station and an angle from the crest. The
+// fringe of the cheek lies on the same formula and the same bones.
+export function neckAt(u,a) {
+  const t=u/9,[x0,y0,x1,y1,r]=section(neck,t)
+  const h=cos(a),b=sin(a),f=(1-h)*.5
+  // The splenius crests behind the poll. The strap from the ear
+  // to the sternum crosses the cheek of the neck above the jugular.
+  const raised=sin(PI*t),throat=raised*smooth(-.51,-1,h)
+  const x=mix(x0,x1,f)+.016*throat,y=mix(y0,y1,f)-.016*throat
+  const strap=h-.29*t+.41
+  const muscle=(.018*bell((h-.51)/.34,(t-.51)/.45)
+    +.017*bell(strap/.23,(t-.46)/.51)-.013*bell((strap+.28)/.183,(t-.41)/.48)
+    +.012*bell((h+.78)/.19,(t-.34)/.44))*raised
+  return vec(x,y,Math.sign(b)*(r*pow(abs(b),.89)*(1-.065*h)+abs(b)*muscle))
+}
+export const neckEdge=h=>h>0?smooth(.61,.97,h):smooth(-.352,-.988,h)
+
 function throat(g,start) {
   g.mark('neck')
-  const n=start.length,steps=g.count(39,17,9)
+  const n=start.length,steps=g.count(26,12,6)
   let last=start
   for(let i=1;i<=steps;i++){
-    const t=i/steps,u=t*9,index=min(8,Math.floor(u))
-    const [x0,y0,x1,y1,r]=section(neck,t)
-    const ring=[]
+    const u=COLLAR*i/steps,index=min(COLLAR-1,Math.floor(u)),ring=[]
     for(let j=0;j<n;j++){
-      const a=TAU*j/n,h=cos(a),b=sin(a),f=(1-h)*.5
-      // The splenius crests behind the poll. The strap from the ear
-      // to the sternum crosses the cheek of the neck above the jugular.
-      const raised=sin(PI*t),throat=raised*smooth(-.51,-1,h)
-      const x=mix(x0,x1,f)+.016*throat,y=mix(y0,y1,f)-.016*throat
-      const strap=h-.29*t+.41
-      const muscle=(.018*bell((h-.51)/.34,(t-.51)/.45)
-        +.017*bell(strap/.23,(t-.46)/.51)-.013*bell((strap+.28)/.183,(t-.41)/.48)
-        +.012*bell((h+.78)/.19,(t-.34)/.44))*raised
-      const z=Math.sign(b)*(r*pow(abs(b),.89)*(1-.065*h)+abs(b)*muscle)
-      const w=u-index,edge=h>0?NAPE:THROAT
-      const contour=h>0?smooth(.61,.97,h):smooth(-.352,-.988,h)
-      const wither=smooth(1.05,1.278,y)
+      const a=TAU*j/n,h=cos(a),p=neckAt(u,a)
+      const w=u-index,edge=h>0?NAPE:THROAT,contour=neckEdge(h)
+      const wither=smooth(1.05,1.278,p.y)
       const bind=index?
         [index+1,(1-w)*(1-contour),index+2,w*(1-contour),edge+index-1,(1-w)*contour,edge+index,w*contour]:
         [0,(1-w)*(1-wither),WITHERS,(1-w)*wither,2,w*(1-contour),edge,w*contour]
-      ring.push(g.vertex(vec(x,y,z),bind))
+      ring.push(g.vertex(p,bind))
     }
     g.bridge(last,ring)
     last=ring
   }
-  g.cap(last,vec(.95,1.637,0),10)
+  // The head continues from this loop with the skin of the cheek.
+  g.collar=last
 }
 
 function tail(g) {

@@ -1,30 +1,32 @@
-import {BufferAttribute,Color,DoubleSide} from 'three'
+import {BufferAttribute,Color,DoubleSide,Matrix4} from 'three'
 import {MeshPhysicalNodeMaterial,PhysicalLightingModel} from 'three/webgpu'
 import {
-  Fn,attribute,faceDirection,float,fwidth,mix as blend,normalMap,normalView,normalViewGeometry,
-  positionLocal,positionViewDirection,smoothstep,texture,uniform,uv,vec2,vec3
+  Fn,attribute,cameraViewMatrix,faceDirection,float,fwidth,mix as blend,normalMap,normalView,normalViewGeometry,
+  positionLocal,positionViewDirection,smoothstep,texture,uniform,uv,vec2,vec3,vec4
 } from 'three/tsl'
 import {clamp,smooth} from './frame.js'
 import {coatTiles} from './groom.js'
 import {vec,bell,mix} from './stag-shape.js'
-import {growHair,mottling,combTrunk} from './stag-hair.js'
+import {growHair,mottling,combTrunk,combCheek} from './stag-hair.js'
 import {skull} from './stag-skeleton.js'
+import {makeStagMotion} from './stag-motion.js'
 import {blendFace,eyeRadius,mouth} from './stag-head.js'
 
 const {abs,sin,cos,max,hypot,PI}=Math
 const toFace=skull.clone().invert()
 const tint=new Color()
-const charcoal=0x211c1b,cream=0xd6b88a,umber=0x50372b,ink=0x100e10
+const cream=0xd6b88a,umber=0x50372b,ink=0x100e10
 
 // Forward scatter belongs to each sun, before fog and exposure. Use the
 // smooth follicle normal here so a moving camera never resolves a rim
 // around each bump in the normal map.
 class CoatLighting extends PhysicalLightingModel {
-  constructor(fringe,ear,film) {
+  constructor(fringe,ear,film,cornea) {
     super(false,true)
     this.fringe=fringe
     this.ear=ear
     this.film=film
+    this.cornea=cornea
   }
   direct(input,builder) {
     super.direct(input,builder)
@@ -52,6 +54,13 @@ class CoatLighting extends PhysicalLightingModel {
     const edge=normalView.dot(positionViewDirection).abs().clamp().oneMinus()
     const water=edge.pow(4).mul(.092).add(.011).mul(this.film)
     reflectedLight.indirectSpecular.addAssign(irradiance.mul(water))
+    // The cornea mirrors the sky above a soft horizon. Normal incidence
+    // is 2.5 percent, for a refractive index near 1.376.
+    const up=cameraViewMatrix.mul(vec4(0,1,0,0)).xyz
+    const height=positionViewDirection.negate().reflect(normalView).dot(up)
+    const fresnel=edge.pow(5).mul(.975).add(.025)
+    const mirror=smoothstep(-.02,.34,height).mul(.93).add(.07).mul(fresnel).mul(this.cornea)
+    reflectedLight.indirectSpecular.addAssign(irradiance.mul(mirror))
   }
 }
 
@@ -97,18 +106,26 @@ export function stagMaterial() {
   const hard=texture(bone.map),ridges=texture(bone.normal)
   // Half scale selects the pad in the spare channels of the antler
   // pair. Its pebble relief is independent of moisture and roughness.
+  // Only the eyeball is this smooth.
+  const cornea=free.select(float(0),smoothstep(.116,.13,field.r).oneMinus())
   const pad=surface.y.mul(2).sub(1).abs().oneMinus()
-  mat.setupLightingModel=()=>new CoatLighting(fringe,ear,pad.mul(damp))
+  mat.setupLightingModel=()=>new CoatLighting(fringe,ear,pad.mul(damp),cornea)
   const pigment=blend(blend(fibre.rgb,hard.ggg,mineral),hard.rrr,pad)
   const relief=blend(blend(down.rgb,ridges.rgb,mineral),
     vec3(hard.a,ridges.a,1),pad)
   mat.colorNode=blend(vec3(1),pigment.mul(255/211),amount).mul(damp.mul(-.689).add(1))
   // A guard hair keeps its follicle normal when seen from the reverse
   // side. Undo the usual back-face flip on the two-sided strips.
-  mat.normalNode=normalMap(relief,vec2(amount.mul(.48).mul(damp.mul(-.48).add(1)))).mul(faceDirection)
+  // Keep a small positive angle to the eye. A normal that points away
+  // leaves the sheen term without a denominator and the pixel black.
+  const bent=normalMap(relief,vec2(amount.mul(.48).mul(damp.mul(-.48).add(1)))).mul(faceDirection)
+  mat.normalNode=bent.add(positionViewDirection.mul(float(.045).sub(bent.dot(positionViewDirection)).max(0))).normalize()
   mat.roughnessNode=blend(field.r,float(.26),damp)
   mat.sheenNode=vec3(.078,.059,.041).mul(mineral.oneMinus()).mul(grain).mul(damp.oneMinus())
   mat.sheenRoughnessNode=float(.72)
+  // No highlight escapes from inside the nose, and little from the
+  // dark lid margin, which would outline the eye in white.
+  mat.specularIntensityNode=free.select(float(1),smoothstep(.9,.985,field.r).oneMinus())
   return {mat,wet,fall}
 }
 
@@ -166,14 +183,17 @@ function trunk(c,p,n,region,level) {
 function mask(c,p) {
   const {x,y,z}=p,l=abs(z)
   const eye=eyeRadius(p)
-  const pit=bell((x-.194)/.027,(y-.008+.57*(x-.194))/.009)
+  const pit=bell((x-.199)/.021,(y-.003+.62*(x-.199))/.0055)
   const lip=mouth(x),chin=smooth(-.035,-.077,y)*smooth(.145,.31,x)
   const white=bell((x-.349)/.051,(y+.032)/.019)
   const rim=bell((eye-1.385+.132*mottling(p,94)+.076*sin(152*x+81*y))/.455,0)
   const lips=bell((abs(y-lip)-.009)/.0071,(x-.346)/.061)
   const sweep=bell((x-.207)/.109,(y+.022+.192*(x-.15))/.016)
-  const edge=x+.008*smooth(.018,.054,l)+.12*Math.min(0,y)
-  const nose=smooth(.381,.393,edge)*smooth(lip-.001,lip+.016,y)
+  // The naked pad runs back over each nostril and narrows to the middle
+  // of the upper lip. Fur covers the sides of the lip below the wings.
+  const edge=x-.16*max(0,l-.012)*smooth(.0,.03,y)-.021*smooth(.021,.045,l)*smooth(.004,-.026,y)
+    +.1*Math.min(0,y+.01)+.0034*mottling(p,210)
+  const nose=smooth(.384,.3965,edge)*smooth(lip-.001,lip+.007,y)
   const seal=smooth(.006,.001,abs(y-lip))*smooth(.254,.289,x)
   c.set(0x654e3b).lerp(tint.set(0x3c3029),.77*smooth(.068,.01,l)*smooth(-.03,.024,y))
     .lerp(tint.set(0x302620),.67*bell((x-.082)/.083,l/.057)*smooth(.038,.082,y))
@@ -184,17 +204,16 @@ function mask(c,p) {
     .lerp(tint.set(cream),.52*white+.77*chin)
     .lerp(tint.set(0x96795a),.374*smooth(2.67,1.23,eye))
     .lerp(tint.set(0xe2d2b5),.2115*rim*(.48+.52*smooth(.184,.164,x)))
-    .lerp(tint.set(0x201916),.94*smooth(1.32,.757,eye))
-    .lerp(tint.set(0x36231c),.97*pit)
+    .lerp(tint.set(0x201916),.9*smooth(1.17,.83,eye+.05*mottling(p,120)))
+    .lerp(tint.set(0x36231c),.72*pit)
     .lerp(tint.set(0x2a211e),smooth(.337,.408,x)*.67)
     .lerp(tint.set(0xe8dbc4),.87*smooth(-.047,-.071,y)*smooth(.233,.35,x))
     .lerp(tint.set(0xf0dfc2),.89*lips)
-    .lerp(tint.set(0x302d2e),nose)
-    .lerp(tint.set(0x514b45),.67*nose*bell((edge-.398)/.008,(y-.026)/.013))
-    .lerp(tint.set(0x221d1d),nose*smooth(.005,-.032,y))
+    .lerp(tint.set(0x272223),nose)
+    .lerp(tint.set(0x3a3230),.5*nose*bell((edge-.398)/.008,(y-.03)/.013))
+    .lerp(tint.set(0x151112),nose*smooth(.005,-.032,y))
     .multiplyScalar(1-.48*nose*bell(l/.0047,(y+.023)/.018))
     .lerp(tint.set(0x180f10),seal)
-    .lerp(tint.set(0x47372d),.76*smooth(.088,.001,x))
   return max(nose,seal)
 }
 
@@ -206,7 +225,7 @@ function paint(g,geo) {
   const coat=new BufferAttribute(new Uint8Array(count*4),4,true)
   const tuft=new BufferAttribute(new Uint8Array(count*4),4,true)
   const uv=new BufferAttribute(new Float32Array(count*2),2)
-  const c=new Color(),p=vec(),n=vec(),q=vec()
+  const c=new Color(),under=new Color(),p=vec(),n=vec(),q=vec()
   const areas=new Array(count)
   let region=0
   for(let i=0;i<count;i++){
@@ -250,22 +269,31 @@ function paint(g,geo) {
       case 'face':case 'pedicle':case 'lid':case 'wing':case 'nostril': {
         const inner=part==='nostril',wing=part==='wing'
         const bare=wing||inner?1:mask(c,q)
-        if(wing)c.set(0x35312f).lerp(tint.set(0x292324),smooth(.017,-.014,q.y))
-        if(inner)c.set(0x0b0808)
-        scatter=(.122+.27*smooth(.031,.107,q.y))*(1-bare)
+        const nape=g.nape[i]??0
+        if(nape){
+          // The pigment of the neck runs up over the jaw in soft tongues.
+          trunk(under,p,n,'neck',g.level)
+          c.lerp(under,clamp(smooth(.02,.83,nape+.13*mottling(p,19)+.07*mottling(p,47))))
+          areas[i]=nape>.46?'nape':'cheek'
+        }
+        if(wing)c.set(0x272223).lerp(tint.set(0x181415),smooth(.017,-.014,q.y))
+        if(inner)c.set(0x050304)
+        scatter=mix((.122+.27*smooth(.031,.107,q.y))*(1-bare),.72,nape)
         // Wrap the pores around both wings without a pole at the tip.
         const pad=wing||inner?1:smooth(.36,.39,q.x)
         u=mix(8.24*q.x,3.41+12*(q.x-.39)-12.9*q.y,pad)
-        v=mix(.886*Math.atan2(-q.z,q.y+.02)+.054*sin(q.x*41+z*28),
+        v=mix(-.886*Math.atan2(abs(q.z),q.y+.02)+.054*sin(q.x*41+z*28),
           -16.95*q.z*(1+7.75*(.422-q.x)),pad)
         if(part==='pedicle'){
-          u=8.24*q.y
-          v=8.24*q.x+z*2
-          c.lerp(tint.set(umber),.54)
+          // Start in the chart of the forehead and turn up the stalk.
+          const up=smooth(.05,.1,q.y)
+          u=mix(u,8.24*q.y,up)
+          v=mix(v,8.24*q.x+abs(q.z)*2-.95,up)
+          c.lerp(tint.set(umber),.54*up)
         }
         const wick=.011*mottling(q,84)+.007*mottling(q,174)
         const lower=smooth(-.001,-.017,q.y+.29*wick)
-        rough=inner?.867:mix(.762,mix(.631,.219,lower),bare)
+        rough=inner?1:mix(.762,mix(.5,.219,lower),bare)
         const film=lower*smooth(.001,.009,abs(q.y-mouth(q.x)))
         wet=inner?0:smooth(.274,.384,q.x+wick)*mix(smooth(.042,-.018,q.y+wick),.37*film,bare)
         bone=.5*bare
@@ -319,10 +347,10 @@ function paint(g,geo) {
         break
       case 'gland':case 'rim':case 'lash':case 'glint':case 'iris':case 'pupil':case 'sclera': {
         const iris=part==='iris'
-        c.set(iris?0x392316:part==='glint'?0xfff9df:part==='gland'?charcoal:
-          part==='sclera'?0x140f0f:part==='pupil'?0x060607:ink)
-        if(iris)c.multiplyScalar(.98+.41*cos(x*3264+y*2119))
-        rough=part==='gland'?.43:part==='lash'?.65:part==='rim'?.207:.108
+        c.set(iris?0x24150d:part==='glint'?0xfff9df:part==='gland'?0x33261f:
+          part==='sclera'?0x0e0a09:part==='pupil'?0x050506:ink)
+        if(iris)c.multiplyScalar(.96+.2*cos(x*3264+y*2119))
+        rough=part==='gland'?.72:part==='lash'?.65:part==='rim'?.95:.108
         grain=0
         u=q.x*11;v=q.y*11
         break
@@ -340,10 +368,41 @@ function paint(g,geo) {
   return areas
 }
 
+// The throat lies folded into the neck in bind space. Take its normals
+// from the raised pose, where the fold is open, and turn them back.
+function unfold(g,geo) {
+  const {skin}=makeStagMotion()(4.8),{position,normal,skinIndex,skinWeight}=geo.attributes
+  const posed=geo.clone(),at=posed.attributes.position,bone=new Matrix4(),p=vec(),sum=vec()
+  const blend=new Float32Array(16),open=new Map()
+  function matrix(i) {
+    blend.fill(0)
+    for(let k=0;k<4;k++){
+      const w=skinWeight.getComponent(i,k),e=skin[skinIndex.getComponent(i,k)].elements
+      if(w)for(let j=0;j<16;j++)blend[j]+=w*e[j]
+    }
+    return bone.fromArray(blend)
+  }
+  for(let i=0;i<at.count;i++){
+    p.fromBufferAttribute(position,i).applyMatrix4(matrix(i))
+    at.setXYZ(i,p.x,p.y,p.z)
+  }
+  posed.computeVertexNormals()
+  for(const key in g.nape)open.set(+key,g.nape[key])
+  for(const i of g.collar)open.set(i,1)
+  for(const [i,f] of open){
+    sum.fromBufferAttribute(posed.attributes.normal,i).transformDirection(matrix(i).invert())
+    p.fromBufferAttribute(normal,i).lerp(sum,smooth(0,.12,f)).normalize()
+    normal.setXYZ(i,p.x,p.y,p.z)
+  }
+  posed.dispose()
+}
+
 export function coatStag(g) {
   const geo=g.finish()
+  unfold(g,geo)
   const regions=paint(g,geo)
   blendFace(g,geo)
+  combCheek(geo,regions,g,g.count(160,60,25))
   combTrunk(geo,regions,g.count(17,8,3))
   growHair(geo,regions,g)
   return geo

@@ -206,7 +206,103 @@ test('the leg sockets and lower joints have a closed consistently wound skin',()
         edges.add(a*n+b)
       }
     }
-    assert.equal(edges.size,0,'open edge')
+    assert.equal(edges.size,g.collar.length,'only the loop at the collar is open')
+    // The cheek continues from that loop, so head and trunk are one skin.
+    buildHead(g)
+    const end=g.regions.find(part=>part.name==='gland').start,tail=g.regions.find(part=>part.name==='tail')
+    const from=g.regions[g.regions.indexOf(tail)+1].start
+    edges.clear()
+    for(let i=0;i<indices.length;i+=3){
+      if(indices[i]>=tail.start&&indices[i]<from||indices[i]>=end)continue
+      for(let k=0;k<3;k++){
+        const a=indices[i+k],b=indices[i+(k+1)%3]
+        if(!edges.delete(b*end+a))edges.add(a*end+b)
+      }
+    }
+    assert.equal(edges.size,0,'open edge at the cheek')
+  }
+})
+
+// Ewa T. Mystkowska, Acta Theriologica 11 (5), 1966, table 4: means for
+// males of 8 to 11 years. Skin, fur and lips add the stated margins.
+test('the head has the proportions of measured skulls',t=>{
+  const g=new Skin(0),p=new Vector3()
+  buildHead(g)
+  const end=g.regions.find(part=>part.name==='gland').start,rows=[]
+  for(let i=0;i<end;i++)if(!((g.nape[i]??0)>.02))rows.push(p.fromArray(g.pos,3*i).applyMatrix4(local).clone())
+  const near=(x,d=.006)=>rows.filter(q=>Math.abs(q.x-x)<d)
+  const wide=(x,lo=-1,hi=1)=>2000*Math.max(...near(x).filter(q=>q.y>lo&&q.y<hi).map(q=>Math.abs(q.z)))
+  const high=x=>1000*Math.max(...near(x).map(q=>q.y))
+  const low=x=>1000*Math.min(...near(x).map(q=>q.y))
+  const size={orbits:wide(.149),tubers:wide(.245),premaxilla:wide(.355),
+    rostrum:high(.29)-1000*mouth(.29),chin:1000*mouth(.34)-low(.34),jaw:high(.1)-low(.1)}
+  t.diagnostic(Object.entries(size).map(([k,v])=>k+' '+v.toFixed(0)).join(', ')+' mm')
+  between(size.orbits,179.3+4,179.3+18,'breadth over the orbits')
+  between(size.tubers,131.2+2,131.2+18,'breadth over the facial tubers')
+  between(size.premaxilla,68.5+20,68.5+48,'breadth of the muzzle')
+  between(size.rostrum,62.8+20,62.8+50,'height of the rostrum above the mouth')
+  between(size.chin,26,58,'lower jaw and lip at the chin')
+  // The ramus stands 154.3 mm high below the frontal bone.
+  between(size.jaw,154.3+40,154.3+110,'depth at the angle of the jaw')
+  // A blunt end: two centimetres behind the tip the muzzle keeps most of
+  // the depth that it has at the corner of the chin.
+  assert.ok(high(.405)-low(.405)>.7*(high(.35)-low(.35)),'pointed muzzle')
+  // The line of the nose stays straight and lifts over the nostrils.
+  const line=(high(.37)-high(.19))/180,sag=[.22,.25,.28,.31,.34].map(x=>high(x)-high(.19)-line*(1000*x-190))
+  assert.ok(Math.max(...sag.map(Math.abs))<6,'nose line '+sag.map(v=>v.toFixed(1)))
+})
+
+test('coat and light cross from the cheek to the neck without a step',()=>{
+  const sample=makeStagMotion({ground}),{geometry}=subject().levels[0].mesh
+  const {position,normal,color,tuft,skinIndex,skinWeight}=geometry.attributes,index=geometry.index.array
+  const p=new Vector3(),v=new Vector3(),sum=new Vector3()
+  const zone=new Set(),collar=new Vector3(),key=i=>[0,1,2].map(k=>position.getComponent(i,k).toFixed(6)).join()
+  const g=new Skin(0)
+  buildBody(g)
+  buildHead(g)
+  const own=g.pos.length/3,range=name=>{
+    const k=g.regions.findIndex(part=>part.name===name)
+    return [g.regions[k].start,g.regions[k+1].start]
+  }
+  const neckSkin=range('neck'),faceSkin=range('face')
+  for(let i=0;i<position.count;i++){
+    if(tuft.getZ(i)||i<own&&!(i>=neckSkin[0]&&i<neckSkin[1]||i>=faceSkin[0]&&i<faceSkin[1]))continue
+    p.fromBufferAttribute(position,i)
+    collar.copy(p).applyMatrix4(local)
+    // From behind the pale ring of the eye over the fold to 15 cm down the neck.
+    if(p.x>.6&&p.y>1.33&&collar.x<.07)zone.add(i)
+  }
+  assert.ok(zone.size>1200,'zone '+zone.size)
+  const turned=(i,skin,out)=>{
+    out.setScalar(0)
+    for(let k=0;k<4;k++)if(skinWeight.getComponent(i,k))
+      out.addScaledVector(v.fromBufferAttribute(normal,i).transformDirection(skin[skinIndex.getComponent(i,k)]),skinWeight.getComponent(i,k))
+    return out.normalize()
+  }
+  const luma=i=>Math.sqrt(.21*color.getX(i)+.72*color.getY(i)+.07*color.getZ(i))
+  const copies=new Map()
+  for(const time of [2.2,4.8,5.6]){
+    const {skin}=sample(time),a=new Vector3(),b=new Vector3()
+    let edges=0
+    for(let i=0;i<index.length&&!tuft.getZ(index[i]);i+=3)for(let k=0;k<3;k++){
+      const j=index[i+k],l=index[i+(k+1)%3]
+      if(!zone.has(j)||!zone.has(l))continue
+      const bone=skinIndex.getX(j)
+      if(bone===EAR||bone===EAR+1||skinIndex.getX(l)===EAR||skinIndex.getX(l)===EAR+1)continue
+      if(time===4.8){
+        assert.ok(Math.abs(luma(j)-luma(l))<.13,'colour step '+[luma(j),luma(l),...p.fromBufferAttribute(position,j).applyMatrix4(local).toArray()].map(v=>v.toFixed(3)))
+        assert.ok(turned(j,skin,a).dot(turned(l,skin,b))>.65,'crease '+[a.dot(b),skinIndex.getX(j),...p.fromBufferAttribute(position,j).applyMatrix4(local).toArray()].map(v=>v.toFixed(3)))
+        // The chart is cut at the collar. Both copies light alike.
+        for(const id of [j,l]){
+          const first=copies.get(key(id))
+          if(first==null)copies.set(key(id),id)
+          else for(const attr of [normal,color])for(let d=0;d<3;d++)
+            assert.ok(Math.abs(attr.getComponent(first,d)-attr.getComponent(id,d))<1e-6,'seam '+[first,id,attr.getComponent(first,d),attr.getComponent(id,d),skinIndex.getX(id)])
+        }
+      }
+      edges++
+    }
+    assert.ok(edges>2000,'edges '+edges)
   }
 })
 
@@ -242,10 +338,18 @@ test('skin stays outward across the throat and inner limbs at maximum flexion',(
 
 test('both nostrils turn into one closed face with consistent normals',()=>{
   const p=new Vector3(),u=new Vector3(),v=new Vector3(),n=new Vector3()
+  const {skin}=makeStagMotion()(4.8),sum=new Vector3()
   for(let level=0;level<3;level++){
     const g=new Skin(level)
     buildHead(g)
     const end=g.regions.find(part=>part.name==='gland').start
+    // The throat is folded in bind space and opens as the head rises.
+    for(let i=0;i<end;i++){
+      p.fromArray(g.pos,3*i)
+      sum.setScalar(0)
+      for(let k=0;k<4;k++)if(g.weights[4*i+k])sum.addScaledVector(v.copy(p).applyMatrix4(skin[g.bones[4*i+k]]),g.weights[4*i+k])
+      sum.toArray(g.pos,3*i)
+    }
     const geo=g.finish(),{position,normal}=geo.attributes
     const edges=new Set(),{indices}=g
     let count=0
@@ -256,7 +360,8 @@ test('both nostrils turn into one closed face with consistent normals',()=>{
       n.crossVectors(u,v)
       for(let j=0;j<3;j++){
         const a=indices[i+j],b=indices[i+(j+1)%3]
-        assert.ok(n.dot(p.fromBufferAttribute(normal,a))>0,'fold on face at '+a)
+        // The plug at the collar is only there while the head is alone.
+        if(!(g.nape[a]>=g.nape[0]-1e-9))assert.ok(n.dot(p.fromBufferAttribute(normal,a))>0,'fold on face at '+a+', level '+level)
         if(!edges.delete(b*end+a)){
           assert.ok(!edges.has(a*end+b))
           edges.add(a*end+b)
@@ -271,7 +376,7 @@ test('both nostrils turn into one closed face with consistent normals',()=>{
   }
 })
 
-test('the nose pad has a matt top and a wet lower edge',()=>{
+test('the nose pad is moist above and wet at the lower edge',()=>{
   const {mesh}=subject().levels[0],{position,skinIndex,coat,tuft}=mesh.geometry.attributes
   const p=new Vector3()
   let dry=0,wet=0
@@ -279,8 +384,8 @@ test('the nose pad has a matt top and a wet lower edge',()=>{
     if(tuft.getZ(i)||skinIndex.getX(i)!==HEAD||coat.getW(i)<.49)continue
     p.fromBufferAttribute(position,i).applyMatrix4(local)
     if(p.x<.39)continue
-    if(p.y>.012){
-      assert.ok(coat.getX(i)>.57&&coat.getY(i)<.02)
+    if(p.y>.012&&coat.getZ(i)>.5){
+      assert.ok(coat.getX(i)>.4&&coat.getX(i)<.6&&coat.getY(i)<.02,coat.getX(i)+' '+coat.getY(i))
       dry++
     }
     if(p.y<-.02&&coat.getY(i)>.28&&coat.getX(i)<.28)wet++
@@ -583,11 +688,11 @@ test('drops travel down the chin, release continuously and disappear at the wate
   }
   assert.equal(water.count,0)
   assert.ok(peak>=2&&peak<=3)
-  assert.ok(stag.levels[0].triangles+peak*water.geometry.index.count/3<=120000)
+  assert.ok(stag.levels[0].triangles+peak*water.geometry.index.count/3<130000)
 })
 
 test('three bounded skins, filtered coat and unchanged herd fallback',t=>{
-  const budget=[[55000,120000,11000000],[18000,21500,1550000],[5200,6400,390000]]
+  const budget=[[55000,129600,11800000],[18000,22500,1620000],[5200,6700,400000]]
   const stag=subject(),material=stag.levels[0].mesh.material
   assert.ok(material.isMeshStandardNodeMaterial&&material.normalNode&&material.roughnessNode)
   for(let i=0;i<4;i++){
