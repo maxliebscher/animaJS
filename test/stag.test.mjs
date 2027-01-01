@@ -14,6 +14,7 @@ import {HEAD,EAR,EYE,IRIS,LID,LEG,NAPE,legs,neck,skull,ear,eye,eyeFrame} from '.
 import {makeShot} from '../example/stag.js'
 import {trail,waterHeight} from '../example/stag-bank.js'
 import {sipImpacts} from '../example/stag-water.js'
+import {hoofMarks} from '../example/stag-floor.js'
 import {heightAt} from 'geolojs'
 import {coatTiles} from '../src/groom.js'
 
@@ -1119,6 +1120,13 @@ describe('forest stream',()=>{
           const h=at(v.x,v.z)
           assert.ok(v.y<=h+.00001&&v.y>h-.05,'root at the bank')
           assert.ok(trail(v.x,v.z)>.31,'open track')
+          if(plant.name==='Canopy'){
+            const p=plant.geometry.attributes.position
+            for(let j=0;j<p.count;j++){
+              v.fromBufferAttribute(p,j).applyMatrix4(m)
+              if(v.y<2)assert.ok(v.y>at(v.x,v.z),'leaves clear the bank')
+            }
+          }
         }
       }
     }
@@ -1140,6 +1148,31 @@ describe('forest stream',()=>{
       sips++
     }
     assert.ok(sips>=4&&drops===6,'sip waves and six drops survive a seek')
+  })
+
+  test('the drinking patch records both toes at each planted hoof and fades at the edges',()=>{
+    const {paws}=shot.stag.drinking(0)
+    const map=hoofMarks(paws),{width:w,height:h,data}=map.image
+    for(const {position:{x,z}} of paws){
+      const u=Math.floor((x/3.2+.5)*w)
+      const depth=d=>128-data[4*(u+w*Math.floor(((z+d)/1.6+.5)*h))+1]
+      assert.ok(Math.min(depth(-.017),depth(.017))>depth(0),'two impressions with a ridge between')
+    }
+    for(let i=0;i<w;i++)assert.ok(!data[4*i]&&!data[4*(i+w*(h-1))])
+    for(let j=0;j<h;j++)assert.ok(!data[4*j*w]&&!data[4*((j+1)*w-1)])
+    map.dispose()
+  })
+
+  test('the complete wood and bank vegetation fit the original triangle counts before culling',()=>{
+    for(const [name,limit] of [['Alders and broadleaves',105884],['Grasses and reeds',88940]]){
+      const plants=shot.scene.getObjectByName(name)
+      let triangles=0
+      for(const mesh of plants.children){
+        const {index,attributes}=mesh.geometry
+        triangles+=(index??attributes.position).count/3*mesh.instanceMatrix.count
+      }
+      between(triangles,1,limit,name)
+    }
   })
 
   test('the river study holds the muzzle at 2.5 m and the whole rack at 5 and 8 m',()=>{

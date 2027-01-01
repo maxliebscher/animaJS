@@ -1,11 +1,12 @@
 import * as T from 'three/webgpu'
-import {attribute,mix,normalLocal,positionWorld,smoothstep,texture,transformNormalToView,uniform,vec3} from 'three/tsl'
+import {cameraPosition,mix,normalWorldGeometry,positionWorld,smoothstep,texture,uniform,varying,vec3} from 'three/tsl'
 import {createGrounds} from 'groundsjs/height'
-import {computeShoreWetness} from 'wateryjs'
+import {airToWater,computeShoreWetness} from 'wateryjs'
 import {compile,heightAt,stream,surfaceData} from 'geolojs'
 import {stoneMaterial,surfaceMaps,weatherTexture} from 'geolojs/webgpu'
 import {mesh as stoneMesh} from 'geolojs/three'
 import {smooth,TAU} from '../src/frame.js'
+import {soilMaterial} from './stag-floor.js'
 
 export const waterHeight=-.035
 
@@ -58,32 +59,24 @@ function axis(start,...intervals) {
   return a
 }
 
-function soilMaterial(maps,paws) {
-  const material=new T.MeshStandardNodeMaterial()
-  const layer=attribute('bankCover','vec3'),wet=layer.y
-  let grass=layer.x,earth=vec3(.18,.139,.088),turf=vec3(.081,.095,.028)
-  if(maps){
-    // World metres keep the grains round on the coarser outer grid.
-    const uv=positionWorld.xz.mul(.86),stone=texture(maps.gravel,uv)
-    const lawn=texture(maps.lawn,positionWorld.zx.mul(.71))
-    const grain=texture(maps.gravelNormal,uv).rg.sub(.5)
-    grass=smoothstep(.04,.96,grass.add(lawn.g.sub(.064).mul(1.55)).sub(stone.r.sub(.52).mul(.36)))
-    earth=stone.rgb.mul(vec3(.32,.3,.28))
-    turf=lawn.rgb.mul(vec3(1.78,1.38,1.56))
-    const relief=vec3(grain.x,0,grain.y.negate()).mul(mix(.68,.16,grass))
-    material.normalNode=transformNormalToView(normalLocal.add(relief))
-  }
-  let light=layer.z.mul(wet.mul(-.53).add(1))
-  for(const paw of paws){
-    const gap=positionWorld.sub(uniform(paw.position)).mul(vec3(11,24,15))
-    light=light.mul(gap.dot(gap).negate().exp().mul(-.69).add(1))
-  }
-  material.colorNode=mix(earth,turf,grass).mul(light)
-  material.roughnessNode=mix(.93,.51,wet)
-  return material
+// Snell's law limits the path in water even at a grazing air angle.
+export function waterCosine(incident) {
+  return incident.mul(incident).sub(1).mul(airToWater*airToWater).add(1).sqrt()
 }
 
-export function makeBank(maps,paws) {
+// Absorb on the way down and back up through the water column. The
+// underlying clear-water coefficients come from WateryJS. Dissolved
+// organic matter adds more loss at the blue end (wavelengths in nm).
+function bedTransmission(sun) {
+  const absorption=(nm,clear)=>clear+4.75*Math.exp(-.015*(nm-440))
+  const loss=vec3(absorption(625,.32),absorption(545,.064),absorption(460,.035))
+  const out=waterCosine(cameraPosition.sub(positionWorld).normalize().y).reciprocal()
+  const incoming=waterCosine(uniform(sun).y).reciprocal()
+  const length=varying(out.add(mix(incoming,1,.24)))
+  return loss.mul(positionWorld.y.sub(waterHeight).min(0)).mul(length).exp()
+}
+
+export function makeBank(maps,paws,sun=new T.Vector3(0,1,0)) {
   const xs=axis(-28,[-7,12],[-1.2,28],[1.32,54],[3.46,12],[4.67,12],[9,17],[28,10])
   const zs=axis(-27,[-9,12],[-1,46],[5.7,99],[10,19],[27,11])
   const geometry=new T.PlaneGeometry(1,1,xs.length-1,zs.length-1)
@@ -97,7 +90,8 @@ export function makeBank(maps,paws) {
     layer.setXYZ(i,cover(x,z),wet,light*shade(x,z))
   }
   geometry.setAttribute('bankCover',layer)
-  const mesh=new T.Mesh(geometry,soilMaterial(maps,paws))
+  const transmission=bedTransmission(sun)
+  const mesh=new T.Mesh(geometry,soilMaterial(maps,paws,transmission,waterHeight))
   mesh.name='Forest bank'
   mesh.receiveShadow=true
   // Use exactly the drawn faces, including their diagonals, for rooting
@@ -113,27 +107,62 @@ export function makeBank(maps,paws) {
       }
     }
   }
-  return {mesh,terrain,at:(x,z)=>heightAt(terrain,x,z),shade:darken}
+  return {mesh,terrain,transmission,at:(x,z)=>heightAt(terrain,x,z),shade:darken}
+}
+
+function riverStone(transmission) {
+  const surface=surfaceMaps(surfaceData('feldspar',{size:128,seed:42}))
+  const material=stoneMaterial('granite',{surface,tile:.38,strength:.56})
+  const weather=weatherTexture(128,811)
+  const p=positionWorld,above=p.y.sub(waterHeight)
+  const stain=texture(weather,p.xz.mul(1.63).add(p.y.mul(.57)))
+  const fleck=texture(weather,p.zx.mul(6.94).sub(p.y.mul(2.07)))
+  // Keep the splash line horizontal even on rolled rocks. Capillary
+  // wetting varies over a few centimetres around the common water gauge.
+  const level=above.add(stain.r.sub(.5).mul(.052)).add(fleck.g.sub(.5).mul(.011))
+  const wet=smoothstep(.031,.084,level).oneMinus()
+  const top=smoothstep(.23,.82,normalWorldGeometry.y).mul(smoothstep(.064,.142,level))
+  const moss=top.mul(smoothstep(.37,.59,stain.r.mul(.68).add(fleck.g.mul(.32))))
+  const growth=mix(vec3(.019,.028,.008),vec3(.096,.126,.026),fleck.g)
+    .mul(fleck.b.mul(.67).add(.63))
+  const crystal=material.colorNode
+  const grey=crystal.dot(vec3(.29,.57,.14))
+  const mineral=mix(crystal,vec3(grey),.71).mul(vec3(.45,.416,.377)).mul(stain.g.mul(.6).add(.67))
+  material.colorNode=mix(mineral,growth,moss).mul(wet.mul(-.62).add(1)).mul(transmission)
+  material.roughnessNode=mix(mix(material.roughnessNode,.95,moss),.34,wet)
+  material.addEventListener('dispose',()=>{
+    surface.map.dispose()
+    surface.normalRoughness.dispose()
+    weather.dispose()
+  })
+  return material
 }
 
 // Gravel collects in short bars, with isolated larger stones at the
 // outside of a bend. Exclude the swept radius before solving contacts.
 export function makeShingle(bank) {
   const rand=stream(284,'left and right banks','shingle'),pieces=[],occupied=[]
-  function place(edge,z,width,margin=.52) {
+  function clear(x,z,radius) {
+    return !occupied.some(o=>Math.max(o.x-x,0,x-o.x-o.apron)**2+(z-o.z)**2<(radius+o.radius)**2)
+  }
+  function place(edge,z,width,margin=.52,apron=0) {
     const x=edge+bend(z),size=[width,width*(.37+.34*rand()),width*(.58+.36*rand())]
     const radius=.51*Math.hypot(...size)
     if(trail(x,z)<.31+radius||Math.hypot(x-1.22,z)<margin+radius||
-      occupied.some(o=>Math.hypot(x-o.x,z-o.z)<radius+o.radius))return
+      !clear(x,z,radius))return
     const [nx,ny,nz]=grounds.normal(x,z),yaw=rand()*TAU
     if(ny<.83&&width>.12)return
     const c=Math.cos(yaw),s=Math.sin(yaw)
-    pieces.push({id:'stone'+pieces.length,kind:width>.38?'field':'pebble',x,z,yaw,size,
+    // Flatten the large water-worn stones within their original clearance.
+    if(width>.38)size[1]*=.79
+    pieces.push({id:'stone'+pieces.length,kind:width>.38?'boulder':'pebble',x,z,yaw,size,
       tilt:-Math.atan2(nx*c+nz*s,ny),roll:Math.atan2(nz*c-nx*s,ny),
-      transport:.51+.46*rand(),detailCap:width>.22?'near':width>.076?'mid':'far'})
-    occupied.push({x,z,radius})
+      transport:width>.38?.74+.25*rand():.51+.46*rand(),detailCap:width>.22?'near':width>.076?'mid':'far'})
+    occupied.push({x,z,radius,apron})
   }
-  for(const [x,z,d] of [[4.13,-2.3,.77],[3.52,-2.7,.52],[4.3,1.31,.45],
+  // Keep the strip up to the old bank seat bare behind the large stone.
+  place(3.85,-2.3,.77,.52,.28)
+  for(const [x,z,d] of [[3.52,-2.7,.52],[4.3,1.31,.45],
     [1.32,-3.3,.49],[1.04,-1.92,.31],[3.91,5.1,.64],[1.07,6.56,.37]])place(x,z,d)
   for(let i=0;i<34;i++){
     const edge=i%2?3.92+.64*rand():.63+.57*rand(),z=rand()*16-8
@@ -146,16 +175,9 @@ export function makeShingle(bank) {
   }
   for(const {x,z,radius} of occupied)bank.shade(x,z,1.28*radius,.84)
   const rocks=compile({pieces,seed:313,rock:'granite',terrain:bank.terrain})
-  const surface=surfaceMaps(surfaceData('gneiss',{size:128,seed:42}))
-  const weather=weatherTexture(96,811)
-  const material=stoneMaterial('granite',{surface,weather,tile:.65,moss:.3,waterline:waterHeight})
-  material.addEventListener('dispose',()=>{
-    surface.map.dispose()
-    surface.normalRoughness.dispose()
-    weather.dispose()
-  })
+  const material=riverStone(bank.transmission)
   const mesh=stoneMesh(rocks.cells[0],material)
   mesh.name='Washed granite'
   mesh.castShadow=mesh.receiveShadow=true
-  return {mesh,occupied,contacts:rocks.objects}
+  return {mesh,occupied,clear,contacts:rocks.objects}
 }

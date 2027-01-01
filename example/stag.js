@@ -79,7 +79,7 @@ export function makeShot(maps) {
   Object.assign(sun.shadow.camera,{left:-3.6,right:3.6,bottom:-3.6,top:3.6,near:.25,far:23})
   sun.shadow.camera.updateProjectionMatrix()
   sun.target.position.set(.13,.74,1.96)
-  const direction=new T.Vector3(),bank=makeBank(maps,stag.pose.paws)
+  const direction=new T.Vector3(),bank=makeBank(maps,stag.pose.paws,direction)
   const rocks=makeShingle(bank),grove=makeWood(bank,direction)
   const plants=makeReeds(bank,rocks,grove,direction)
   const cullPlants=plantVisibility(grove,plants)

@@ -1,9 +1,9 @@
 import * as T from 'three/webgpu'
 import {Fn,If,attribute,cameraViewMatrix,fwidth,mix,positionViewDirection,positionWorld,
   reflector,sin,smoothstep,texture,uniform,vec2,vec3,vec4} from 'three/tsl'
-import {bakeReach,createImpactRing,stoneSection,waterReflectance} from 'wateryjs'
+import {bakeReach,createImpactRing,stoneSection,waterIndex} from 'wateryjs'
 import {rippleSlopes} from 'wateryjs/still'
-import {bend,waterHeight} from './stag-bank.js'
+import {bend,waterCosine,waterHeight} from './stag-bank.js'
 
 const midline=z=>2.55+bend(z)
 
@@ -158,10 +158,14 @@ export function makeWater(bank,stones,stag) {
   const normal=vec3(slope.x.negate(),1,slope.y.negate()).normalize()
   const viewNormal=cameraViewMatrix.mul(vec4(normal,0)).xyz
   const cosine=positionViewDirection.dot(viewNormal).saturate()
-  const fresnel=mix(waterReflectance(1),1,cosine.oneMinus().pow(5))
-  const thickness=flow.z.mul(-5.3).exp().oneMinus()
-  const opacity=mix(thickness,1,fresnel)
-  const reflection=fresnel.div(opacity.max(.001))
+  const below=waterCosine(cosine)
+  function polarized(a,b) {
+    const r=a.sub(b).div(a.add(b))
+    return r.mul(r)
+  }
+  const fresnel=polarized(cosine,below.mul(waterIndex))
+    .add(polarized(cosine.mul(waterIndex),below)).mul(.5)
+  const scatter=flow.z.div(below).mul(-.48).exp().oneMinus()
 
   const mirror=reflector({resolutionScale:.34,samples:0,bounces:false})
   mirror.target.position.y=waterHeight
@@ -173,10 +177,15 @@ export function makeWater(bank,stones,stag) {
   const lip=uniform(stag.pose.muzzle)
   const gap=positionWorld.sub(lip)
   const contact=gap.dot(gap).mul(-135).exp().mul(-.69).add(1)
+  // Split the non-reflected light between the visible bed and weak
+  // in-scattering. Unpremultiply only the two surface terms for blending.
+  const scattered=fresnel.oneMinus().mul(scatter)
+  const opacity=fresnel.add(scattered).mul(contact).add(contact.oneMinus())
+  const weight=contact.div(opacity.max(.001))
   material.normalNode=viewNormal
-  material.colorNode=vec3(.039,.126,.112).add(flow.w.mul(.072)).mul(reflection.oneMinus()).mul(contact)
+  material.colorNode=vec3(.023,.021,.011).add(flow.w.mul(.072)).mul(scattered).mul(weight)
   const crest=mirror.rgb.mul(pulse.z.mul(2.56).add(1)).add(pulse.z.max(0).mul(.69))
-  material.emissiveNode=crest.mul(reflection).mul(contact).mul(open.mul(.62).add(.38))
+  material.emissiveNode=crest.mul(fresnel).mul(weight).mul(open.mul(.62).add(.38))
   material.opacityNode=opacity
   material.addEventListener('dispose',()=>{slopes.dispose();mirror.dispose()})
   const mesh=new T.Mesh(streamGeometry(bank,stones),material)
