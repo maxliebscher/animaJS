@@ -347,7 +347,7 @@ function paint(g,geo) {
         break
       case 'gland':case 'rim':case 'lash':case 'glint':case 'iris':case 'pupil':case 'sclera': {
         const iris=part==='iris'
-        c.set(iris?0x24150d:part==='glint'?0xfff9df:part==='gland'?0x33261f:
+        c.set(iris?0x24150d:part==='glint'?0xfff9df:part==='gland'?(g.level?0x5b4634:0x33261f):
           part==='sclera'?0x0e0a09:part==='pupil'?0x050506:ink)
         if(iris)c.multiplyScalar(.96+.2*cos(x*3264+y*2119))
         rough=part==='gland'?.72:part==='lash'?.65:part==='rim'?.95:.108

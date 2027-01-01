@@ -120,7 +120,7 @@ function cranium(g) {
   const sides=g.count(30,16,9),drape=g.count(20,8,4),common=drape+g.count(23,8,4)
   // Leave two windows in the last few rings for the nasal passages.
   const rear=common+g.count(30,13,7),front=rear+g.count(18,7,4),rows=front+g.count(2,1,1)
-  const top=g.count(3,2,1),bottom=g.count(18,10,6)
+  const top=g.count(3,2,1),bottom=g.count(18,9,6)
   const seam=Math.round(.65*sides),start=Array.from({length:sides+1},(_,k)=>track(latch(k*PI/sides)))
   const grid=[],join=[],first=g.indices.length
   for(let i=0;i<=rows;i++){
