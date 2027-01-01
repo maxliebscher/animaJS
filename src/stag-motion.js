@@ -3,7 +3,8 @@ import {clamp,makeFrame,makeSurface,mod,orient,smooth,TAU} from './frame.js'
 import {fallowWalk} from './hoof-tracks.js'
 import {readTrack} from './stride-tracks.js'
 import {vec,mix} from './stag-shape.js'
-import {chin,dock,ear,earAxis,eye,eyeAxis,legs,lip,neck,pitch,poll,HEAD,JAW,EAR,EYE,LID,TAIL,LEG,WITHERS,THROAT,NAPE,JOINTS} from './stag-skeleton.js'
+import {alertNeck,alertPoll,chin,dock,ear,earAxis,eye,eyeFrame,legs,lip,neck,pitch,poll,
+  HEAD,JAW,EAR,EYE,IRIS,LID,TAIL,LEG,WITHERS,THROAT,NAPE,JOINTS} from './stag-skeleton.js'
 
 const {min,max,sin,cos,atan2,hypot,sqrt,PI,floor}=Math
 const STRIDE=4/3,RETREAT=7.5,TURN=1.315,SWING=.344
@@ -14,18 +15,24 @@ const matrix=()=>new Matrix4()
 const axisY=vec(0,1,0),axisZ=vec(0,0,1)
 const tailTip=vec(-.725,1.078,0)
 const ears=[ear(-1),ear(1)],pinnae=[earAxis(-1),earAxis(1)]
-const eyes=[eye(-1),eye(1)],lids=[eyeAxis(-1),eyeAxis(1)]
-function tangent(i,k) {
-  const a=neck[max(0,i-1)],b=neck[min(9,i+1)]
+const eyes=[eye(-1),eye(1)],orbits=[eyeFrame(-1),eyeFrame(1)]
+function tangent(i,k,track=neck) {
+  const a=track[max(0,i-1)],b=track[min(9,i+1)]
   return atan2(b[k+1]-a[k+1],b[k]-a[k])
 }
-const restNeck=neck.map(([x0,y0,x1,y1,r,x2,y2,x3,y3],i)=>({
-  center:vec((x0+x1)/2,(y0+y1)/2),low:vec((x2+x3)/2,(y2+y3)/2),
-  keel:vec(x1,y1),bend:tangent(i,7)-tangent(i,2),crest:vec(x0,y0),
-  tangent:vec(cos(tangent(i,0)),sin(tangent(i,0))),
-  angle:atan2(x3-x2,y2-y3)-atan2(x1-x0,y0-y1),
-  scale:hypot(x3-x2,y3-y2)/hypot(x1-x0,y1-y0)
-}))
+const restNeck=neck.map(([x0,y0,x1,y1,r,x2,y2,x3,y3],i)=>{
+  const [u,v,x,y,width]=alertNeck[i]
+  const tilt=atan2(x1-x0,y0-y1),depth=hypot(x1-x0,y1-y0)
+  const angle=atan2(x3-x2,y2-y3)-tilt,alertAngle=atan2(x-u,v-y)-tilt
+  const rest=tangent(i,2),slope=tangent(i,0)
+  return {
+    center:vec((x0+x1)/2,(y0+y1)/2),low:vec((x2+x3)/2,(y2+y3)/2),high:vec((u+x)/2,(v+y)/2),
+    keel:vec(x1,y1),crest:vec(x0,y0),tangent:vec(cos(slope),sin(slope)),
+    bend:mix(angle,tangent(i,7)-rest,.72),raise:mix(alertAngle,tangent(i,2,alertNeck)-rest,.72),
+    angle,alertAngle,
+    scale:hypot(x3-x2,y3-y2)/depth,alertScale:hypot(x-u,y-v)/depth,breadth:width/r
+  }
+})
 
 // Integrate a tangent field once, in stride units. Shorter steps in the
 // turn keep the inside forefoot under the shoulder. The tangent at exit
@@ -177,9 +184,10 @@ export function makeStagMotion({ground=makeSurface(),waterHeight=-.035}={}) {
       .264*pulse(8.34,10.94,t)+.041*walk*sin(TAU*step)+(controls.headYaw??0),-1.09,1.09)
     const angle=pose.headPitch=clamp(mix(-1.265,pitch,lift)+.034*sin(3.13*t)*lift+
       .072*pulse(4.15,5.12,t)+.058*look-.064*walk+.012*down*sip+(controls.headPitch??0),-1.48,-.17)
-    const turn=.47*yaw,advance=mix(.881,poll.x,lift)+.304*arc+.012*air*lift
+    const turn=.47*yaw,advance=mix(.881,alertPoll.x,lift)+.304*arc+.012*air*lift
     const x=.476+(advance-.476)*cos(turn),z=(advance-.476)*sin(turn)
-    const y=mix(.413,poll.y,lift)+.64*walk*readTrack(fallowWalk.body,step,2,true)+.012*lift*air
+    const height=mix(.413,alertPoll.y,lift)
+    const y=height+.64*walk*readTrack(fallowWalk.body,step,2,true)+.012*lift*air
     const head=skin[HEAD]
     head.makeRotationY(-yaw).multiply(r.makeRotationZ(angle-pitch))
     q.copy(lip).sub(poll).applyMatrix4(head)
@@ -191,21 +199,24 @@ export function makeStagMotion({ground=makeSurface(),waterHeight=-.035}={}) {
     pose.muzzle.copy(lip).applyMatrix4(head).applyMatrix4(pose.matrix)
     for(let j=1;j<=9;j++){
       const a=restNeck[j],u=j/9,w=smooth(0,1,u)
-      const reach=mix(a.low.x,a.center.x,lift)+(.304*arc+.012*air*lift)*w
-      const sky=mix(a.low.y,a.center.y,lift)+(y-mix(.413,poll.y,lift)+adjust)*w
+      const reach=mix(a.low.x,a.high.x,lift)+(.304*arc+.012*air*lift)*w
+      const sky=mix(a.low.y,a.high.y,lift)+(y-height+adjust)*w
       const swell=.057*gulp*Math.exp(-((u-.56)**2)/.051)+.015*down*sip*u
       const twist=turn*smooth(.03,.89,u)
       q.set(.476+(reach-.476)*cos(twist),sky,(reach-.476)*sin(twist))
       const neckBone=skin[j+1]
-      neckBone.makeRotationY(-yaw*w*.86).multiply(r.makeRotationZ(a.angle*down))
-      neckBone.scale(scale.set(1+swell,mix(a.scale,1,lift)+swell,1+swell))
+      const tilt=a.angle*down+a.alertAngle*lift
+      neckBone.makeRotationY(-yaw*w*.86).multiply(r.makeRotationZ(tilt))
+      neckBone.scale(scale.set(mix(1,a.alertScale,lift)+swell,
+        mix(a.scale,a.alertScale,lift)+swell,mix(1,a.breadth,lift)+swell))
       pin(neckBone,a.center,q).premultiply(trunk)
       // The short inside curve turns farther than the cross-section.
       // Transport its skin normals and the roots of the mane along the
       // ventral tangent, pinned to the same swallowing motion.
       const throat=skin[THROAT+j-1]
       q.copy(a.keel).applyMatrix4(neckBone)
-      throat.makeRotationY(-yaw*w*.86).multiply(r.makeRotationZ(mix(a.angle,a.bend,.72)*down)).premultiply(trunk)
+      const bend=a.bend*down+a.raise*lift
+      throat.makeRotationY(-yaw*w*.86).multiply(r.makeRotationZ(bend)).premultiply(trunk)
       pin(throat,a.keel,q)
     }
     // At full reach the crest runs much farther than the throat.
@@ -237,12 +248,17 @@ export function makeStagMotion({ground=makeSurface(),waterHeight=-.035}={}) {
       pin(pinna,ears[i],ears[i]).premultiply(head)
       const aim=clamp(.128*pulse(4.51,5.77,t)+.068*sin(t*3.1+s*.33)+(controls.gazeYaw??0),-.27,.27)
       const elevation=clamp(.028*sin(2.91*t+s*.18)+(controls.gazePitch??0),-.19,.19)
-      const gaze=skin[EYE+i]
-      gaze.makeRotationY(-aim).multiply(m.makeRotationAxis(lids[i],-s*elevation))
+      const gaze=skin[EYE+i],{u,v,n}=orbits[i]
+      gaze.makeRotationY(-aim).multiply(m.makeRotationAxis(u,-s*elevation))
         .multiply(r.makeRotationZ(.72*(pitch-angle)))
       pin(gaze,eyes[i],eyes[i]).premultiply(head)
-      local(skin[LID+2*i],lids[i],s*.477*pose.blink,eyes[i],head)
-      local(skin[LID+2*i+1],lids[i],-s*.267*pose.blink,eyes[i],head)
+      // Roll only the iris around the sight line. The long pupil stays
+      // horizontal through the sip, even with a bank and a gaze offset.
+      m.multiplyMatrices(pose.matrix,gaze)
+      const roll=atan2(-p.copy(u).transformDirection(m).y,q.copy(v).transformDirection(m).y)
+      local(skin[IRIS+i],n,s*roll,eyes[i],gaze)
+      local(skin[LID+2*i],u,s*.477*pose.blink,eyes[i],head)
+      local(skin[LID+2*i+1],u,-s*.267*pose.blink,eyes[i],head)
     }
     const swish=.41*(pulse(1.31,1.94,t)-.42*pulse(1.77,2.21,t)+pulse(7.31,8.06,t))
     local(skin[TAIL],axisZ,-.09-.13*walk-.24*swish,dock,trunk)

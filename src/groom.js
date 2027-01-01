@@ -76,6 +76,30 @@ function rhinarium(field,dye,normals,hash) {
   }
 }
 
+// A pair of tapering vessels and their branches. Both faces of the ear
+// sample the same optical thickness in the guard normal's spare alpha.
+function earVeins(normals) {
+  function vessel(x0,y0,end,y1,bow,radius) {
+    const path=t=>y0+(y1-y0)*t+sin(Math.PI*t)*(bow+.009*sin(18*t+x0*31))
+    for(let x=Math.ceil(N*x0);x<N*end;x++){
+      const t=(x/N-x0)/(end-x0),center=N*path(t),r=radius*(1-.67*t)
+      const fade=smooth(1,.74,t)*smooth(0,.09,t)
+      for(let y=floor(center)-4;y<=center+4;y++){
+        const k=4*pixel(x,y)+3
+        normals[k]=min(normals[k],255-127*fade*Math.exp(-(((y-center)/r)**2)))
+      }
+    }
+    return (at,...branch)=>vessel(at,path((at-x0)/(end-x0)),...branch)
+  }
+  const tree=vessel(.167,.481,.922,.567,.065,2.52)
+  tree(.36,.64,.817,-.016,1.81)
+  tree(.512,.83,.773,.038,1.58)
+  const fork=tree(.287,.888,.426,-.13,2.15)
+  fork(.396,.601,.166,.019,1.77)
+  fork(.548,.786,.233,-.016,1.33)
+  tree(.586,.877,.504,-.068,1.44)
+}
+
 function synthesize(mode) {
   const feather=mode==='feather'
   const bone=mode==='antler'
@@ -175,6 +199,7 @@ function synthesize(mode) {
       ramp[j+3]=255
     }
   }
+  if(guard)earVeins(normals)
   if(bone)rhinarium(field,dye,normals,hash)
   const roughness=new DataTexture(ramp,64,1)
   roughness.name='Skin response'

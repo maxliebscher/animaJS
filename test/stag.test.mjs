@@ -6,7 +6,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {animalLibrary,disposeAnimalLibrary,makeSurface} from '../src/index.js'
 import {makeRedStag,makeStagMotion,drinkingDuration,redStag} from '../src/stag.js'
 import {buildBody} from '../src/stag-body.js'
-import {mouth} from '../src/stag-head.js'
+import {buildHead,mouth} from '../src/stag-head.js'
 import {antlers,rack} from '../src/stag-rack.js'
 import {Skin} from '../src/stag-shape.js'
 import {HEAD,EAR,EYE,LEG,NAPE,legs,neck,skull,ear} from '../src/stag-skeleton.js'
@@ -28,7 +28,7 @@ test('adult proportions, sockets, sole length and six tips per beam',()=>{
   let height=0,heel=Infinity,toe=-Infinity,pad=-Infinity,sternum=2,tuck=2
   const p=new Vector3(),pivots=[ear(-1),ear(1)],lengths=[0,0]
   for(let i=0;i<position.count;i++){
-    if(tuft.getX(i)||tuft.getY(i)||tuft.getZ(i))continue
+    if(tuft.getZ(i))continue
     p.fromBufferAttribute(position,i)
     const side=skinIndex.getX(i)-EAR
     if(side===0||side===1)lengths[side]=Math.max(lengths[side],p.distanceTo(pivots[side]))
@@ -86,6 +86,48 @@ test('all five branches join the beam in one closed, outward surface on either s
   }
 })
 
+test('only the solid skin casts shadows and every free strip receives them',()=>{
+  for(const {mesh} of subject().levels.slice(0,3)){
+    const {tuft}=mesh.geometry.attributes,index=mesh.geometry.index.array
+    assert.ok(mesh.castShadow&&mesh.receiveShadow&&mesh.material.castShadowPositionNode?.isNode)
+    assert.equal(typeof mesh.material.receivedShadowNode,'function')
+    let strips=0,solid=0
+    for(let i=0;i<index.length;i+=3){
+      // Collapsing just part of a triangle would throw a spike across the map.
+      const strip=tuft.getZ(index[i])>0
+      for(let j=i;j<i+3;j++){
+        const k=index[j]
+        assert.equal(tuft.getZ(k)>0,strip)
+        if(!strip)assert.equal(tuft.getW(k),0)
+      }
+      if(strip)strips++
+      else solid++
+    }
+    assert.ok(strips>0&&solid>0)
+  }
+})
+
+test('guard hairs inherit back light and transmission stays inside the ear',()=>{
+  for(const {mesh} of subject().levels.slice(0,3)){
+    const {position,tuft,coat,skinIndex}=mesh.geometry.attributes
+    let rim=0,membrane=0,lining=0
+    for(let i=0;i<position.count;i++){
+      const strip=tuft.getZ(i)>0
+      const scatter=strip?coat.getZ(i):tuft.getX(i)
+      const thin=strip?coat.getW(i):tuft.getY(i)
+      const bone=skinIndex.getX(i)
+      if(thin>0){
+        assert.ok(bone===EAR||bone===EAR+1)
+        if(strip)lining++
+        else membrane++
+      }
+      if(strip&&scatter>.72&&position.getY(i)>1.1)rim++
+      if(!strip&&coat.getW(i)===1)assert.equal(scatter,0,'bare surface scattering')
+    }
+    assert.ok(rim>0&&membrane>0&&lining>0)
+  }
+})
+
 test('long hanging locks and short, wet jaw tufts are present at each distance',t=>{
   for(const {mesh} of subject().levels.slice(0,3)){
     const {position,tuft,coat}=mesh.geometry.attributes
@@ -93,7 +135,7 @@ test('long hanging locks and short, wet jaw tufts are present at each distance',
     const lengths=[]
     let jaw=0
     for(let i=2;i<position.count;i++){
-      if(tuft.getY(i)!==1)continue
+      if(!tuft.getZ(i)||tuft.getY(i)!==1)continue
       p.fromBufferAttribute(position,i)
       if(coat.getY(i)>.52){
         p.applyMatrix4(local)
@@ -114,6 +156,33 @@ test('long hanging locks and short, wet jaw tufts are present at each distance',
     between(lengths.at(-1),.15,.2,'longest lock')
     t.diagnostic('Median below the throat '+Math.round(1000*median)+' mm')
   }
+})
+
+test('close throat locks taper into two free tips of unequal length',()=>{
+  const {geometry}=subject().levels[0].mesh
+  const {position,tuft}=geometry.attributes
+  const uses=new Uint8Array(position.count),bands=[0,0,0]
+  for(const i of geometry.index.array)uses[i]++
+  const a=new Vector3(),b=new Vector3(),root=new Vector3(),tip=new Vector3()
+  for(let i=0;i<position.count-8;i++){
+    if(!tuft.getZ(i)||tuft.getY(i)!==0||tuft.getY(i+1)!==0)continue
+    // Both sides continue past the notch, with no triangle spanning the gap.
+    const left=tuft.getY(i+7),right=tuft.getY(i+8)
+    if(Math.min(left,right)<.85)continue
+    assert.equal(Math.max(left,right),1)
+    assert.notEqual(left,right)
+    assert.equal(uses[i+6],3)
+    assert.equal(uses[i+7],1)
+    assert.equal(uses[i+8],1)
+    const width=a.fromBufferAttribute(position,i).distanceTo(b.fromBufferAttribute(position,i+1))
+    root.lerpVectors(a,b,.5)
+    const fork=a.fromBufferAttribute(position,i+4).distanceTo(b.fromBufferAttribute(position,i+5))
+    between(fork/width,.3,.38,'taper at fork')
+    tip.fromBufferAttribute(position,left>right?i+7:i+8)
+    const spread=width/root.distanceTo(tip)
+    bands[spread<.08?0:spread<.12?1:2]++
+  }
+  assert.ok(bands.every(n=>n>170),'narrow, medium and wide locks')
 })
 
 test('the leg sockets and lower joints have a closed consistently wound skin',()=>{
@@ -169,6 +238,87 @@ test('skin stays outward across the throat and inner limbs at maximum flexion',(
       }
     }
   }
+})
+
+test('both nostrils turn into one closed face with consistent normals',()=>{
+  const p=new Vector3(),u=new Vector3(),v=new Vector3(),n=new Vector3()
+  for(let level=0;level<3;level++){
+    const g=new Skin(level)
+    buildHead(g)
+    const end=g.regions.find(part=>part.name==='gland').start
+    const geo=g.finish(),{position,normal}=geo.attributes
+    const edges=new Set(),{indices}=g
+    let count=0
+    for(let i=0;i<indices.length&&indices[i]<end;i+=3){
+      p.fromBufferAttribute(position,indices[i])
+      u.fromBufferAttribute(position,indices[i+1]).sub(p)
+      v.fromBufferAttribute(position,indices[i+2]).sub(p)
+      n.crossVectors(u,v)
+      for(let j=0;j<3;j++){
+        const a=indices[i+j],b=indices[i+(j+1)%3]
+        assert.ok(n.dot(p.fromBufferAttribute(normal,a))>0,'fold on face at '+a)
+        if(!edges.delete(b*end+a)){
+          assert.ok(!edges.has(a*end+b))
+          edges.add(a*end+b)
+        }
+      }
+      count++
+    }
+    assert.equal(edges.size,0)
+    assert.equal(count,2*end-4)
+    assert.equal(g.regions.filter(r=>r.name==='nostril').length,2)
+    geo.dispose()
+  }
+})
+
+test('the nose pad has a matt top and a wet lower edge',()=>{
+  const {mesh}=subject().levels[0],{position,skinIndex,coat,tuft}=mesh.geometry.attributes
+  const p=new Vector3()
+  let dry=0,wet=0
+  for(let i=0;i<position.count;i++){
+    if(tuft.getZ(i)||skinIndex.getX(i)!==HEAD||coat.getW(i)<.49)continue
+    p.fromBufferAttribute(position,i).applyMatrix4(local)
+    if(p.x<.39)continue
+    if(p.y>.012){
+      assert.ok(coat.getX(i)>.57&&coat.getY(i)<.02)
+      dry++
+    }
+    if(p.y<-.02&&coat.getY(i)>.28&&coat.getX(i)<.28)wet++
+  }
+  assert.ok(dry>40&&wet>40)
+})
+
+test('pupils stay level through the sip and turn, with a small glint in each eye',()=>{
+  const g=new Skin(0)
+  buildHead(g)
+  const sample=makeStagMotion({ground}),axis=new Vector3(),p=new Vector3()
+  let pupils=0,glints=0
+  for(let i=0;i<g.regions.length;i++){
+    const {name,start}=g.regions[i]
+    if(name!=='pupil'&&name!=='glint')continue
+    // Measure the longest chord on the actual mesh.
+    const count=g.regions[i+1].start-start
+    const ring=Array.from({length:count},(_,j)=>new Vector3().fromArray(g.pos,3*(start+j)))
+    axis.setScalar(0)
+    for(const a of ring)for(const b of ring)if(a.distanceToSquared(b)>axis.lengthSq())axis.subVectors(a,b)
+    if(name==='glint'){
+      assert.ok(axis.length()<.019/12)
+      glints++
+      continue
+    }
+    pupils++
+    assert.ok(axis.length()>.019)
+    const bone=g.bones[4*start]
+    for(const t of [0,2.2,3.8,4.7,4.8,5.6,7.27,12.41]){
+      const {matrix,skin}=sample(t,{gazePitch:.095,gazeYaw:-.082})
+      p.copy(axis).transformDirection(skin[bone]).transformDirection(matrix)
+      assert.ok(Math.abs(p.y)<.00001)
+      const ys=ring.map(v=>p.copy(v).applyMatrix4(skin[bone]).applyMatrix4(matrix).y)
+      assert.ok(axis.length()>2.8*(Math.max(...ys)-Math.min(...ys)))
+    }
+  }
+  assert.equal(pupils,2)
+  assert.equal(glints,2)
 })
 
 test('the lip line is one shared edge with skin on both sides, even during a sip',()=>{
@@ -279,6 +429,46 @@ test('fixed bone lengths, physiological flexion limits, continuous neck and wate
           between(a.angleTo(b),0,.95,'neck bend')
         }
       }
+    }
+  }
+})
+
+test('raised neck carries the poll forward over a deep brisket',t=>{
+  const stag=subject(),{mesh}=stag.levels[0]
+  stag.setLevel(0)
+  const {position,tuft,skinIndex}=mesh.geometry.attributes
+  const a=new Vector3(),p=new Vector3(),base=new Vector3(),tip=new Vector3(),crest=new Vector3()
+  const [x0,y0,x1,y1]=neck[0]
+  let withers=0,nose=0,front=0
+  const keel=[]
+  for(let i=0;i<position.count;i++){
+    if(tuft.getZ(i))continue
+    p.fromBufferAttribute(position,i)
+    if(p.x>.23&&p.x<.445&&Math.abs(p.z)<.024&&p.y>position.getY(withers))withers=i
+    if(p.x>.54&&p.y<1.04&&Math.abs(p.z)<.001)keel.push(i)
+    if(skinIndex.getX(i)===HEAD&&p.applyMatrix4(local).x>front){
+      front=p.x
+      nose=i
+    }
+  }
+  for(const time of [4.8,5.6,6.1,7.27]){
+    const pose=stag.drinking(time)
+    const point=(v,i)=>mesh.applyBoneTransform(i,v.fromBufferAttribute(position,i)).applyMatrix4(pose.matrix)
+    point(crest,withers)
+    point(tip,nose)
+    base.set((x0+x1)/2,(y0+y1)/2,0).applyMatrix4(pose.skin[0]).applyMatrix4(pose.matrix)
+    a.subVectors(pose.head,base)
+    const degrees=Math.atan2(a.y,Math.hypot(a.x,a.z))*180/Math.PI
+    between(degrees,40,50,'base to poll')
+    between(a.length(),.665,.72,'neck axis')
+    between(crest.y,1.30,1.33,'standing height')
+    between(tip.distanceTo(crest),.94,1.03,'pad to withers')
+    if(time===4.8){
+      let brisket=0
+      for(const i of keel)if(point(p,i).y<.7)brisket=Math.max(brisket,p.x)
+      between(brisket,.836,.895,'anterior edge at elbow height')
+      t.diagnostic('Neck '+degrees.toFixed(1)+' degrees, withers '+crest.y.toFixed(3)+
+        ' m, nose to withers '+tip.distanceTo(crest).toFixed(3)+' m')
     }
   }
 })

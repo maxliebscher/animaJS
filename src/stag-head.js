@@ -2,9 +2,10 @@ import {Triangle} from 'three'
 import {antlers} from './stag-rack.js'
 import {clamp,smooth,TAU} from './frame.js'
 import {vec,bell,section,mix,blend} from './stag-shape.js'
-import {skull,face,eye,eyeAxis,ear,earAxis,HEAD,EAR,EYE,LID,JAW} from './stag-skeleton.js'
+import {skull,face,eye,eyeFrame,ear,earAxis,HEAD,EAR,EYE,IRIS,LID,JAW} from './stag-skeleton.js'
 
 const {sin,cos,abs,min,max,sqrt,acos,PI,pow}=Math
+const inverse=skull.clone().invert()
 
 // Dental axis, lower jaw, bridge and half width. Extra stations describe
 // the orbit, the change in slope at the nasals and the overhanging pad.
@@ -15,11 +16,12 @@ const profile=[
   [.171,-.127,.075,.088],[.19,-.119,.067,.078],[.212,-.111,.061,.068],
   [.236,-.102,.058,.06],[.263,-.094,.056,.055],[.293,-.087,.055,.049],
   [.316,-.084,.055,.047],[.34,-.084,.051,.047],[.361,-.088,.045,.05],
-  [.378,-.089,.041,.053],[.391,-.081,.039,.055],[.401,-.067,.035,.053],
-  [.41,-.05,.029,.047],[.416,-.033,.022,.038],
-  [.424,-.026,.013,.024],[.427,-.012,-.009,.002]
+  [.378,-.089,.036,.053],[.391,-.081,.032,.056],[.401,-.067,.0314,.056],
+  [.411,-.05,.03,.053],[.419,-.042,.026,.045],
+  [.424,-.033,.017,.029],[.427,-.012,-.009,.002]
 ]
 export const mouth=x=>-.059+.012*smooth(.276,.406,x)-.002*bell((x-.337)/.032,0)
+export const eyeRadius=({x,y})=>Math.hypot((x-.15)/.033,(y-.021+.087*(x-.15))/.021)
 const jawWeight=(x,y)=>smooth(-.004,-.043,y-mouth(x))*smooth(.031,.158,x)*smooth(.418,.398,x)
 
 function width([x,lo,hi,r],y) {
@@ -39,13 +41,13 @@ function width([x,lo,hi,r],y) {
   const flat=bell((x-.262)/.086,(y-.011)/.029)
   const nasal=bell((x-.301)/.081,(h-.746)/.187)
   const gland=bell((x-.191)/.016,(y-.009+.54*(x-.191))/.007)
-  const nose=bell((x-.402)/.014,(y-.003-.21*(x-.402))/.009)
-  const seam=y-mouth(x),lip=bell((x-.356)/.075,0)*smooth(.413,.396,x)
-  const groove=lip*(.006*bell(seam/.0025,0)-.002*bell((seam-.005)/.004,0))
+  const pad=smooth(.359,.396,x)*smooth(-.056,-.026,y)
+  const seam=y-mouth(x),lip=bell((x-.356)/.075,0)*smooth(.409,.384,x)
+  const groove=lip*(.0056*bell(seam/.0028,0)-.0018*bell((seam-.005)/.004,0))
   const w=r*(1+.033*h)+.009*cheek+.011*brow-.007*orbit+.008*rim-.006*hollow+.007*ridge
-    -.007*temple+.007*angle-.005*flat+.004*nasal-.006*gland-.021*nose-groove
+    -.007*temple+.007*angle-.005*flat+.004*nasal-.006*gland-groove
     -.008*bell((x-.324)/.082,(y+.069)/.015)-.003*bell((x-.165)/.044,(arch+.032)/.024)
-  return max(.0001,w)*pow(max(0,1-h*h),.406-.137*jaw+.046*flat)
+  return max(.0001,w)*pow(max(0,1-h*h),.406-.137*jaw+.046*flat-.094*pad)
 }
 
 function faceAt(x,y,s,extra=0) {
@@ -74,13 +76,19 @@ export function chinTrail(start,end,side) {
 function cranium(g) {
   g.mark('face')
   const rows=g.count(84,35,20),sides=g.count(30,16,9)
-  let last
+  // Leave two windows in the last few rings for the nasal passages.
+  const rear=g.count(64,27,15),front=g.count(82,34,19)
+  const top=g.count(3,2,1),bottom=g.count(18,10,6)
+  const seam=Math.round(.65*sides)
+  const grid=[],join=[],first=g.indices.length
   for(let i=0;i<=rows;i++){
-    const row=section(profile,i/rows),[x,lo,hi]=row,ring=[]
+    const t=i<=rear?i/rows:i<front?mix(rear/rows,.982,(i-rear)/(front-rear)):mix(.982,1,(i-front)/(rows-front))
+    const row=section(profile,t),[x,lo,hi]=row,ring=[]
     const line=acos(clamp(2*(mouth(x)-lo)/(hi-lo)-1,-.95,.95))
-    const seam=Math.round(.65*sides),soft=smooth(.213,.282,x)*smooth(.42,.405,x)
+    const soft=smooth(.213,.282,x)*smooth(.418,.397,x)
     for(let j=0;j<2*sides;j++){
       const s=j<sides?1:-1,k=min(j,2*sides-j)
+      if(i>rear&&i<front&&k>top&&k<bottom){ring.push(-1);continue}
       // One shared line of vertices closes the lips. The jaw moves below
       // this seal, including when the throat draws in a mouthful of water.
       const u=k<seam?(seam-k)/seam:(k-seam)/(sides-seam)
@@ -88,35 +96,105 @@ function cranium(g) {
       const a=mix(k*PI/sides,line+compressed,soft)
       const y=mix(lo,hi,.5+.5*cos(a)),z=s*width(row,y)
       const w=jawWeight(x,y)
-      const cleft=.0047*smooth(.398,.426,x)*bell(z/.005,(y+.015)/.026)
+      const cleft=.0024*smooth(.39,.426,x)*bell(z/.0067,(y+.022)/.023)
       ring.push(g.vertex(face(x-cleft,y,z),blend(HEAD,JAW,w)))
     }
-    if(last)g.bridge(last,ring)
-    if(i===0||i===rows)g.cap(ring,face(x,(hi+lo)/2),HEAD,!i)
+    const last=grid[i-1]
+    if(i>rear&&i<=front){
+      for(let j=0;j<2*sides;j++){
+        const next=(j+1)%(2*sides),k=min(j,2*sides-1-j)
+        if(k>=top&&k<bottom)continue
+        g.tri(last[j],last[next],ring[j])
+        g.tri(last[next],ring[next],ring[j])
+      }
+    }else if(last)g.bridge(last,ring)
+    if(i===0||i===rows)g.cap(ring,face(i?x-.0016:x,(hi+lo)/2),HEAD,!i)
+    grid.push(ring)
+  }
+  // Roll the actual edges of two openings into the nasal passages.
+  // The parametric grid curves from the side to the front of the pad.
+  for(const s of [-1,1]){
+    const last=[],angles=[]
+    function edge(i,j) {
+      last.push(grid[i][s>0?j:2*sides-j])
+      const u=(i-rear)/(front-rear),v=(j-top)/(bottom-top)
+      const p=vec().fromArray(g.pos,3*last.at(-1)).applyMatrix4(inverse)
+      if(p.y>mouth(p.x)+.003)join.push(last.at(-1))
+      const gridAngle=Math.atan2(.479-v,u-.56)
+      const theta=Math.atan2((p.y+.002)*2.19,p.x-abs(p.z)-.37)-gridAngle
+      angles.push(gridAngle+.65*Math.atan2(sin(theta),cos(theta)))
+    }
+    for(let i=front;i>rear;i--)edge(i,top)
+    for(let j=top;j<bottom;j++)edge(rear,j)
+    for(let i=rear;i<front;i++)edge(i,bottom)
+    for(let j=bottom;j>top;j--)edge(front,j)
+    nostril(g,s,last,angles,join)
+  }
+  roundPad(g,first,join)
+}
+
+// Relative radius and relief in metres, from the wing to the dark recess.
+const alarFold=[
+  [1.109,0],[1,.00086],[.91,.00157],[.803,.00155],
+  [.693,.00051],[.565,-.00263],[.39,-.012]
+]
+function nostril(g,s,last,angles,join) {
+  const rings=g.count(7,4,2)
+  for(let i=0;i<rings;i++){
+    const t=g.level===2?.171+.59*i:i/(rings-1),ring=[]
+    g.mark(t<.65?'wing':'nostril')
+    const [radius,relief]=section(alarFold,t)
+    for(let j=0;j<angles.length;j++){
+      // The opening narrows towards the cheek and rolls around the nose.
+      const a=angles[j],u=radius*cos(a),v=radius*sin(a)
+      const adj=relief*.71-.0065*u*u-.0012*v*v
+      const x=.4146+.0142*u+adj,z=.0423-.0181*u+adj
+      const y=.003+.0056*u-.0112*u*u+.0116*v*(1+.61*u)+s*.00052
+      const p=face(x,y,s*z)
+      if(i===0&&g.level===0){
+        p.lerp(vec().fromArray(g.pos,3*last[j]),.51)
+        const q=p.clone().applyMatrix4(inverse)
+        const base=faceAt(q.x,q.y,s)
+        if(s*(base.z-p.z)>0)p.lerp(base,.87)
+      }
+      ring.push(g.vertex(p,HEAD))
+    }
+    if(i<g.count(2,1,1))join.push(...ring)
+    g.bridge(last,ring,s<0)
     last=ring
+  }
+  g.cap(last,face(g.level===2?.41:.402,.001,s*(g.level===2?.04:.032)),HEAD,s<0)
+}
+
+// Share the change of curvature across the rectangular cut and the
+// outer lip of each nostril. The oral seam and inner folds stay fixed.
+function roundPad(g,first,join) {
+  const links=new Map()
+  for(const id of join)links.set(id,[])
+  const {indices,pos}=g
+  for(let i=first;i<indices.length;i+=3)for(let k=0;k<3;k++)
+    links.get(indices[i+k])?.push(indices[i+(k+1)%3])
+  const shift=vec(),p=vec(),v=vec()
+  const next=join.map(()=>vec())
+  for(let step=0;step<g.count(7,4,2);step++){
+    for(let i=0;i<join.length;i++){
+      const id=join[i]
+      p.fromArray(pos,id*3)
+      shift.setScalar(0)
+      let total=0
+      for(const j of links.get(id)){
+        v.fromArray(pos,j*3).sub(p)
+        const weight=1/max(.002,v.length())
+        shift.addScaledVector(v,weight)
+        total+=weight
+      }
+      next[i].copy(p).addScaledVector(shift,.61/total)
+    }
+    for(let i=0;i<join.length;i++)next[i].toArray(pos,join[i]*3)
   }
 }
 
 function muzzle(g,s){
-  // A folded wing surrounds the recessed, oblique nostril. Continue
-  // the inside of the opening underneath the pad so it holds in profile.
-  const n=g.count(26,16,9),rings=g.count(7,4,2)
-  let last
-  for(let i=0;i<=rings;i++){
-    g.mark(i/rings>.52?'nostril':'wing')
-    const [r,h]=section([[1.35,-.004],[1.17,.001],[1,.0032],[.86,.003],[.79,.0006],[.52,.0004],[.11,.0003]],i/rings)
-    const ring=[]
-    for(let j=0;j<n;j++){
-      const a=j*TAU/n,x=.402+.0136*r*cos(a)
-      const y=.003+.0099*r*sin(a)*(1+.15*cos(a))+.21*(x-.402)+.0016*cos(2*a)
-      const p=faceAt(x,y,s,h)
-      p.x+=.0012*r*max(0,cos(a))
-      ring.push(g.vertex(p,HEAD))
-    }
-    if(last)g.bridge(last,ring,s<0)
-    if(i===rings)g.cap(ring,faceAt(.402,.003,s,-.005),HEAD,s<0)
-    last=ring
-  }
   g.mark('gland')
   let prev
   const segments=g.count(11,7,4)
@@ -148,9 +226,7 @@ function muzzle(g,s){
 }
 
 function orbit(g,i) {
-  const s=i?1:-1,c=eye(s),u=eyeAxis(s)
-  const n=vec(.29,.054,s*.953).projectOnPlane(u).normalize()
-  const v=vec().crossVectors(n,u).multiplyScalar(s)
+  const s=i?1:-1,c=eye(s),{u,v,n}=eyeFrame(s)
   const at=(x,y,z)=>c.clone().addScaledVector(u,x).addScaledVector(v,y).addScaledVector(n,z)
   const radius=.026,steps=g.count(28,16,9)
   // Concentric sections on a corneal dome. The pupil is elongated in
@@ -164,13 +240,13 @@ function orbit(g,i) {
     g.mark(k<4?'sclera':k<8?'iris':'pupil')
     for(let j=0;j<steps;j++){
       const d=j*TAU/steps,x=a*cos(d),y=b*sin(d)
-      ring.push(g.vertex(at(x,y,sqrt(radius*radius-x*x-y*y)),EYE+i))
+      ring.push(g.vertex(at(x,y,sqrt(radius*radius-x*x-y*y)),IRIS+i))
     }
     if(last)g.bridge(last,ring,s<0)
     last=ring
   }
-  g.cap(last,at(0,0,radius),EYE+i,s<0)
-  const rows=g.count(9,5,3),cols=g.count(28,16,8),inverse=skull.clone().invert()
+  g.cap(last,at(0,0,radius),IRIS+i,s<0)
+  const rows=g.count(9,5,3),cols=g.count(28,16,8)
   for(const sign of [-1,1]){
     const bone=LID+2*i+(sign<0?1:0)
     let prev
@@ -199,16 +275,17 @@ function orbit(g,i) {
         const a=j/count*1.77-.91,x=.0249*a,theta=.399*(1-.64*a**4)-.131*a
         const r=sqrt(.02675**2-x*x)
         const p=at(x,r*sin(theta),r*cos(theta))
-        const b=g.vertex(p.clone().addScaledVector(u,-.00065),bone)
-        g.vertex(p.clone().addScaledVector(u,.00065),bone)
+        const width=.00034+.000079*cos(j*22.38)
+        const b=g.vertex(p.clone().addScaledVector(u,-width),bone)
+        g.vertex(p.clone().addScaledVector(u,width),bone)
         g.vertex(p.addScaledVector(n,.007+.003*cos(15*j)).addScaledVector(v,.004+.002*sin(j*7)).addScaledVector(u,-.004),bone)
         g.tri(b,b+1,b+2,s<0)
       }
     }
   }
   g.mark('glint')
-  g.tube([[...at(.004,.004,.0251).toArray(),.0012],
-    [...at(.004,.004,.02565).toArray(),.00108]],1,g.count(9,6,4),EYE+i)
+  g.tube([[...at(.004,.0046,.02495).toArray(),.00068],
+    [...at(.004,.0046,.02554).toArray(),.00061]],1,g.count(9,6,4),EYE+i)
 }
 
 // A curled leaf with a rolled rim. Both sides share the edge and the

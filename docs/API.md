@@ -179,12 +179,16 @@ Levels 0, 1 and 2 share a skeleton and material. Each level reports `triangles` 
 
 | Level | Study distance | Triangles with hair | Vertex and index bytes |
 | --- | --- | ---: | ---: |
-| 0 | 2.5 m | 119,469 | 10,511,928 |
-| 1 | 5 m | 21,415 | 1,442,850 |
-| 2 | 8 m | 6,378 | 376,068 |
+| 0 | 2.5 m | 119,589 | 10,515,288 |
+| 1 | 5 m | 21,443 | 1,442,778 |
+| 2 | 8 m | 6,388 | 375,768 |
 | 3 | Distant herd | 2,154 | 87,144 borrowed |
 
-The autumn coat combines directional, mip-filtered fibres with short guard hairs and longer locks. Use antialiasing for coverage at their cut edges. The three skins stay resident while the stag is in use. The table excludes the shared coat textures, joint palette and a separate instanced draw for drops. Six beads run along the lower jaw at irregular intervals. Each one leaves with the velocity of its contact point. The clip reconstructs this velocity when you seek, with up to three drops visible at a time in the study. The wet hair gradually dries as the animal turns.
+With flat ground and default controls at 4.8 s, the withers stand 1.313 m high. The straight line from the nose pad to the withers measures 1.004 m. The neck rises 48.7° from the centre of its base to the poll. The last two matrices in the 64-matrix skin palette turn the irises around their gaze axes to keep the pupils level as the head dips.
+
+The autumn coat combines directional, mip-filtered fibres with short guard hairs and longer locks. Use antialiasing for coverage at the split ends. A directional light behind the stag brings out the warm hairline and shines through the thin parts of the ears. The free hairs receive shadows from the solid mesh and the scene. They are excluded from the shadow map so that adjacent locks cannot stamp opaque shadows on each other.
+
+The three skins stay resident while the stag is in use. The table excludes the shared coat textures, joint palette and a separate instanced draw for drops. Six beads run along the lower jaw at irregular intervals. Each one leaves with the velocity of its contact point. The clip reconstructs this velocity when you seek, with up to three drops visible at a time in the study. The wet hair gradually dries as the animal turns.
 
 The [adult male measurements in tables 2–4](https://flore.unifi.it/retrieve/handle/2158/1045266/176776/Body%20measurements%20from%20selective%20hunting%20biometric%20features%20of%20red%20deer%20Cervus%20elaphus%20from%20Northern%20Apennine%20Italy.pdf#page=6) informed the body, head and antler proportions. The [forefoot dimensions](https://bds.org.uk/information-advice/about-deer/deer-species/red-deer/) informed the cloven hoof. The pose uses the library's cervid walk timing and a procedural four-leg solve.
 

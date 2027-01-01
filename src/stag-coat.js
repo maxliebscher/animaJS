@@ -1,17 +1,59 @@
 import {BufferAttribute,Color,DoubleSide} from 'three'
-import {MeshPhysicalNodeMaterial} from 'three/webgpu'
-import {attribute,faceDirection,float,fwidth,mix as blend,normalMap,positionLocal,smoothstep,texture,uniform,uv,vec2,vec3} from 'three/tsl'
+import {MeshPhysicalNodeMaterial,PhysicalLightingModel} from 'three/webgpu'
+import {
+  Fn,attribute,faceDirection,float,fwidth,mix as blend,normalMap,normalView,normalViewGeometry,
+  positionLocal,positionViewDirection,smoothstep,texture,uniform,uv,vec2,vec3
+} from 'three/tsl'
 import {clamp,smooth} from './frame.js'
 import {coatTiles} from './groom.js'
 import {vec,bell,mix} from './stag-shape.js'
 import {growHair,mottling,combTrunk} from './stag-hair.js'
 import {skull} from './stag-skeleton.js'
-import {blendFace,mouth} from './stag-head.js'
+import {blendFace,eyeRadius,mouth} from './stag-head.js'
 
 const {abs,sin,cos,max,hypot,PI}=Math
 const toFace=skull.clone().invert()
 const tint=new Color()
 const charcoal=0x211c1b,cream=0xd6b88a,umber=0x50372b,ink=0x100e10
+
+// Forward scatter belongs to each sun, before fog and exposure. Use the
+// smooth follicle normal here so a moving camera never resolves a rim
+// around each bump in the normal map.
+class CoatLighting extends PhysicalLightingModel {
+  constructor(fringe,ear,film) {
+    super(false,true)
+    this.fringe=fringe
+    this.ear=ear
+    this.film=film
+  }
+  direct(input,builder) {
+    super.direct(input,builder)
+    const {lightNode,lightDirection,lightColor,reflectedLight}=input
+    if(!lightNode?.light?.isDirectionalLight)return
+    const sun=lightNode.baseColorNode??lightColor
+    const behind=smoothstep(.22,.88,lightDirection.dot(positionViewDirection).negate())
+    const grazing=normalViewGeometry.dot(positionViewDirection).abs().clamp().oneMinus()
+    const incidence=normalViewGeometry.dot(lightDirection)
+    const wrap=smoothstep(-.76,.45,incidence).mul(.76).add(.24)
+    const fibre=grazing.pow(3.6).mul(wrap).mul(this.fringe)
+    // Let part of the beam reach the free ends in the body's shadow.
+    // The thin pinna also transmits through its own far wall.
+    const rim=blend(lightColor,sun,.57).mul(vec3(.51,.338,.195)).mul(fibre)
+    const thin=smoothstep(-.09,.93,incidence.negate()).mul(this.ear)
+    const pinna=sun.mul(vec3(.131,.036,.009)).mul(thin)
+    reflectedLight.directDiffuse.addAssign(behind.mul(rim.add(pinna)))
+  }
+  indirectSpecular(builder) {
+    super.indirectSpecular(builder)
+    if(builder.material.envMap||builder.scene?.environment)return
+    // With only sky and ground lights the wet lip would reflect black.
+    // Use their irradiance for the thin film until a probe is supplied.
+    const {irradiance,reflectedLight}=builder.context
+    const edge=normalView.dot(positionViewDirection).abs().clamp().oneMinus()
+    const water=edge.pow(4).mul(.092).add(.011).mul(this.film)
+    reflectedLight.indirectSpecular.addAssign(irradiance.mul(water))
+  }
+}
 
 // All three levels use the same material graph and the same two pairs of
 // small, mip-filtered tiles. Pigment and normal strength both die away at
@@ -21,10 +63,27 @@ export function stagMaterial() {
   const mat=new MeshPhysicalNodeMaterial({vertexColors:true,side:DoubleSide,name:'Stag coat'})
   const hair=coatTiles('guard',mat),bone=coatTiles('antler',mat)
   const field=attribute('coat','vec4'),wet=uniform(0),fall=uniform(vec())
-  const lock=attribute('tuft','vec4'),fibre=texture(hair.map)
+  const lock=attribute('tuft','vec4'),fibre=texture(hair.map),down=texture(hair.normal)
+  // Solid skin stores scatter and transmission in the unused strip
+  // coordinates. Free hair has constant grain and no mineral pigment,
+  // leaving the last two coat channels for the same pair of values.
+  const free=lock.z.greaterThan(0)
+  const optics=free.select(field.zw,lock.xy)
+  const surface=free.select(vec2(.94,0),field.zw)
+  const grain=surface.x,mineral=surface.y.mul(2).clamp()
+  const fringe=optics.x.mul(free.select(lock.y.mul(.79).add(.24),float(.245)))
+  const ear=optics.y.mul(free.select(float(.87),down.a))
   // Skin first, then let the free lengths hang as the throat turns
   // through the drink. The fourth channel is zero at every follicle.
   mat.positionNode=positionLocal.add(fall.mul(lock.w))
+  // The depth pass does not use opacityNode. Collapse each free strip
+  // to zero area there so it still receives the shadows of the skinned
+  // body, ears and rack without stamping opaque wedges on its neighbours.
+  mat.castShadowPositionNode=free.select(vec3(0),positionLocal)
+  // In thick fur some light reaches shaded fibres through their lit
+  // neighbours. Keep the roots darker than the free ends under the jaw.
+  const fill=smoothstep(.35,.91,optics.x).mul(free.select(lock.y.mul(.245).add(.132),float(.143)))
+  mat.receivedShadowNode=Fn(([visibility])=>blend(visibility,float(1),fill))
   const margin=lock.x.sub(.5).abs().mul(.89)
   const tips=smoothstep(.15,1,lock.y).mul(.79)
   const roots=smoothstep(0,.27,lock.y).oneMinus().mul(.48)
@@ -34,20 +93,21 @@ export function stagMaterial() {
   // Fade micro-contrast when a pixel covers several fibres. The pigment
   // and normal maps are mipmapped as well, including on grazing surfaces.
   const footprint=fwidth(uv()).length()
-  const damp=wet.mul(field.g),amount=field.b.mul(smoothstep(.011,.049,footprint).mul(-.63).add(1))
+  const damp=wet.mul(field.g),amount=grain.mul(smoothstep(.011,.049,footprint).mul(-.63).add(1))
   const hard=texture(bone.map),ridges=texture(bone.normal)
-  // The antler pair also carries the nose pad in spare channels.
-  // Its low roughness distinguishes the pad from dry bone and hoof.
-  const pad=field.a.mul(smoothstep(.327,.444,field.r).oneMinus())
-  const pigment=blend(blend(fibre.rgb,hard.ggg,field.a),hard.rrr,pad)
-  const relief=blend(blend(texture(hair.normal).rgb,ridges.rgb,field.a),
+  // Half scale selects the pad in the spare channels of the antler
+  // pair. Its pebble relief is independent of moisture and roughness.
+  const pad=surface.y.mul(2).sub(1).abs().oneMinus()
+  mat.setupLightingModel=()=>new CoatLighting(fringe,ear,pad.mul(damp))
+  const pigment=blend(blend(fibre.rgb,hard.ggg,mineral),hard.rrr,pad)
+  const relief=blend(blend(down.rgb,ridges.rgb,mineral),
     vec3(hard.a,ridges.a,1),pad)
   mat.colorNode=blend(vec3(1),pigment.mul(255/211),amount).mul(damp.mul(-.689).add(1))
   // A guard hair keeps its follicle normal when seen from the reverse
   // side. Undo the usual back-face flip on the two-sided strips.
   mat.normalNode=normalMap(relief,vec2(amount.mul(.48).mul(damp.mul(-.48).add(1)))).mul(faceDirection)
   mat.roughnessNode=blend(field.r,float(.26),damp)
-  mat.sheenNode=vec3(.078,.059,.041).mul(field.a.oneMinus()).mul(field.b).mul(damp.oneMinus())
+  mat.sheenNode=vec3(.078,.059,.041).mul(mineral.oneMinus()).mul(grain).mul(damp.oneMinus())
   mat.sheenRoughnessNode=float(.72)
   return {mat,wet,fall}
 }
@@ -105,14 +165,15 @@ function trunk(c,p,n,region,level) {
 
 function mask(c,p) {
   const {x,y,z}=p,l=abs(z)
-  const eye=hypot((x-.15)/.033,(y-.021+.087*(x-.15))/.021)
+  const eye=eyeRadius(p)
   const pit=bell((x-.194)/.027,(y-.008+.57*(x-.194))/.009)
   const lip=mouth(x),chin=smooth(-.035,-.077,y)*smooth(.145,.31,x)
   const white=bell((x-.349)/.051,(y+.032)/.019)
-  const rim=bell((eye-1.337+.042*sin(152*x+81*y))/.294,0)
+  const rim=bell((eye-1.385+.132*mottling(p,94)+.076*sin(152*x+81*y))/.455,0)
   const lips=bell((abs(y-lip)-.009)/.0071,(x-.346)/.061)
   const sweep=bell((x-.207)/.109,(y+.022+.192*(x-.15))/.016)
-  const nose=smooth(.369,.39,x+.24*y-.072*l)*smooth(lip-.003,lip+.012,y)
+  const edge=x+.008*smooth(.018,.054,l)+.12*Math.min(0,y)
+  const nose=smooth(.381,.393,edge)*smooth(lip-.001,lip+.016,y)
   const seal=smooth(.006,.001,abs(y-lip))*smooth(.254,.289,x)
   c.set(0x654e3b).lerp(tint.set(0x3c3029),.77*smooth(.068,.01,l)*smooth(-.03,.024,y))
     .lerp(tint.set(0x302620),.67*bell((x-.082)/.083,l/.057)*smooth(.038,.082,y))
@@ -121,14 +182,17 @@ function mask(c,p) {
     .lerp(tint.set(0x43332a),.61*bell((x-.247)/.057,(y-.004)/.018))
     .lerp(tint.set(0x988264),.71*bell((x-.294)/.069,l/.035)*smooth(.025,.051,y))
     .lerp(tint.set(cream),.52*white+.77*chin)
-    .lerp(tint.set(0x96795a),.64*smooth(2.28,1.25,eye))
-    .lerp(tint.set(0xe2d2b5),.423*rim*(.48+.52*smooth(.184,.164,x)))
-    .lerp(tint.set(0x201916),.94*smooth(1.23,.786,eye))
+    .lerp(tint.set(0x96795a),.374*smooth(2.67,1.23,eye))
+    .lerp(tint.set(0xe2d2b5),.2115*rim*(.48+.52*smooth(.184,.164,x)))
+    .lerp(tint.set(0x201916),.94*smooth(1.32,.757,eye))
     .lerp(tint.set(0x36231c),.97*pit)
     .lerp(tint.set(0x2a211e),smooth(.337,.408,x)*.67)
     .lerp(tint.set(0xe8dbc4),.87*smooth(-.047,-.071,y)*smooth(.233,.35,x))
     .lerp(tint.set(0xf0dfc2),.89*lips)
-    .lerp(tint.set(0x241e1e),nose)
+    .lerp(tint.set(0x302d2e),nose)
+    .lerp(tint.set(0x514b45),.67*nose*bell((edge-.398)/.008,(y-.026)/.013))
+    .lerp(tint.set(0x221d1d),nose*smooth(.005,-.032,y))
+    .multiplyScalar(1-.48*nose*bell(l/.0047,(y+.023)/.018))
     .lerp(tint.set(0x180f10),seal)
     .lerp(tint.set(0x47372d),.76*smooth(.088,.001,x))
   return max(nose,seal)
@@ -140,6 +204,7 @@ function paint(g,geo) {
   const {position,normal}=geo.attributes,count=position.count
   const color=new BufferAttribute(new Uint16Array(count*4),4,true)
   const coat=new BufferAttribute(new Uint8Array(count*4),4,true)
+  const tuft=new BufferAttribute(new Uint8Array(count*4),4,true)
   const uv=new BufferAttribute(new Float32Array(count*2),2)
   const c=new Color(),p=vec(),n=vec(),q=vec()
   const areas=new Array(count)
@@ -152,10 +217,14 @@ function paint(g,geo) {
     q.copy(p).applyMatrix4(toFace)
     const {x,y,z}=p
     let u=x*5+1.6*y,v=5.1*y-1.62*x+.076*sin(x*11+y*3)
-    let rough=.818-.051*n.y,wet=0,grain=1,bone=0
+    let rough=.818-.051*n.y,wet=0,grain=1,bone=0,scatter=0,thin=0
     switch(part){
       case 'body':case 'neck':case 'leg':case 'tail': {
         const mud=trunk(c,p,n,part,g.level)
+        const crest=smooth(.98,1.235,y)
+        const mane=part==='neck'?smooth(.516,.785,x):0
+        const rump=smooth(-.494,-.689,x)*smooth(.607,.954,y)
+        scatter=clamp(.035+.86*crest+.76*mane+.78*rump)*(1-.68*mud)
         rough=mix(rough,.449,mud)
         grain=1-.434*bell((x-.273)/.091,(y-.728)/.123)-.249*mud
         // Rotate the chart gradually across the shoulder and the sockets.
@@ -178,26 +247,29 @@ function paint(g,geo) {
         if(part==='tail'){u=5.28*y+1.21*x;v=z*9.3-1.12*x}
         break
       }
-      case 'face':case 'pedicle':case 'lid': {
-        const bare=mask(c,q)
-        const pad=smooth(.372,.415,q.x)
-        // Continue along the upper lip to the pole of the nose. A
-        // frontal projection turns the white lip hair upright.
-        u=8.24*q.x+pad*(.241+8.7*(.042-hypot(q.z,q.y+.012)))
-        v=.886*Math.atan2(-q.z,q.y+.02-.008*pad)+.054*sin(q.x*41+z*28)
+      case 'face':case 'pedicle':case 'lid':case 'wing':case 'nostril': {
+        const inner=part==='nostril',wing=part==='wing'
+        const bare=wing||inner?1:mask(c,q)
+        if(wing)c.set(0x35312f).lerp(tint.set(0x292324),smooth(.017,-.014,q.y))
+        if(inner)c.set(0x0b0808)
+        scatter=(.122+.27*smooth(.031,.107,q.y))*(1-bare)
+        // Wrap the pores around both wings without a pole at the tip.
+        const pad=wing||inner?1:smooth(.36,.39,q.x)
+        u=mix(8.24*q.x,3.41+12*(q.x-.39)-12.9*q.y,pad)
+        v=mix(.886*Math.atan2(-q.z,q.y+.02)+.054*sin(q.x*41+z*28),
+          -16.95*q.z*(1+7.75*(.422-q.x)),pad)
         if(part==='pedicle'){
           u=8.24*q.y
           v=8.24*q.x+z*2
           c.lerp(tint.set(umber),.54)
         }
-        rough=mix(.762,.306,bare)
-        const hollow=bell((q.x-.402)/.012,(q.y-.003-.21*(q.x-.402))/.008)
-        c.lerp(tint.set(0x080606),smooth(.36,.62,hollow))
-        rough=mix(rough,.81,smooth(.31,.65,hollow))
         const wick=.011*mottling(q,84)+.007*mottling(q,174)
-        wet=smooth(.274,.384,q.x+wick)*smooth(.042,-.018,q.y+wick)*(1-.69*bare)
-        bone=bare
-        grain=1-.34*bare
+        const lower=smooth(-.001,-.017,q.y+.29*wick)
+        rough=inner?.867:mix(.762,mix(.631,.219,lower),bare)
+        const film=lower*smooth(.001,.009,abs(q.y-mouth(q.x)))
+        wet=inner?0:smooth(.274,.384,q.x+wick)*mix(smooth(.042,-.018,q.y+wick),.37*film,bare)
+        bone=.5*bare
+        grain=inner?.137:1-.108*bare
         break
       }
       case 'ear':case 'earInside': {
@@ -209,8 +281,13 @@ function paint(g,geo) {
           .lerp(tint.set(0xe0cba6),.54*bell((abs(across)-.66)/.26,(along-.61)/.36)*soft)
           .lerp(tint.set(0x281f1c),smooth(.829,.984,abs(across))*.94)
           .lerp(tint.set(0x2d211b),smooth(.81,.985,along)*.91)
-        u=along*1.63
-        v=across*.42+.11*sin(along*6.2)
+        scatter=.53+.43*smooth(.48,.91,abs(across))
+        // The root and rolled margins are thick. The concave sheet
+        // thins toward the tip between the ridges of the cartilage.
+        thin=smooth(.198,.573,along)*smooth(.993,.826,along)*smooth(.98,.61,abs(across))
+        thin*=clamp(.895-.309*bell((across+.24)/.208,(along-.451)/.203)+.128*mottling(p,43))
+        u=.043+along*.91
+        v=.5+across*.41+.046*sin(along*6.2)
         break
       }
       case 'tine':case 'beam':case 'burr':case 'pearl': {
@@ -236,11 +313,6 @@ function paint(g,geo) {
         rough=.479
         u=y*9;v=(x+z)*11;bone=1;grain=.39
         break
-      case 'wing':case 'nostril':
-        c.set(part==='wing'?0x231e1f:0x090708)
-        rough=part==='wing'?.247:.86
-        u=q.x*29;v=q.y*31;grain=.29;bone=1
-        break
       case 'whisker':
         c.set(i%7?0x57463c:0x9d8265)
         grain=0
@@ -250,7 +322,7 @@ function paint(g,geo) {
         c.set(iris?0x392316:part==='glint'?0xfff9df:part==='gland'?charcoal:
           part==='sclera'?0x140f0f:part==='pupil'?0x060607:ink)
         if(iris)c.multiplyScalar(.98+.41*cos(x*3264+y*2119))
-        rough=part==='gland'?.43:part==='lash'?.65:.147
+        rough=part==='gland'?.43:part==='lash'?.65:part==='rim'?.207:.108
         grain=0
         u=q.x*11;v=q.y*11
         break
@@ -262,8 +334,9 @@ function paint(g,geo) {
     color.setXYZW(i,clamp(c.r),clamp(c.g),clamp(c.b),1)
     uv.setXY(i,u+.038*sin(5*v),v+.026*cos(3*u+v))
     coat.setXYZW(i,rough,wet,grain,bone)
+    tuft.setXY(i,scatter,thin)
   }
-  geo.setAttribute('color',color).setAttribute('uv',uv).setAttribute('coat',coat)
+  geo.setAttribute('color',color).setAttribute('uv',uv).setAttribute('coat',coat).setAttribute('tuft',tuft)
   return areas
 }
 
