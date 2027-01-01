@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Red stag at a forest stream</title>
+  <link rel="icon" href="data:,">
+  <script>
+    if (new URLSearchParams(location.search).has('film')) document.documentElement.classList.add('film')
+  </script>
+  <style>
+    :root{--ink:#f7f5eb;--amber:#ffda7c;--bar:#101915;--muted:#bcc7bf;--edge:#49554d;color-scheme:dark}
+    *{box-sizing:border-box}
+    [hidden]{display:none!important}
+    body{margin:0;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;overflow:hidden;background:var(--bar);color:var(--ink);font:15px/1.35 "Segoe UI",system-ui,sans-serif}
+    canvas{display:block;width:100%;height:100%;min-width:0;min-height:0;touch-action:pan-y pinch-zoom}
+    .film canvas{object-fit:contain}
+    .film nav,.film #error:not([role=alert]){display:none}
+    nav{
+      display:grid;align-items:center;justify-content:space-between;
+      grid-template-areas:"lab step strip adjust code";
+      grid-template-columns:56px clamp(302px,27vw,390px) minmax(0,730px) 143px 56px;
+      gap:clamp(14px,2.1vw,42px);padding:0 min(3.35vw,72px) env(safe-area-inset-bottom);
+      min-height:calc(clamp(82px,6.1vw,98px) + env(safe-area-inset-bottom));border-top:1px solid #ffffff14;
+    }
+    button,a,input{font:inherit;color:inherit;cursor:pointer;accent-color:var(--amber);touch-action:manipulation}
+    button,a{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:44px;background:none;border:0;padding:0;text-decoration:none}
+    button{border-radius:24px}
+    svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+    a svg{width:16px;height:16px}
+    :focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+    #lab{grid-area:lab;color:var(--amber);font-weight:600}
+    #code{grid-area:code;font-size:14px;color:var(--muted);gap:4px}
+    a:hover{text-decoration:underline;text-underline-offset:4px}
+    .step{grid-area:step;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center}
+    #name{margin:0;font:400 28px/1.12 Georgia,serif;letter-spacing:-.03em}
+    #line{margin:3px 0 0;color:var(--muted);font-size:14px}
+    #caption{white-space:nowrap;min-width:0}
+    #prev,#adjust{border:1px solid var(--edge)}
+    #adjust{grid-area:adjust;font-size:14px;font-weight:500;gap:10px}
+    #next,#play,#adjust[aria-expanded=true],#lights [aria-pressed=true]{color:var(--bar);background:var(--amber);border-color:transparent}
+    #prev:hover,#adjust[aria-expanded=false]:hover,#lights [aria-pressed=false]:hover{border-color:var(--amber);color:var(--amber)}
+    #next:hover,#play:hover{background:#ffeaaf}
+    #views,#settings{grid-area:strip;align-items:center;min-width:0}
+    #views{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+    #views button{position:relative;width:100%;height:clamp(44px,3.8vw,62px);padding:2px;border-radius:7px}
+    #views img{min-width:0;width:100%;height:100%;display:block;object-fit:cover;border-radius:5px}
+    #views button[aria-pressed=true]{box-shadow:0 0 0 2px var(--amber)}
+    #views button:hover img{filter:brightness(1.16)}
+    #views button:focus-visible{outline-offset:1px;outline-color:var(--ink)}
+    #settings{display:flex;gap:clamp(6px,1vw,16px)}
+    #lights{display:flex;gap:4px;flex:none}
+    #lights button{width:40px;min-height:40px;background:#243129;font-size:13px;border:1px solid transparent}
+    #lights span{display:none}
+    #play{flex:none;width:40px;min-height:40px}
+    #play svg{fill:currentColor;stroke:none}
+    #play[data-playing=true] .start,#play[data-playing=false] .pause{display:none}
+    #time{flex:1;min-width:0;height:40px;margin:0}
+    #clock{flex:none;font-variant-numeric:tabular-nums;font-size:14px;min-width:4ch}
+    #error{position:absolute;inset:42% 12% auto;text-align:center;color:var(--ink)}
+    #error[role=alert]{padding:14px;background:var(--bar)}
+    @media(min-width:1350px){
+      #lights button{width:auto;padding:0 10px;gap:6px}
+      #lights span{display:inline}
+      #lights svg{width:17px}
+    }
+    @media(max-width:1100px){
+      nav{grid-template-columns:56px 302px minmax(0,1fr) 44px 56px}
+      #adjust span{display:none}
+    }
+    @media(max-width:900px){
+      nav{
+        grid-template-areas:"lab step adjust" "strip strip code";
+        grid-template-columns:44px minmax(0,1fr) 44px;grid-template-rows:48px 44px;
+        min-height:0;gap:5px 4px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));
+      }
+      .step{width:min(100%,390px);justify-self:center}
+      #lab,#code,#clock{font-size:13px}
+      a svg{display:none}
+      #name{font-size:21px}
+      #line{font-size:12px}
+      #views{gap:6px}
+      #views button{height:40px;min-height:40px}
+      #settings{gap:7px}
+      #lights{gap:2px}
+      #lights button{width:36px;min-height:36px}
+      #play{width:38px;min-height:38px}
+    }
+    @media(max-width:359px){
+      nav{grid-template-columns:38px minmax(0,1fr) 38px;column-gap:3px;padding-inline:6px}
+      .step{grid-template-columns:38px 1fr 38px}
+      .step button,#adjust{min-height:38px}
+      #name{font-size:17px}
+      #line{font-size:11px}
+      #settings{gap:4px}
+      #lights button{width:32px;min-height:34px}
+    }
+  </style>
+  <link rel="preload" href="./stag-beech.bin" as="fetch" crossorigin>
+  <script type="importmap">
+    {"imports":{
+      "three":"../node_modules/three/build/three.module.js",
+      "three/webgpu":"../node_modules/three/build/three.webgpu.js",
+      "three/tsl":"../node_modules/three/build/three.tsl.js",
+      "three/addons/":"../node_modules/three/examples/jsm/",
+      "allweatherjs":"../node_modules/allweatherjs/src/index.js",
+      "geolojs":"../node_modules/geolojs/src/index.js",
+      "geolojs/three":"../node_modules/geolojs/src/three.js",
+      "geolojs/webgpu":"../node_modules/geolojs/src/webgpu.js",
+      "groundsjs/height":"../node_modules/groundsjs/src/height.js",
+      "groundsjs":"../node_modules/groundsjs/src/index.js",
+      "wateryjs":"../node_modules/wateryjs/src/index.js",
+      "wateryjs/still":"../node_modules/wateryjs/src/still.js",
+      "weedsjs/canopy/forest":"../node_modules/weedsjs/src/canopy/forest.js",
+      "weedsjs/canopy/habits":"../node_modules/weedsjs/src/canopy/habits.js",
+      "weedsjs/canopy":"../node_modules/weedsjs/src/canopy/index.js",
+      "weedsjs/geometry":"../node_modules/weedsjs/src/geometry.js",
+      "weedsjs/grass":"../node_modules/weedsjs/src/grass.js"
+    },"scopes":{
+      "../node_modules/weedsjs/src/canopy/":{"three/tsl":"./stag-tsl.js"}
+    }}
+  </script>
+  <link rel="modulepreload" href="./stag.js">
+  <link rel="modulepreload" href="./stag-canopy.js">
+</head>
+<body>
+  <canvas aria-label="Red deer stag drinking from a forest stream"></canvas>
+  <nav aria-label="Stag views">
+    <a href="../" id="lab" aria-label="Back to the wildlife lab">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 10H3m6-6-6 6 6 6"/></svg>Lab
+    </a>
+    <div class="step">
+      <button id="prev" type="button" aria-label="Previous view" aria-keyshortcuts="ArrowLeft" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg>
+      </button>
+      <div id="caption" aria-live="off" aria-atomic="true">
+        <h1 id="name">At the stream</h1>
+        <p id="line">Rings spread with each sip.</p>
+      </div>
+      <button id="next" type="button" aria-label="Next view" aria-keyshortcuts="ArrowRight" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg>
+      </button>
+    </div>
+    <div id="views" role="group" aria-label="Choose a view"></div>
+    <div id="settings" role="group" aria-label="Light and time" hidden>
+      <div id="lights" role="group" aria-label="Light">
+        <button type="button" data-light="morning" aria-label="Morning" title="Morning" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg><span>Morning</span>
+        </button>
+        <button type="button" data-light="overcast" aria-label="Overcast" title="Overcast" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 19a5 5 0 0 1-.7-9.95A6.5 6.5 0 0 1 19 11a4 4 0 0 1-.5 8Z"/></svg><span>Overcast</span>
+        </button>
+        <button type="button" data-light="back" aria-label="Backlight" title="Backlight" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16h20M6 20h12M6 16a6 6 0 0 1 12 0M12 3v3M4 6l2 2m12 0 2-2M1 11l2 1m18 0 2-1"/></svg><span>Backlight</span>
+        </button>
+      </div>
+      <button id="play" type="button" aria-label="Pause" aria-keyshortcuts="Space" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6 4h4v16H6zm8 0h4v16h-4z"/><path class="start" d="M7 3v18l14-9z"/></svg>
+      </button>
+      <input id="time" type="range" min="0" max="18" step="0.001" value="0" aria-label="Time in seconds" disabled>
+      <output id="clock" for="time" aria-live="off">0:00</output>
+    </div>
+    <button id="adjust" type="button" aria-label="Light and time" title="Light and time" aria-expanded="false" aria-controls="settings" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h3m6 0h11M2 17h11m6 0h3"/><circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></svg>
+      <span>Light &amp; time</span>
+    </button>
+    <a id="code" href="https://github.com/maxliebscher/animaJS/blob/main/example/stag.js" target="_blank" rel="noopener" aria-label="View the source code">
+      Code<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg>
+    </a>
+  </nav>
+  <div id="error" role="status">Preparing the forest stream…</div>
+  <script type="module">
+    const notice = document.querySelector('#error')
+    try {
+      const { start } = await import('./stag.js')
+      await start()
+      notice.textContent = ''
+      for (const control of document.querySelectorAll('nav :disabled')) control.disabled = false
+      document.body.dataset.ready = '1'
+    } catch (error) {
+      notice.setAttribute('role', 'alert')
+      notice.hidden = false
+      notice.textContent = error.message || 'The red stag study could not start.'
+      console.error(error)
+    }
+  </script>
+</body>
+</html>

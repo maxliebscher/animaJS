@@ -148,6 +148,50 @@ Load `equines` for `horse` and `foal` or `cattle` for `cow` and `calf`. Use the 
 
 The [wildlife layer](WILDLIFE.md#render-a-tile) coordinates family movement, scales the contact frame as young grow and blends transitions between gaits. Direct samplers are seekable. A host that needs smooth switches can use the layer or provide its own transition policy.
 
+### Red stag at the water
+
+The optional `animajs/stag` entry builds one adult `red-stag` in metres. Run `npm run dev` and open [the river study](../example/stag.html) to scrub the shot. Use `WebGPURenderer` for both WebGPU and its WebGL 2 fallback. The coat, wet hair and drops share the same TSL implementation on both backends.
+
+```js
+import { makeSurface } from 'animajs'
+import { makeRedStag, drinkingDuration } from 'animajs/stag'
+
+const ground = makeSurface({ height: (x, z) => 0.012 * Math.sin(4 * x + z) })
+const stag = makeRedStag({ ground, waterHeight: -0.035 })
+scene.add(stag.root)
+const controls = { headYaw: 0.08, leftEar: -0.16, gazePitch: 0.03 }
+
+function frame(seconds, distance) {
+  stag.setLevel(distance < 4 ? 0 : distance < 7 ? 1 : 2)
+  const pose = stag.drinking(Math.min(seconds, drinkingDuration), controls)
+  return pose.muzzle
+}
+
+// After the shot
+stag.dispose()
+```
+
+`drinking(seconds, controls?)` samples absolute time, clamped to 0–18 seconds. The stag drinks for three seconds, raises its head, looks up, steps back at 7.5 seconds and turns along the bank. Use `makeStagMotion(options)` for the same sampler without meshes. Each call overwrites the borrowed pose. Copy vectors you need to keep. Optional offsets `headYaw`, `headPitch`, `leftEar`, `rightEar`, `gazeYaw` and `gazePitch` are in radians. Positive yaw turns towards local +Z.
+
+The static ground starts at the centre of the stance. The stag faces local +X, drinks near (0.98, 0) in the XZ plane and leaves along +Z. Set the horizontal water plane close to hoof height. The neck compensates for up to 11 cm of height difference. The host supplies the river and bank. The stag owns the falling water. The returned `paws` list gives contact positions and normals in world coordinates, ordered left fore, right fore, left hind and right hind.
+
+Levels 0, 1 and 2 share a skeleton and material. Each level reports `triangles` and `bytes` for its indexed geometry. Pass `far: models.get('red-deer')` from the paired deer pack or its far-only file for level 3. That level borrows the existing geometry. Release the catalogue after the stag. Existing `red-deer` herds use their usual motion and materials.
+
+| Level | Study distance | Triangles with hair | Vertex and index bytes |
+| --- | --- | ---: | ---: |
+| 0 | 2.5 m | 119,589 | 10,515,288 |
+| 1 | 5 m | 21,443 | 1,442,778 |
+| 2 | 8 m | 6,388 | 375,768 |
+| 3 | Distant herd | 2,154 | 87,144 borrowed |
+
+With flat ground and default controls at 4.8 s, the withers stand 1.313 m high. The straight line from the nose pad to the withers measures 1.004 m. The neck rises 48.7° from the centre of its base to the poll. The last two matrices in the 64-matrix skin palette turn the irises around their gaze axes to keep the pupils level as the head dips.
+
+The autumn coat combines directional, mip-filtered fibres with short guard hairs and longer locks. Use antialiasing for coverage at the split ends. A directional light behind the stag brings out the warm hairline and shines through the thin parts of the ears. The free hairs receive shadows from the solid mesh and the scene. They are excluded from the shadow map so that adjacent locks cannot stamp opaque shadows on each other.
+
+The three skins stay resident while the stag is in use. The table excludes the shared coat textures, joint palette and a separate instanced draw for drops. Six beads run along the lower jaw at irregular intervals. Each one leaves with the velocity of its contact point. The clip reconstructs this velocity when you seek, with up to three drops visible at a time in the study. The wet hair gradually dries as the animal turns.
+
+The [adult male measurements in tables 2–4](https://flore.unifi.it/retrieve/handle/2158/1045266/176776/Body%20measurements%20from%20selective%20hunting%20biometric%20features%20of%20red%20deer%20Cervus%20elaphus%20from%20Northern%20Apennine%20Italy.pdf#page=6) informed the body, head and antler proportions. The [forefoot dimensions](https://bds.org.uk/information-advice/about-deer/deer-species/red-deer/) informed the cloven hoof. The pose uses the library's cervid walk timing and a procedural four-leg solve.
+
 ### Farm actions
 
 Use `roll` for equines, `wallow` for domestic pigs and `ruminate` for ruminants. Hoofed livestock, equines, pigs, wild boar and deer also support `rise`, a 16 second study of lying down and getting up. The Border Collie supports the low `herd` stance. A [drive order](WILDLIFE.md#drive-a-flock) controls where the dog actually runs. Dogs can also `bark`. Try `dust-bathe` on a hen and `display` on `indian-peacock`. Farm waterfowl accept `walk` on a ground surface and `swim` on a water surface.

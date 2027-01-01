@@ -332,6 +332,10 @@ npm run dev
 
 Open the URL printed by the server. Use **Environment** to switch between WebGL 2 and native WebGPU. The specimen viewer defaults to 60 fps and living habitats to [30 fps](https://maxliebscher.github.io/animaJS/?living=rain&fps=30). Both stop rendering while paused and idle.
 
+Open [the red stag study](https://maxliebscher.github.io/animaJS/stag.html) or visit `/example/stag.html` on the local server. Six views follow the stag as he drinks and turns away from the brook. Choose a picture, use the arrow keys or swipe to stay with a view. Open **Light & time** to change the light, pause or scrub the 18-second take. [WeedsJS](https://github.com/maxliebscher/WeedsJS/tree/e77e1dfe76c0d726bd64e31d4befcfbeb12228b7) and [AllWeatherJS](https://github.com/maxliebscher/AllWeatherJS/tree/4cdd9a40fd5213f17d17a15e8ab302f883368a52) supply the demo's vegetation and daylight. Both are pinned development dependencies. The library has no additional runtime dependency.
+
+The demo ships with [prepared beeches](example/stag-beech.bin) and [leaf and bark textures](example/stag-shoots.bin). To rebuild them, run `node --max-old-space-size=2500 tools/prepare-stag.mjs <path-to-WeedsJS-checkout>` with the pinned checkout. The builder reads the stand from the checkout’s `lab` directory. The [change log](CHANGELOG.md) covers the study.
+
 | Command | Result |
 | --- | --- |
 | `npm test` | Checks models, joints, terrain contact, hunting, activity, culling and TypeScript imports. |

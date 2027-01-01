@@ -51,6 +51,10 @@
       "types": "./src/coat.d.ts",
       "import": "./src/coat.js"
     },
+    "./stag": {
+      "types": "./src/stag.d.ts",
+      "import": "./src/stag.js"
+    },
     "./wildlife-motion": {
       "types": "./src/wildlife-motion.d.ts",
       "import": "./src/wildlife-motion.js"
@@ -75,8 +79,23 @@
     "docs",
     "example/minimal.js",
     "example/encounters.js",
+    "example/stag.html",
+    "example/stag.js",
+    "example/stag-views.js",
+    "example/stag-views/*.webp",
+    "example/stag-bank.js",
+    "example/stag-beech.js",
+    "example/stag-beech.bin",
+    "example/stag-canopy.js",
+    "example/stag-floor.js",
+    "example/stag-water.js",
+    "example/stag-wood.js",
+    "example/stag-shoots.bin",
+    "example/stag-trees.js",
+    "example/stag-tsl.js",
     "tools/builders.json",
     "README.md",
+    "CHANGELOG.md",
     "THIRD_PARTY.md",
     "LICENSE"
   ],
@@ -105,9 +124,14 @@
   },
   "devDependencies": {
     "@types/three": "0.185.0",
+    "allweatherjs": "git+https://github.com/maxliebscher/AllWeatherJS.git#4cdd9a40fd5213f17d17a15e8ab302f883368a52",
     "esbuild": "0.25.12",
+    "geolojs": "git+https://github.com/maxliebscher/GeoloJS.git#721c06d0eb9170218f06ad63edb15b833b31c187",
+    "groundsjs": "git+https://github.com/maxliebscher/GroundsJS.git#d4f27af5a91e1531784faa555148e2086baf6c64",
     "playwright": "1.60.0",
     "three": "0.185.1",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "wateryjs": "git+https://github.com/maxliebscher/WateryJS.git#e3df60c9a5127b5e66100cc2b063d1cf44136422",
+    "weedsjs": "git+https://github.com/maxliebscher/WeedsJS.git#e77e1dfe76c0d726bd64e31d4befcfbeb12228b7"
   }
 }
