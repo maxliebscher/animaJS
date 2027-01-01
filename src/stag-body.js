@@ -178,6 +178,13 @@ export function neckAt(u,a) {
 }
 export const neckEdge=h=>h>0?smooth(.61,.97,h):smooth(-.352,-.988,h)
 
+// The attachment over the spine takes less of the scapula's downward
+// slide than the outer shoulder when the animal reaches for the water.
+function witherWeight(x,y,z) {
+  const support=smooth(.358,.438,x)*smooth(.486,.448,x)*smooth(.145,.038,abs(z))
+  return smooth(1.05,1.278,y)*(1-.32*support)
+}
+
 function throat(g,start) {
   g.mark('neck')
   const n=start.length,steps=g.count(26,12,6)
@@ -187,7 +194,7 @@ function throat(g,start) {
     for(let j=0;j<n;j++){
       const a=TAU*j/n,h=cos(a),p=neckAt(u,a)
       const w=u-index,edge=h>0?NAPE:THROAT,contour=neckEdge(h)
-      const wither=smooth(1.05,1.278,p.y)
+      const wither=witherWeight(p.x,p.y,p.z)
       const bind=index?
         [index+1,(1-w)*(1-contour),index+2,w*(1-contour),edge+index-1,(1-w)*contour,edge+index,w*contour]:
         [0,(1-w)*(1-wither),WITHERS,(1-w)*wither,2,w*(1-contour),edge,w*contour]
@@ -322,16 +329,59 @@ function bindTrunk(g) {
       const amount=mix(shift,1,muscleEnd*smooth(.148,.285,abs(x))*smooth(0,.094,inner))
       const joint=smooth(front?.791:.831,.542,y)
       const breathe=.85*bell((x-.085)/.26,(y-.92)/.29)*smooth(.56,.73,y)
-      const wither=smooth(.278,.47,x)*smooth(1.05,1.278,y)
+      const wither=smooth(.278,.47,x)*witherWeight(x,y,z)
       const still=(1-amount)*(1-breathe)
       g.bind(i,[0,still*(1-wither),1,breathe*(1-amount),leg,amount*(1-joint),
         wither?WITHERS:leg+1,wither?still*wither:amount*joint])
     }
   }
 }
+// The back continues into the mass of the neck above the shoulder.
+// Fill the narrow hollow left by the two meeting sections. The lift
+// starts ahead of the highest part of the withers and falls away on
+// either side of the spine, well above the moving shoulder.
+function mantle(x,y,z,level) {
+  if(x<=.345||x>=.555||y<=1.154||abs(z)>=.142)return 0
+  const along=smooth(.358,.446,x)*smooth(.555,.449,x)
+  // The coarser rings lose a little more height during relaxation.
+  const broad=.0022*level*smooth(.345,.395,x)*smooth(.515,.411,x)
+  return (.0143*along+broad)*smooth(.142,.026,abs(z))*smooth(1.154,1.254,y)
+}
+
+export function settleCoat(g,geo) {
+  const {position,normal}=geo.attributes,n=vec(),step=.0001
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+    const lift=mantle(x,y,z,g.level)
+    if(!lift)continue
+    position.setY(i,i<g.pos.length/3?g.pos[3*i+1]:y+lift)
+    // Transport the follicle normal through the same local shear.
+    const dx=mantle(x+step,y,z,g.level)-mantle(x-step,y,z,g.level)
+    const dy=mantle(x,y+step,z,g.level)-mantle(x,y-step,z,g.level)
+    const dz=mantle(x,y,z+step,g.level)-mantle(x,y,z-step,g.level)
+    n.fromBufferAttribute(normal,i)
+    n.y/=1+dy/(2*step)
+    n.x-=n.y*dx/(2*step)
+    n.z-=n.y*dz/(2*step)
+    n.normalize()
+    normal.setXYZ(i,n.x,n.y,n.z)
+  }
+  geo.computeBoundingSphere()
+}
+
 export function buildBody(g) {
   throat(g,body(g))
   relax(g)
   bindTrunk(g)
   tail(g)
+  // Keep the unshaped chart for the stratified hair sampler. Moving a
+  // vertex in that chart would reseed the whole back, face and legs.
+  g.withers=[]
+  for(let i=0;i<g.pos.length;i+=3){
+    const y=g.pos[i+1],lift=mantle(g.pos[i],y,g.pos[i+2],g.level)
+    if(lift){
+      g.withers.push([i+1,y])
+      g.pos[i+1]+=lift
+    }
+  }
 }

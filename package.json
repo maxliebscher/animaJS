@@ -81,6 +81,9 @@
     "example/encounters.js",
     "example/stag.html",
     "example/stag.js",
+    "example/stag-bank.js",
+    "example/stag-water.js",
+    "example/stag-wood.js",
     "tools/builders.json",
     "README.md",
     "THIRD_PARTY.md",
@@ -111,9 +114,14 @@
   },
   "devDependencies": {
     "@types/three": "0.185.0",
+    "allweatherjs": "git+https://github.com/maxliebscher/AllWeatherJS.git#82f95ce21570ee7bb2e5c1ab3733316d4773ae79",
     "esbuild": "0.25.12",
+    "geolojs": "git+https://github.com/maxliebscher/GeoloJS.git#721c06d0eb9170218f06ad63edb15b833b31c187",
+    "groundsjs": "git+https://github.com/maxliebscher/GroundsJS.git#d4f27af5a91e1531784faa555148e2086baf6c64",
     "playwright": "1.60.0",
     "three": "0.185.1",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "wateryjs": "git+https://github.com/maxliebscher/WateryJS.git#e3df60c9a5127b5e66100cc2b063d1cf44136422",
+    "weedsjs": "git+https://github.com/maxliebscher/WeedsJS.git#ffd691e7a6c3a971dd07d5c565cfee4055730a9a"
   }
 }

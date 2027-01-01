@@ -12,7 +12,11 @@ const mime = {
   '.bin': 'application/octet-stream', '.woff2': 'font/woff2',
 }
 
-export async function serve(port = 0) {
+// The optional directory lets an offline preview use checked-out demo
+// sources without installing anything into the project's module tree.
+const stagFile = /^node_modules\/((?:allweatherjs|geolojs|groundsjs|wateryjs|weedsjs)\/src\/[\w./-]+\.js|groundsjs\/textures\/(?:gravel(?:-normal)?|lawn)\.webp)$/
+
+export async function serve(port = 0, exampleModules = resolve(root, 'node_modules')) {
   const server = createServer(async (req, res) => {
     try {
       const { pathname } = new URL(req.url, 'http://localhost')
@@ -20,10 +24,11 @@ export async function serve(port = 0) {
       const key = pathname === '/' ? 'index.html' : decodeURIComponent(pathname.slice(1))
       const path = resolve(root, key)
       const type = mime[extname(path)]
+      const dep = stagFile.exec(key)
       if (!['GET', 'HEAD'].includes(req.method) || !path.startsWith(resolve(root) + sep) ||
-        !/^(?:index\.html$|example\/|src\/|assets\/|extras\/sculpts\/(?:[a-z-]+\.glb|atlas\.webp)$|node_modules\/three\/(?:build|examples\/jsm)\/)/.test(key) ||
+        (!dep && !/^(?:index\.html$|example\/|src\/|assets\/|extras\/sculpts\/(?:[a-z-]+\.glb|atlas\.webp)$|node_modules\/three\/(?:build|examples\/jsm)\/)/.test(key)) ||
         !type || key.includes('..') || /[\\:]/.test(key)) throw new Error('Unsupported request')
-      const body = await readFile(path)
+      const body = await readFile(dep ? resolve(exampleModules, dep[1]) : path)
       res.writeHead(200, {
         'Content-Type': type, 'Content-Length': body.length, 'Cache-Control': 'no-cache',
         'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin',
@@ -40,6 +45,6 @@ export async function serve(port = 0) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { url } = await serve(Number(process.argv[2] || 4871))
+  const { url } = await serve(Number(process.argv[2] || 4871), process.argv[3])
   console.log(url)
 }

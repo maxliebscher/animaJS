@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Red stag at the river</title>
+  <title>Red stag at a forest stream</title>
   <link rel="icon" href="data:,">
   <style>
     *{box-sizing:border-box}
@@ -31,15 +31,26 @@
   </style>
   <script type="importmap">
     {"imports":{
-      "three":"../node_modules/three/build/three.webgpu.js",
+      "three":"../node_modules/three/build/three.module.js",
       "three/webgpu":"../node_modules/three/build/three.webgpu.js",
       "three/tsl":"../node_modules/three/build/three.tsl.js",
-      "three/addons/":"../node_modules/three/examples/jsm/"
+      "three/addons/":"../node_modules/three/examples/jsm/",
+      "allweatherjs":"../node_modules/allweatherjs/src/index.js",
+      "geolojs":"../node_modules/geolojs/src/index.js",
+      "geolojs/three":"../node_modules/geolojs/src/three.js",
+      "geolojs/webgpu":"../node_modules/geolojs/src/webgpu.js",
+      "groundsjs/height":"../node_modules/groundsjs/src/height.js",
+      "groundsjs":"../node_modules/groundsjs/src/index.js",
+      "wateryjs":"../node_modules/wateryjs/src/index.js",
+      "wateryjs/still":"../node_modules/wateryjs/src/still.js",
+      "weedsjs/geometry":"../node_modules/weedsjs/src/geometry.js",
+      "weedsjs/grass":"../node_modules/weedsjs/src/grass.js",
+      "weedsjs/trees":"../node_modules/weedsjs/src/trees.js"
     }}
   </script>
 </head>
 <body>
-  <canvas aria-label="Red deer stag drinking from a mountain river"></canvas>
+  <canvas aria-label="Red deer stag drinking from a forest stream"></canvas>
   <nav aria-label="Shot controls">
     <div class="time">
       <button id="play" type="button">Play</button>
@@ -68,13 +79,20 @@
       </select>
     </label>
   </nav>
-  <div id="error" role="alert"></div>
+  <div id="error" role="status">Preparing the forest stream…</div>
   <script type="module">
-    import { start } from './stag.js'
-    start().catch(error => {
-      document.querySelector('#error').textContent = error.message
+    const notice = document.querySelector('#error')
+    const controls = document.querySelector('nav')
+    controls.inert = true
+    try {
+      const { start } = await import('./stag.js')
+      await start()
+      notice.textContent = ''
+      controls.inert = false
+    } catch (error) {
+      notice.textContent = error.message
       console.error(error)
-    })
+    }
   </script>
 </body>
 </html>

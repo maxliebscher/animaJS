@@ -486,7 +486,8 @@ export function growHair(geo,areas,g,raised) {
     const len=mix(.055,.15,throat)*(.72+.38*random()+.061*flow)*(1+.46*clump)
       *(.33+.67*smooth(1.561,1.344,p.y))*(.36+.3*max(0,clump)+.64*smooth(.728,.99,p.y))
     const band=random(),halfWidth=band<.28?.032:band<.76?.049:.072
-    const width=len*(split?halfWidth:(.049+.062*band)*g.count(1,.944,1.402))
+    const low=smooth(.81,.698,p.y)*throat
+    const width=len*(split?halfWidth:(.049+.062*band)*g.count(1,.944,1.402))*(1-.38*low)
     dir.set(-.64+.44*throat+.136*flow+.13*swirl,-1,.21*parting+.16*flow)
     // Wet, unkempt hair gathers into points. Each tip leans toward the
     // middle of its strand, in staggered rows down the throat.
@@ -502,7 +503,10 @@ export function growHair(geo,areas,g,raised) {
     const drift=.24*(random()-.5)+.127*flow
     const curve=.64*(random()-.5)+.213*swirl,rise=.05+.134*random()+.27*throat+.108*wave
     const gain=split?.87+.27*random()+.071*swirl:.76+.49*random()+.113*swirl
-    const sag=(4.86+.54*wave)*len*smooth(.74,1.06,p.y)
+    // At full reach the underside of the neck turns nearly vertical.
+    // Let gravity pull the longer free ends away from its tangent.
+    const fall=len*(4.86+.54*wave)*smooth(.74,1.06,p.y)
+    const sag=fall*(1+.28*smooth(.113,.39,fall)*throat)+2.17*len*low
     const hook=.029+.048*swirl
     ribbon(rows,len,width,rise,curve,drift,gain,sag,0,hook,0,split)
     for(let j=0;j<forks+wisps;j++){
@@ -667,10 +671,12 @@ export function growHair(geo,areas,g,raised) {
     if(part!=='neck'&&part!=='body')return 0
     // At level 2 the first long face runs from the chest to the neck.
     // Weight its centre, not the corner on the chest side of the seam.
-    if(point.y>.96||point.x<.49)return 0
+    if(point.y>.96||point.x<.28)return 0
     tmp.copy(point).add(b.fromBufferAttribute(position,source[i+1]))
       .add(c.fromBufferAttribute(position,source[i+2])).multiplyScalar(1/3)
-    return smooth(.528,.62,tmp.x)*smooth(.861,.734,tmp.y)*smooth(.126,.046,abs(tmp.z))
+    // Follow the centre of the breastbone between the forelegs. Keep a
+    // few short wisps behind the deep chest where it meets the belly.
+    return smooth(.356,.592,tmp.x)*smooth(.862,.732,tmp.y)*smooth(.119,.041,abs(tmp.z))
   }
   // The underside turns almost horizontal in the alert pose. A tangent
   // to the skin there would comb every lock flat against the chest.
@@ -683,20 +689,25 @@ export function growHair(geo,areas,g,raised) {
       const m=raised[ids[k]].elements
       for(let j=0;j<16;j++)e[j]+=m[j]*mass[k]
     }
-    inverse.invert()
     const wave=mottling(p,23),parting=sign(p.z)
-    const x=p.x+.023*wave+.12*abs(p.z)
-    const group=floor(x/.042),centre=(group+.5+.28*corner(group,9,13))*.042
+    const station=tmp.copy(p).applyMatrix4(inverse).x
+    inverse.invert()
+    const x=station+.031*wave+.25*abs(p.z)
+    const group=floor(x/.047),centre=(group+.5+.26*corner(group,9,13))*.047
     const reach=corner(group,5,7),spread=centre-x
-    const length=(.081+.026*reach+.021*wave-.61*abs(spread))*(.69+.51*random())
-      *(.32+.68*smooth(.535,.64,p.x))*(1-.41*smooth(.072,.139,abs(p.z)))
+    const chest=smooth(.397,.818,station),loose=random()
+    const length=(.02+.078*chest)*(.43+.74*loose+.13*reach+.2*wave)
+      *(1-.39*smooth(.053,.108,abs(p.z)))
     const fan=parting*(.089+.117*wave)+.134*(random()-.5)
-    dir.set(.63*spread/max(.029,length)-.13+.18*reach+.13*wave,-1,fan).transformDirection(inverse)
+    dir.set(.26*spread/max(.039,length)-.69+.38*chest+.12*reach+.25*wave,-1,fan).transformDirection(inverse)
     const angle=1.96*(random()-.5)+.46*parting
     side.set(cos(angle),0,sin(angle)).transformDirection(inverse).projectOnPlane(dir).normalize()
-    n.lerp(tmp.set(.41,-.24,.81*parting).transformDirection(inverse),.46).normalize()
-    const width=length*(.051+.068*random())*g.count(1.05,1.24,1.78)
-    const gain=.88+.35*random()+.12*reach
+    n.lerp(tmp.set(.41,-.09,.81*parting).transformDirection(inverse),.56).normalize()
+    c.lerp(tmp.set(.078,.042,.024),.16+.13*wave)
+    // Broad, short overlaps hide the roots. Fewer, much finer ends
+    // reach the outline, even at the one-triangle level.
+    const width=(.02+.061*chest)*(.041+.038*random())*(1-.59*loose)*g.count(1.05,1.27,1.61)
+    const gain=.85+.49*random()+.16*reach
     ribbon(split?2:rows,length,width,.035,.317*wave,.196*(random()-.5),gain,
       length*.78*smooth(.66,.814,p.y),0,.031,0,split)
   }
@@ -730,5 +741,4 @@ export function growHair(geo,areas,g,raised) {
   }
   geo.setAttribute('skinWeight',new BufferAttribute(packed,4,true))
   geo.setIndex(new BufferAttribute(index,1))
-  geo.computeBoundingSphere()
 }

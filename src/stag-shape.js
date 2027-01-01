@@ -99,10 +99,12 @@ export class Skin {
       last=ring
     }
   }
-  finish(){
+  finish(guide=[]){
     const geo=new BufferGeometry()
     geo.setIndex(this.indices)
-    geo.setAttribute('position',new BufferAttribute(new Float32Array(this.pos),3))
+    const position=new Float32Array(this.pos)
+    for(const [index,value] of guide)position[index]=value
+    geo.setAttribute('position',new BufferAttribute(position,3))
     geo.setAttribute('skinIndex',new BufferAttribute(new Uint8Array(this.bones),4))
     geo.setAttribute('skinWeight',new BufferAttribute(new Float32Array(this.weights),4))
     geo.computeVertexNormals()

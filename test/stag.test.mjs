@@ -1,4 +1,4 @@
-import test,{after} from 'node:test'
+import test,{after,before,describe} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {isDeepStrictEqual} from 'node:util'
@@ -12,6 +12,9 @@ import {antlers,rack} from '../src/stag-rack.js'
 import {Skin} from '../src/stag-shape.js'
 import {HEAD,EAR,EYE,IRIS,LID,LEG,NAPE,legs,neck,skull,ear,eye,eyeFrame} from '../src/stag-skeleton.js'
 import {makeShot} from '../example/stag.js'
+import {trail,waterHeight} from '../example/stag-bank.js'
+import {sipImpacts} from '../example/stag-water.js'
+import {heightAt} from 'geolojs'
 import {coatTiles} from '../src/groom.js'
 
 const data=readFileSync(new URL('../assets/animals-deer-far.glb',import.meta.url))
@@ -207,6 +210,45 @@ test('hanging tips break up the lower chest across all three levels',()=>{
     }
     assert.ok(low.every(y=>y<.65),'uncovered brisket at level '+level)
     between(Math.max(...low)-Math.min(...low),.028,.105,'lower outline')
+  }
+  stag.setLevel(0)
+})
+
+test('the longer points of the brisket hang back and taper into short chest hair',()=>{
+  const stag=subject(),p=new Vector3(),q=new Vector3(),v=new Vector3()
+  for(let level=0;level<3;level++){
+    const {mesh}=stag.levels[level],{tuft,position}=mesh.geometry.attributes
+    stag.setLevel(level)
+    const fringe=[]
+    for(const seconds of [4.8,2.2]){
+      const {lift}=stag.drinking(seconds)
+      const fall=new Vector3(.023*(1-lift),-.197*(1-lift)**3,.007*Math.sin(5.36*seconds))
+      const posed=(i,x)=>mesh.applyBoneTransform(i,x.fromBufferAttribute(position,i)).addScaledVector(fall,tuft.getW(i))
+      // Pick the visible ends along the sternum once, then follow the
+      // same vertices through the bend at the water.
+      if(lift===1)for(let i=2;i<position.count;i++){
+        if(!tuft.getZ(i)||tuft.getY(i)!==1)continue
+        let j=i-1
+        while(j>0&&tuft.getY(j)>0)j--
+        posed(j,p).lerp(posed(j-1,q),.5)
+        if(p.x>.405&&p.x<.806&&p.y>.59&&p.y<.721&&Math.abs(p.z)<.094&&posed(i,v).y<.641)fringe.push([j,i])
+      }
+      let back=0,short=0,long=0,fine=0
+      for(const [j,i] of fringe){
+        posed(j,p)
+        posed(j-1,q)
+        const width=p.distanceTo(q)
+        posed(i,v).sub(p.lerp(q,.5))
+        const length=v.length()
+        if(v.x<-.14*length)back++
+        if(length<.048)short++
+        if(length>.068){
+          long++
+          if(width<.14*length&&v.y<-.3*length)fine++
+        }
+      }
+      assert.ok(short>=4&&long>=7&&fine>.66*long&&back>.76*fringe.length,'level '+level+' at '+seconds)
+    }
   }
   stag.setLevel(0)
 })
@@ -456,6 +498,26 @@ test('both nostrils turn into one closed face with consistent normals',()=>{
     assert.equal(count,2*end-4)
     assert.equal(g.regions.filter(r=>r.name==='nostril').length,2)
     geo.dispose()
+  }
+})
+
+test('the rump and lower jaw stay cream without a near-white band at any distance',()=>{
+  const p=new Vector3()
+  for(const {mesh} of subject().levels.slice(0,3)){
+    const {position,tuft,skinIndex,color}=mesh.geometry.attributes
+    const rump=[],chin=[]
+    for(let i=0;i<position.count;i++){
+      if(tuft.getZ(i))continue
+      p.fromBufferAttribute(position,i)
+      const light=.2126*color.getX(i)+.7152*color.getY(i)+.0722*color.getZ(i)
+      if(p.x<-.628&&p.y>.819&&p.y<1.148&&Math.abs(p.z)<.146)rump.push(light)
+      if(skinIndex.getX(i)!==HEAD)continue
+      p.applyMatrix4(local)
+      if(p.x>.3&&p.x<.4&&p.y<-.062)chin.push(light)
+    }
+    const p90=a=>a.sort((x,y)=>x-y)[Math.floor(.9*(a.length-1))]
+    between(p90(rump),.29,.47,'rump')
+    between(p90(chin),.42,.65,'chin')
   }
 })
 
@@ -784,6 +846,33 @@ test('raised neck carries the poll forward over a deep brisket',t=>{
   }
 })
 
+test('the skin passes over the withers without a notch as the neck turns',()=>{
+  const stag=subject(),p=new Vector3()
+  for(let level=0;level<3;level++){
+    const g=new Skin(level),{mesh}=stag.levels[level]
+    buildBody(g)
+    const {position}=mesh.geometry.attributes,crest=[]
+    const end=g.regions.find(row=>row.name==='tail').start
+    for(let i=0;i<end;i++){
+      p.fromBufferAttribute(position,i)
+      if(p.x>.186&&p.x<.562&&p.y>1.17&&Math.abs(p.z)<.007)crest.push(i)
+    }
+    assert.ok(crest.length>=7)
+    stag.setLevel(level)
+    for(const seconds of [2.2,3.8,4.03,4.13,4.8,5.6,14]){
+      stag.drinking(seconds)
+      const ys=crest.map(i=>mesh.applyBoneTransform(i,p.fromBufferAttribute(position,i)).y)
+      // Depth below the lower of the crests on either side. A single
+      // round shoulder may slope in either direction during the lift.
+      for(let i=1;i<ys.length-1;i++){
+        const saddle=Math.min(Math.max(...ys.slice(0,i)),Math.max(...ys.slice(i+1)))-ys[i]
+        assert.ok(saddle<(seconds>=4.8?.003:.006),'level '+level+' at '+seconds)
+      }
+    }
+  }
+  stag.setLevel(0)
+})
+
 test('the nape follows the dorsal curve through the sip, lift and sideways look',()=>{
   const sample=makeStagMotion({ground})
   const rest=neck.map(([x,y])=>new Vector3(x,y,0)),posed=rest.map(p=>p.clone())
@@ -997,20 +1086,65 @@ test('shared guard hair and antler tiles survive other owners and are released w
   assert.equal(releases,6)
 })
 
-test('the river study holds the muzzle at 2.5 m and the whole rack at 5 and 8 m',()=>{
-  const shot=makeShot(),v=new Vector3()
-  const tips=[...rack(-1),...rack(1)].map(line=>new Vector3().fromArray(line.at(-1)))
-  try{
-    for(const name of ['Foothills','High ridge']){
-      const {geometry,material}=shot.scene.getObjectByName(name)
-      const p=geometry.attributes.position
-      const radius=Math.hypot(p.getX(0),p.getZ(0))
-      assert.ok(material.colorNode&&!material.fog)
-      for(let j=1;j<p.count;j++){
-        const r=Math.hypot(p.getX(j),p.getZ(j))
-        assert.ok(Math.abs(r-radius)<.00001,'radial variation would stripe the mist')
+describe('forest stream',()=>{
+  let shot
+  before(()=>{shot=makeShot()})
+  after(()=>shot?.dispose())
+
+  test('the water follows the bank and the track stays clear',()=>{
+    const {scene,stag}=shot
+    const bank=scene.getObjectByName('Forest bank').geometry
+    const terrain={positions:bank.attributes.position.array,indices:bank.index.array}
+    const at=(x,z)=>heightAt(terrain,x,z)
+    const {position,current}=scene.getObjectByName('River').geometry.attributes
+    let fastest=0,wake=0
+    for(let i=0;i<position.count;i++){
+      const x=position.getX(i),z=position.getZ(i)
+      assert.ok(Math.abs(position.getY(i)-waterHeight)<1e-6)
+      assert.ok(current.getZ(i)>=0&&Math.abs(at(x,z)+current.getZ(i)-waterHeight)<.00001)
+      fastest=Math.max(fastest,current.getY(i))
+      wake=Math.max(wake,current.getW(i))
+    }
+    assert.ok(fastest>.1&&wake>0,'flow splits around exposed stones')
+    assert.ok(scene.backgroundNode&&scene.fogNode&&scene.children.some(o=>o.name.includes('mist')&&o.count>0))
+    const m=new Matrix4(),v=new Vector3()
+    for(const name of ['Grasses and reeds','Alders and broadleaves']){
+      const plants=scene.getObjectByName(name)
+      assert.ok(plants.children.length)
+      for(const plant of plants.children){
+        assert.ok(plant.isInstancedMesh&&plant.count>0)
+        for(let i=0;i<plant.count;i++){
+          plant.getMatrixAt(i,m)
+          v.setFromMatrixPosition(m)
+          const h=at(v.x,v.z)
+          assert.ok(v.y<=h+.00001&&v.y>h-.05,'root at the bank')
+          assert.ok(trail(v.x,v.z)>.31,'open track')
+        }
       }
     }
+    const rocks=scene.getObjectByName('Washed granite').geometry.attributes.position
+    for(let i=0;i<rocks.count;i++){
+      const x=rocks.getX(i),z=rocks.getZ(i)
+      assert.ok(trail(x,z)>.31&&rocks.getY(i)>=at(x,z)-.00001,'stone clear of hooves and soil')
+    }
+    const t=stag.drinking(4.1).seconds,ring=sipImpacts(stag)
+    assert.ok(stag.pose.seconds===t&&ring.count>6)
+    let drops=0,sips=0
+    for(let i=0;i<ring.count;i++){
+      const j=i*4,x=ring.data[j],z=ring.data[j+1],time=ring.data[j+2]
+      assert.ok(at(x,z)<waterHeight)
+      if(time<0)continue
+      if(time>3.25){drops++;continue}
+      const lip=stag.drinking(time).muzzle
+      assert.ok(lip.y<=waterHeight+.00001&&Math.hypot(lip.x-x,lip.z-z)<.0001)
+      sips++
+    }
+    assert.ok(sips>=4&&drops===6,'sip waves and six drops survive a seek')
+  })
+
+  test('the river study holds the muzzle at 2.5 m and the whole rack at 5 and 8 m',()=>{
+    const v=new Vector3()
+    const tips=[...rack(-1),...rack(1)].map(line=>new Vector3().fromArray(line.at(-1)))
     for(const [w,h] of [[1440,810],[380,710]])for(const d of [2.5,5,8]){
       shot.resize(w,h)
       for(const angle of [0,42,-46])for(let i=0;i<=108;i++){
@@ -1029,5 +1163,30 @@ test('the river study holds the muzzle at 2.5 m and the whole rack at 5 and 8 m'
         }
       }
     }
-  }finally{shot.dispose()}
+  })
+
+  test('scrubbing restores the visible trees and grass without losing shadow casters',()=>{
+    const items=[]
+    for(const name of ['Grasses and reeds','Alders and broadleaves'])
+      items.push(...shot.scene.getObjectByName(name).children)
+    shot.resize(1920,1080)
+    shot.frame(2.2,2.5,42)
+    let culled=0
+    const samples=items.map(o=>{
+      if(o.castShadow)assert.ok(o.count===o.instanceMatrix.count)
+      culled+=(o.instanceMatrix.count-o.count)*(o.geometry.index??o.geometry.attributes.position).count/3
+      return {count:o.count,transforms:o.instanceMatrix.array.slice(0,16*o.count),
+        colors:o.instanceColor.array.slice(0,3*o.count)}
+    })
+    assert.ok(culled>0)
+    shot.frame(14,8,-46)
+    assert.ok(items.some((o,i)=>o.count!==samples[i].count))
+    shot.frame(2.2,2.5,42)
+    items.forEach((o,i)=>{
+      const a=samples[i]
+      assert.ok(o.count===a.count)
+      assert.ok(a.transforms.every((v,k)=>v===o.instanceMatrix.array[k]))
+      assert.ok(a.colors.every((v,k)=>v===o.instanceColor.array[k]))
+    })
+  })
 })

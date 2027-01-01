@@ -10,6 +10,7 @@ import {vec,bell,mix} from './stag-shape.js'
 import {growHair,mottling,muscleMask,combTrunk,combCheek} from './stag-hair.js'
 import {skull} from './stag-skeleton.js'
 import {makeStagMotion} from './stag-motion.js'
+import {settleCoat} from './stag-body.js'
 import {blendFace,eyeRadius,glandDepth,glandLine,mouth,nosePad} from './stag-head.js'
 
 const {abs,sin,cos,max,hypot,PI}=Math
@@ -123,7 +124,7 @@ export function stagMaterial() {
   const throat=varying(smoothstep(.531,.77,positionGeometry.x)
     .mul(smoothstep(.975,1.085,positionGeometry.x).oneMinus())
     .mul(smoothstep(.696,.933,positionGeometry.y))
-    .mul(smoothstep(1.412,1.596,positionGeometry.y).oneMinus()))
+    .mul(smoothstep(1.49,1.688,positionGeometry.y).oneMinus()))
   const fill=smoothstep(.35,.91,optics.x).mul(free.select(lock.y.mul(.245).add(.132),float(.143)))
     .add(throat.mul(smoothstep(.35,.73,optics.x)).mul(.461))
   mat.receivedShadowNode=Fn(([visibility])=>blend(visibility,float(1),fill))
@@ -219,12 +220,12 @@ function trunk(c,p,n,region,level) {
     const edge=x+.765+(.016*down+.009*tufts)*(1-.32*level)-.05*(y-1)
     const patch=hypot(edge/.237,(y-.989)/.282,l/(.219+.064*(y-.894)))
     c.lerp(tint.set(0x32271f),.917*smooth(1.364+filter,1.094-filter,patch))
-      .lerp(tint.set(0xd4b885),smooth(1.137+filter,.931-filter,patch))
-      .lerp(tint.set(0xe4cfa6),.74*inner*smooth(-.514,-.68,x)*smooth(1.057,.86,y))
+      .lerp(tint.set(0xb99c72),smooth(1.137+filter,.931-filter,patch))
+      .lerp(tint.set(0xc8ae87),.74*inner*smooth(-.514,-.68,x)*smooth(1.057,.86,y))
       .multiplyScalar(1-(.63*bell(l/.031,(y-.899)/.103)+.49*bell(l/.064,(y-1.071)/.11))*smooth(-.549,-.685,x))
   }
-  if(region==='tail')c.set(0xb1946d).lerp(tint.set(0x75543b),.73*smooth(1.048,1.173,y))
-    .lerp(tint.set(0xe7d2ab),.78*smooth(.014,.048,l)+.19*smooth(1.07,.999,y))
+  if(region==='tail')c.set(0xa38862).lerp(tint.set(0x75543b),.73*smooth(1.048,1.173,y))
+    .lerp(tint.set(0xcbb28c),.78*smooth(.014,.048,l)+.19*smooth(1.07,.999,y))
   const splash=smooth(.458,.116,y+.137*down+.113*tufts)
   const mud=smooth(.857,.686,y)*smooth(.212,.088,l)*smooth(-.423,.475,down+.63*tufts)
     *(.659+.341*smooth(.545,.669,y))
@@ -238,7 +239,8 @@ function mask(c,p,wing) {
   const eye=eyeRadius(p)
   const groove=y-glandLine(x)
   const pit=glandDepth(x)*(.73*bell(groove/.00128,0)+.27*bell(groove/.0051,0))
-  const lip=mouth(x),chin=smooth(-.035,-.077,y)*smooth(.145,.31,x)
+  const lip=mouth(x),chin=smooth(-.035,-.091,y)*smooth(.138,.329,x)
+  const down=y+.016*mottling(p,43)+.008*mottling(p,94)+.19*l
   const white=bell((x-.349)/.051,(y+.032)/.019)
   const rim=bell((eye-1.385+.132*mottling(p,94)+.076*sin(152*x+81*y))/.455,0)
   const lips=bell((abs(y-lip)-.009)/.0071,(x-.346)/.061)
@@ -257,9 +259,10 @@ function mask(c,p,wing) {
     .lerp(tint.set(0x201916),.9*smooth(1.17,.83,eye+.05*mottling(p,120)))
     .lerp(tint.set(0x281a14),.88*pit)
     .lerp(tint.set(0x392b24),smooth(.337,.408,x)*.43)
-    .lerp(tint.set(0xeadcc4),.94*smooth(-.043,-.064,y)*smooth(.233,.35,x))
+    .lerp(tint.set(0xdac6a6),.83*smooth(-.041,-.083,down)*smooth(.207,.365,x))
     .lerp(tint.set(0xdec197),.41*bell((x-.389)/.04,(y+.026)/.019))
     .lerp(tint.set(0xf0dfc2),.82*lips)
+    .lerp(tint.set(0x87664d),.28*smooth(lip,lip-.012,y)*smooth(.017,.052,l)*smooth(.19,.328,x))
     .lerp(tint.set(0x2c2524),nose)
     .lerp(tint.set(0x161316),nose*smooth(.005,-.032,y))
     .multiplyScalar(1-.48*nose*bell(l/.0047,(y+.023)/.018))
@@ -324,7 +327,8 @@ function paint(g,geo) {
         if(nape){
           // The pigment of the neck runs up over the jaw in soft tongues.
           trunk(under,p,n,'neck',g.level)
-          c.lerp(under,clamp(smooth(.02,.83,nape+.13*mottling(p,19)+.07*mottling(p,47))))
+          const throat=smooth(-.045,-.141,q.y)*smooth(.16,.047,q.x)
+          c.lerp(under,smooth(.02,.83,nape*(1+.47*throat)+.13*mottling(p,19)+.07*mottling(p,47)))
           areas[i]=nape>.46?'nape':'cheek'
         }
         // A little light reaches the lower wall under the overhanging
@@ -474,12 +478,13 @@ function unfold(g,geo) {
 }
 
 export function coatStag(g) {
-  const geo=g.finish()
+  const geo=g.finish(g.withers)
   const raised=unfold(g,geo)
   const regions=paint(g,geo)
   blendFace(g,geo)
   combCheek(geo,regions,g,g.count(160,60,25))
   combTrunk(geo,regions,g.count(17,8,3))
   growHair(geo,regions,g,raised)
+  settleCoat(g,geo)
   return geo
 }
