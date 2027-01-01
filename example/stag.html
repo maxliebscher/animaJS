@@ -18,8 +18,8 @@
     .film nav,.film #error:not([role=alert]){display:none}
     nav{
       display:grid;align-items:center;justify-content:space-between;
-      grid-template-areas:"lab step strip adjust code";
-      grid-template-columns:56px clamp(302px,27vw,390px) minmax(0,730px) 143px 56px;
+      grid-template-areas:"lab step strip play adjust code";
+      grid-template-columns:56px clamp(302px,27vw,390px) minmax(0,730px) 44px 143px 56px;
       gap:clamp(14px,2.1vw,42px);padding:0 min(3.35vw,72px) env(safe-area-inset-bottom);
       min-height:calc(clamp(82px,6.1vw,98px) + env(safe-area-inset-bottom));border-top:1px solid #ffffff14;
     }
@@ -37,11 +37,12 @@
     #name{margin:0;font:400 28px/1.12 Georgia,serif;letter-spacing:-.03em}
     #line{margin:3px 0 0;color:var(--muted);font-size:14px}
     #caption{white-space:nowrap;min-width:0}
-    #prev,#adjust{border:1px solid var(--edge)}
+    #prev,#play,#adjust{border:1px solid var(--edge)}
     #adjust{grid-area:adjust;font-size:14px;font-weight:500;gap:10px}
-    #next,#play,#adjust[aria-expanded=true],#lights [aria-pressed=true]{color:var(--bar);background:var(--amber);border-color:transparent}
+    #next,#play[data-playing=false],#adjust[aria-expanded=true],#lights [aria-pressed=true]{color:var(--bar);background:var(--amber);border-color:transparent}
     #prev:hover,#adjust[aria-expanded=false]:hover,#lights [aria-pressed=false]:hover{border-color:var(--amber);color:var(--amber)}
-    #next:hover,#play:hover{background:#ffeaaf}
+    #next:hover,#play[data-playing=false]:hover{background:#ffeaaf}
+    #play[data-playing=true]:hover{border-color:var(--amber);color:var(--amber)}
     #views,#settings{grid-area:strip;align-items:center;min-width:0}
     #views{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
     #views button{position:relative;width:100%;height:clamp(44px,3.8vw,62px);padding:2px;border-radius:7px}
@@ -53,7 +54,7 @@
     #lights{display:flex;gap:4px;flex:none}
     #lights button{width:40px;min-height:40px;background:#243129;font-size:13px;border:1px solid transparent}
     #lights span{display:none}
-    #play{flex:none;width:40px;min-height:40px}
+    #play{grid-area:play;width:44px;min-height:44px}
     #play svg{fill:currentColor;stroke:none}
     #play[data-playing=true] .start,#play[data-playing=false] .pause{display:none}
     #time{flex:1;min-width:0;height:40px;margin:0}
@@ -66,13 +67,13 @@
       #lights svg{width:17px}
     }
     @media(max-width:1100px){
-      nav{grid-template-columns:56px 302px minmax(0,1fr) 44px 56px}
+      nav{grid-template-columns:56px 302px minmax(0,1fr) 44px 44px 56px}
       #adjust span{display:none}
     }
     @media(max-width:900px){
       nav{
-        grid-template-areas:"lab step adjust" "strip strip code";
-        grid-template-columns:44px minmax(0,1fr) 44px;grid-template-rows:48px 44px;
+        grid-template-areas:"step step play adjust" "lab strip strip code";
+        grid-template-columns:28px minmax(0,1fr) 44px 44px;grid-template-rows:48px 44px;
         min-height:0;gap:5px 4px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));
       }
       .step{width:min(100%,390px);justify-self:center}
@@ -85,7 +86,6 @@
       #settings{gap:7px}
       #lights{gap:2px}
       #lights button{width:36px;min-height:36px}
-      #play{width:38px;min-height:38px}
     }
     @media(max-width:420px){
       #caption{white-space:normal}
@@ -93,9 +93,9 @@
       #line{line-height:1.2}
     }
     @media(max-width:359px){
-      nav{grid-template-columns:38px minmax(0,1fr) 38px;column-gap:3px;padding-inline:6px}
+      nav{grid-template-columns:24px minmax(0,1fr) 38px 38px;column-gap:3px;padding-inline:6px}
       .step{grid-template-columns:38px 38px minmax(0,1fr)}
-      .step button,#adjust{min-height:38px}
+      .step button,#play,#adjust{width:38px;min-height:38px}
       #name{font-size:17px}
       #line{font-size:11px}
       #settings{gap:4px}
@@ -160,12 +160,12 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16h20M6 20h12M6 16a6 6 0 0 1 12 0M12 3v3M4 6l2 2m12 0 2-2M1 11l2 1m18 0 2-1"/></svg><span>Backlight</span>
         </button>
       </div>
-      <button id="play" type="button" aria-label="Pause" aria-keyshortcuts="Space" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6 4h4v16H6zm8 0h4v16h-4z"/><path class="start" d="M7 3v18l14-9z"/></svg>
-      </button>
       <input id="time" type="range" min="0" max="18" step="0.001" value="0" aria-label="Time in seconds" disabled>
       <output id="clock" for="time" aria-live="off">0:00</output>
     </div>
+    <button id="play" type="button" aria-label="Pause" aria-keyshortcuts="Space" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6 4h4v16H6zm8 0h4v16h-4z"/><path class="start" d="M7 3v18l14-9z"/></svg>
+    </button>
     <button id="adjust" type="button" aria-label="Light and time" title="Light and time" aria-expanded="false" aria-controls="settings" disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h3m6 0h11M2 17h11m6 0h3"/><circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></svg>
       <span>Light &amp; time</span>
