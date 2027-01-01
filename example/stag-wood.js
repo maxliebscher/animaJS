@@ -1,6 +1,5 @@
 import * as T from 'three/webgpu'
 import {cameraViewMatrix,diffuseColor,positionViewDirection,uniform,vec4} from 'three/tsl'
-import {streamTrees} from './stag-trees.js'
 import {random} from 'weedsjs/grass'
 import {createPlantGeometry} from 'weedsjs/geometry'
 import {TAU} from '../src/frame.js'
@@ -14,10 +13,6 @@ function leaves(sun) {
   const back=positionViewDirection.dot(ray).negate().max(0).pow(4)
   mat.emissiveNode=diffuseColor.rgb.mul(back.mul(.64).add(.11))
   return mat
-}
-
-export function makeWood(bank,sun) {
-  return streamTrees(bank,leaves(sun))
 }
 
 // Root shoots at the actual terrain, including the individual bases of
@@ -58,17 +53,11 @@ function taper(geometry) {
   geometry.setIndex(blades)
 }
 
-export function makeReeds(bank,stones,grove,sun) {
+export function makeReeds(bank,stones,sites,sun) {
   const plants=new T.Group(),material=leaves(sun)
   let rand=random(991)
   plants.name='Grasses and reeds'
-  const roots=[],m=new T.Matrix4()
-  for(const tree of grove.children)if(tree.name==='Branches'){
-    for(let i=0;i<tree.count;i++){
-      tree.getMatrixAt(i,m)
-      roots.push({x:m.elements[12],z:m.elements[14],radius:.24})
-    }
-  }
+  const roots=sites.map(({at:[x,,z]})=>({x,z,radius:.24}))
   const free=(x,z,r)=>trail(x,z)>.31+r&&stones.clear(x,z,r)
   const site=(x,z,scale,spread=scale)=>({x,z,scale,spread,light:(.46+.47*rand())*shade(x,z),dry:rand()**3*.83,turn:TAU*rand()})
   const short=[],tufts=[],high=[],rushes=[],sedge=[]
@@ -133,11 +122,11 @@ export function makeReeds(bank,stones,grove,sun) {
 
 // Compact the existing draws only when a cell enters or leaves the shot.
 // Test the bank from both cameras. Keep every shadow caster, even offscreen.
-export function plantVisibility(grove,plants) {
+export function plantVisibility(plants) {
   const view=new T.Frustum(),mirror=new T.Frustum(),vp=new T.Matrix4()
   const flip=new T.Matrix4().makeScale(1,-1,1).setPosition(0,2*waterHeight,0)
   const matrix=new T.Matrix4(),bounds=new T.Box3(),color=new T.Color()
-  const batches=[...grove.children,...plants.children].filter(mesh=>!mesh.castShadow).map(mesh=>{
+  const batches=plants.children.filter(mesh=>!mesh.castShadow).map(mesh=>{
     const matrices=mesh.instanceMatrix.array.slice(),colors=mesh.instanceColor.array.slice()
     const cells=new Map()
     mesh.geometry.computeBoundingBox()

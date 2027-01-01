@@ -1,6 +1,7 @@
 import test,{after,before,describe} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
 import {isDeepStrictEqual} from 'node:util'
 import {Group,Material,Matrix4,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -11,7 +12,8 @@ import {buildHead,eyeRadius,glandLine,mouth} from '../src/stag-head.js'
 import {antlers,rack} from '../src/stag-rack.js'
 import {Skin} from '../src/stag-shape.js'
 import {HEAD,EAR,EYE,IRIS,LID,LEG,NAPE,legs,neck,skull,ear,eye,eyeFrame} from '../src/stag-skeleton.js'
-import {makeShot} from '../example/stag.js'
+import {makeShot,photos,rehearse} from '../example/stag.js'
+import {unpack,unpackWood} from '../example/stag-beech.js'
 import {trail,waterHeight} from '../example/stag-bank.js'
 import {sipImpacts} from '../example/stag-water.js'
 import {hoofMarks} from '../example/stag-floor.js'
@@ -1088,8 +1090,12 @@ test('shared guard hair and antler tiles survive other owners and are released w
 })
 
 describe('forest stream',()=>{
-  let shot
-  before(()=>{shot=makeShot()})
+  let shot,stand
+  before(()=>{
+    const raw=gunzipSync(readFileSync(new URL('../example/stag-beech.bin',import.meta.url)))
+    stand=unpackWood(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength))
+    shot=makeShot()
+  })
   after(()=>shot?.dispose())
 
   test('the water follows the bank and the track stays clear',()=>{
@@ -1109,25 +1115,30 @@ describe('forest stream',()=>{
     assert.ok(fastest>.1&&wake>0,'flow splits around exposed stones')
     assert.ok(scene.backgroundNode&&scene.fogNode&&scene.children.some(o=>o.name.includes('mist')&&o.count>0))
     const m=new Matrix4(),v=new Vector3()
-    for(const name of ['Grasses and reeds','Alders and broadleaves']){
-      const plants=scene.getObjectByName(name)
-      assert.ok(plants.children.length)
-      for(const plant of plants.children){
-        assert.ok(plant.isInstancedMesh&&plant.count>0)
-        for(let i=0;i<plant.count;i++){
-          plant.getMatrixAt(i,m)
-          v.setFromMatrixPosition(m)
-          const h=at(v.x,v.z)
-          assert.ok(v.y<=h+.00001&&v.y>h-.05,'root at the bank')
-          assert.ok(trail(v.x,v.z)>.31,'open track')
-          if(plant.name==='Canopy'){
-            const p=plant.geometry.attributes.position
-            for(let j=0;j<p.count;j++){
-              v.fromBufferAttribute(p,j).applyMatrix4(m)
-              if(v.y<2)assert.ok(v.y>at(v.x,v.z),'leaves clear the bank')
-            }
-          }
-        }
+    function checkRoot(x,y,z) {
+      const h=at(x,z)
+      assert.ok(y<=h+.00001&&y>h-.05,'root at the bank')
+      assert.ok(trail(x,z)>.31,'open track')
+    }
+    const plants=scene.getObjectByName('Grasses and reeds')
+    assert.ok(plants.children.length)
+    for(const plant of plants.children){
+      assert.ok(plant.isInstancedMesh&&plant.count>0)
+      for(let i=0;i<plant.count;i++){
+        plant.getMatrixAt(i,m)
+        v.setFromMatrixPosition(m)
+        checkRoot(v.x,v.y,v.z)
+      }
+    }
+    for(const {tree,at:root,turn,scale,tall} of shot.sites){
+      checkRoot(...root)
+      const {packets:p,count}=stand.models[tree]
+      assert.ok(stand.models[tree].kind==='beech'&&count>0)
+      m.makeRotationY(turn).scale(v.set(scale,scale*tall,scale)).setPosition(...root)
+      for(let i=0;i<count;i++){
+        if(p[12*i+1]*scale*tall>2)continue
+        v.fromArray(p,12*i).applyMatrix4(m)
+        assert.ok(v.y>at(v.x,v.z),'shoots clear the bank')
       }
     }
     const rocks=scene.getObjectByName('Washed granite').geometry.attributes.position
@@ -1150,6 +1161,59 @@ describe('forest stream',()=>{
     assert.ok(sips>=4&&drops===6,'sip waves and six drops survive a seek')
   })
 
+  test('both tree passes share the same beech forms and shoot variants',()=>{
+    const raw=gunzipSync(readFileSync(new URL('../example/stag-shoots.bin',import.meta.url)))
+    const {pictures,bark,cork}=unpack(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength))
+    const {chart,models}=stand
+    assert.ok(new Set(shot.sites.map(s=>s.tree)).size===models.length&&models.length===10)
+    assert.ok(pictures.width>chart.width&&pictures.frames.length===chart.frames.length)
+    for(const a of [pictures,chart]){
+      assert.ok(a.cover.length===a.width*a.height*4)
+      assert.ok(a.frames.every(Number.isFinite)&&a.skew.every(Number.isFinite))
+    }
+    assert.ok(pictures.normal.length===pictures.cover.length)
+    for(const a of [bark,cork])assert.ok(a.surface.length===a.colour.length&&a.colour.length>0)
+    for(const t of models){
+      assert.ok(t.packets.length===12*t.count&&t.sky.length===t.count)
+      assert.ok(t.shoots.data===models[0].shoots.data&&t.volume.data.length>0)
+      for(const w of new Set(t.wood.slice(2))){
+        const n=w.position.length/3
+        assert.ok(w.index.every(i=>i<n)&&w.index.length%3===0)
+        assert.ok(w.uv.length===2*n&&w.normal.length===3*n&&w.graft.length===3*n&&w.bough.length===4*n)
+      }
+    }
+  })
+
+  test('the opening rehearses all film levels with the chin drops present',()=>{
+    let levels=0
+    const drops=shot.scene.getObjectByName('Muzzle drops')
+    rehearse(shot,{render(scene,camera){
+      assert.ok(scene===shot.scene&&camera===shot.camera)
+      assert.ok(drops.visible&&drops.count>0)
+      levels|=1<<shot.stag.level
+    }})
+    assert.ok(levels===7)
+  })
+
+  test('the nine reference views have clear lines from the camera to the stag',()=>{
+    shot.resize(2560,1344,1440)
+    assert.ok(photos.length===9)
+    for(const [seconds,metres,angle,light] of photos){
+      shot.lighting(light)
+      shot.frame(seconds,metres,angle)
+      const eye=shot.camera.position,{muzzle,head,paws}=shot.stag.pose
+      assert.ok(shot.stag.pose.seconds===seconds)
+      for(const {tree,at:[x,,z],scale} of shot.sites){
+        const radius=.7*stand.models[tree].diameter*scale
+        for(const target of [muzzle,head,...paws.map(p=>p.position)]){
+          const dx=target.x-eye.x,dz=target.z-eye.z
+          const t=((x-eye.x)*dx+(z-eye.z)*dz)/(dx*dx+dz*dz)
+          if(t>0&&t<1)assert.ok(Math.hypot(x-eye.x-dx*t,z-eye.z-dz*t)>radius+.3)
+        }
+      }
+    }
+  })
+
   test('the drinking patch records both toes at each planted hoof and fades at the edges',()=>{
     const {paws}=shot.stag.drinking(0)
     const map=hoofMarks(paws),{width:w,height:h,data}=map.image
@@ -1163,16 +1227,21 @@ describe('forest stream',()=>{
     map.dispose()
   })
 
-  test('the complete wood and bank vegetation fit the original triangle counts before culling',()=>{
-    for(const [name,limit] of [['Alders and broadleaves',105884],['Grasses and reeds',88940]]){
-      const plants=shot.scene.getObjectByName(name)
-      let triangles=0
-      for(const mesh of plants.children){
-        const {index,attributes}=mesh.geometry
-        triangles+=(index??attributes.position).count/3*mesh.instanceMatrix.count
-      }
-      between(triangles,1,limit,name)
+  test('the full set of coarse tree instances and the bank vegetation fit their budgets',()=>{
+    let grass=0,wood=0
+    for(const mesh of shot.scene.getObjectByName('Grasses and reeds').children){
+      const {index,attributes}=mesh.geometry
+      grass+=(index??attributes.position).count/3*mesh.instanceMatrix.count
     }
+    for(const {tree} of shot.sites){
+      const t=stand.models[tree]
+      // Count all slots, including padding to the next WeedsJS batch.
+      const keep=Math.min(t.count,Math.max(40,t.count/8))
+      const batch=[16,40,80,160,213,320,400,640,922,1280].find(n=>n>=keep)
+      wood+=t.wood[3].index.length/3+2*batch
+    }
+    between(grass,1,88940,'grass and reeds')
+    between(wood,1,105884,'coarse beeches')
   })
 
   test('the river study holds the muzzle at 2.5 m and the whole rack at 5 and 8 m',()=>{
@@ -1198,10 +1267,8 @@ describe('forest stream',()=>{
     }
   })
 
-  test('scrubbing restores the visible trees and grass without losing shadow casters',()=>{
-    const items=[]
-    for(const name of ['Grasses and reeds','Alders and broadleaves'])
-      items.push(...shot.scene.getObjectByName(name).children)
+  test('scrubbing restores the visible grass without losing shadow casters',()=>{
+    const items=shot.scene.getObjectByName('Grasses and reeds').children
     shot.resize(1920,1080)
     shot.frame(2.2,2.5,42)
     let culled=0

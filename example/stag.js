@@ -5,8 +5,17 @@ import {loadTextures} from 'groundsjs'
 import {makeSurface} from '../src/frame.js'
 import {drinkingDuration,makeRedStag} from '../src/stag.js'
 import {grounds,makeBank,makeShingle,trail,waterHeight} from './stag-bank.js'
-import {makeWood,makeReeds,plantVisibility} from './stag-wood.js'
+import {makeReeds,plantVisibility} from './stag-wood.js'
+import {streamTrees} from './stag-trees.js'
+import {loadCharts,loadWood} from './stag-beech.js'
 import {makeWater} from './stag-water.js'
+
+// Sheet order. Each row is time in seconds, distance, angle and light.
+export const photos=[
+  [5.6,5,42,'overcast'],[2.2,8,0,'back'],[14,8,-46,'back'],
+  [4.8,5,42,'back'],[4.7,2.5,0,'morning'],[8.2,8,-46,'morning'],
+  [5.6,5,0,'morning'],[2.2,5,0,'back'],[2.2,2.5,42,'morning']
+]
 
 const lights={
   morning:{hour:7.57,north:-132,preset:'fair',fog:.385,power:6.62,fill:3.34},
@@ -49,7 +58,7 @@ function morning(scene,bank,sun,sky,direction) {
     const s=state=weather.state
     direction.copy(s.sun)
     sun.color.copy(s.tint)
-    sun.position.copy(sun.target.position).addScaledVector(direction,10)
+    sun.position.copy(sun.target.position).addScaledVector(direction,30)
     sun.intensity=light.power*s.sunlight
     sky.intensity=light.fill*s.ambient
     const warmth=s.sunset*.59
@@ -66,29 +75,50 @@ function morning(scene,bank,sun,sky,direction) {
   return {lighting,update,dispose:mist.dispose}
 }
 
-export function makeShot(maps) {
+export function makeShot(maps,{sun=new T.DirectionalLight(),canopyShadow,disposeLight}={}) {
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.032,53)
   const stag=makeRedStag({ground:makeSurface({height:grounds.at}),waterHeight})
   scene.background=new T.Color()
-  const sky=new T.HemisphereLight(0xdce9fa,0xb0977e),sun=new T.DirectionalLight()
+  const sky=new T.HemisphereLight(0xdce9fa,0xb0977e)
   sun.castShadow=true
   sun.shadow.mapSize.set(2048,2048)
   sun.shadow.normalBias=.0025
-  sun.shadow.bias=-.00013
+  sun.shadow.bias=-.000065
   sun.shadow.radius=1.42
-  Object.assign(sun.shadow.camera,{left:-3.6,right:3.6,bottom:-3.6,top:3.6,near:.25,far:23})
+  Object.assign(sun.shadow.camera,{left:-3.6,right:3.6,bottom:-3.6,top:3.6,near:.25,far:43})
   sun.shadow.camera.updateProjectionMatrix()
+  if(canopyShadow){
+    canopyShadow.camera.copy(sun.shadow.camera)
+    canopyShadow.camera.layers.set(1)
+  }
   sun.target.position.set(.13,.74,1.96)
   const direction=new T.Vector3(),bank=makeBank(maps,stag.pose.paws,direction)
-  const rocks=makeShingle(bank),grove=makeWood(bank,direction)
-  const plants=makeReeds(bank,rocks,grove,direction)
-  const cullPlants=plantVisibility(grove,plants)
+  const rocks=makeShingle(bank),sites=streamTrees(bank)
+  const plants=makeReeds(bank,rocks,sites,direction)
+  const cullPlants=plantVisibility(plants)
   const stream=makeWater(bank,rocks,stag)
   const air=morning(scene,bank,sun,sky,direction)
-  scene.add(sky,sun,sun.target,bank.mesh,rocks.mesh,grove,plants,stream.mesh,stag.root)
-  const {lighting}=air
-  let gate=0
-  function resize(w,h) {
+  scene.add(sky,sun,sun.target,bank.mesh,rocks.mesh,plants,stream.mesh,stag.root)
+  const wind={x:0,z:0},view=new T.PerspectiveCamera()
+  let gate=0,pixels=1080,wood
+  function lighting(key) {
+    air.lighting(key)
+    sun.updateMatrixWorld()
+    sun.target.updateMatrixWorld()
+    sun.shadow.updateMatrices(sun)
+    if(canopyShadow){
+      canopyShadow.updateMatrices(sun)
+      canopyShadow.needsUpdate=true
+    }
+  }
+  function setWood(next) {
+    wood?.dispose()
+    wood=next
+    if(wood.group.parent!==scene)scene.add(wood.group)
+    if(canopyShadow)canopyShadow.needsUpdate=true
+  }
+  function resize(w,h,bufferHeight=h) {
+    pixels=bufferHeight
     camera.aspect=w/h
     gate=0
   }
@@ -121,10 +151,23 @@ export function makeShot(maps) {
     camera.lookAt(aim)
     camera.updateMatrixWorld()
     cullPlants(camera)
+    if(wood){
+      // A low reflected eye can see shoots above the direct frame.
+      // Widen just the culling projection. Do not move the film camera.
+      view.copy(camera,false)
+      view.far=distance+18
+      view.updateProjectionMatrix()
+      const m=view.projectionMatrix.elements,pad=Math.tan(2*elevation)*m[5]
+      m[5]/=1+pad*.5
+      m[9]=pad/(2+pad)
+      wood.update(view,seconds,wind,pixels,canopyShadow??sun.shadow)
+    }
     stream.update(seconds)
     air.update(camera,seconds,distance)
   }
   function dispose() {
+    wood?.dispose()
+    disposeLight?.()
     air.dispose()
     stag.dispose()
     maps?.dispose()
@@ -138,7 +181,17 @@ export function makeShot(maps) {
     scene.clear()
   }
   lighting('morning')
-  return {scene,camera,stag,resize,frame,lighting,dispose}
+  return {scene,camera,stag,sites,sun,sky,setWood,resize,frame,lighting,dispose}
+}
+
+// Use the real shadow, reflection and colour targets. Each distance picks
+// a different skin. At 3.54 s there are also moving drops under the chin.
+// Present the requested frame in the same task, before the next paint.
+export function rehearse(shot,renderer) {
+  for(const [distance,angle] of [[2.5,42],[5,0],[8,-46]]){
+    shot.frame(3.54,distance,angle)
+    renderer.render(shot.scene,shot.camera)
+  }
 }
 
 export async function start() {
@@ -146,15 +199,24 @@ export async function start() {
   const play=document.querySelector('#play'),output=document.querySelector('output')
   const angle=document.querySelector('#angle'),light=document.querySelector('#light'),distance=document.querySelector('#distance')
   const renderer=new T.WebGPURenderer({canvas,antialias:true})
-  await renderer.init()
+  const [maps,stock,forest]=await Promise.all([
+    loadTextures(undefined,4),loadWood(),import('./stag-canopy.js'),renderer.init()
+  ])
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.toneMapping=T.AgXToneMapping
   renderer.toneMappingExposure=1.19
-  const shot=makeShot(await loadTextures(undefined,4))
+  const shot=makeShot(maps,forest.forestSun())
+  const photo=Number(new URLSearchParams(location.search).get('photo'))
+  let [seconds,metres,view,preset]=photos[photo-1]??[0,5,42,'morning']
+  distance.value=String(metres)
+  angle.value=String(view)
+  light.value=preset
+  if(preset!=='morning')shot.lighting(preset)
+  shot.setWood(forest.firstWood(stock,shot.sites,shot))
   const labels=Array.from({length:drinkingDuration*100+1},(_,i)=>(i/100).toFixed(2)+' / '+drinkingDuration.toFixed(2))
   time.max=drinkingDuration
-  let playing=false,request=0,previous=0,seconds=0,view=42,metres=5
+  let playing=false,request=0,previous=0
   function draw() {
     shot.frame(seconds,metres,view)
     renderer.render(shot.scene,shot.camera)
@@ -179,23 +241,11 @@ export async function start() {
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight
     if(!w||!h)return
-    renderer.setPixelRatio(Math.min(1.65,devicePixelRatio,Math.sqrt(1920*1080/(w*h))))
+    renderer.setPixelRatio(Math.min(1.65,devicePixelRatio,Math.sqrt(2560*1440/(w*h))))
     renderer.setSize(w,h,false)
-    shot.resize(w,h)
+    shot.resize(w,h,canvas.height)
     draw()
   }
-  play.onclick=()=>{
-    if(playing)return pause()
-    if(seconds===drinkingDuration)seconds=0
-    playing=true
-    play.textContent='Pause'
-    previous=performance.now()
-    request=requestAnimationFrame(tick)
-  }
-  time.oninput=()=>{seconds=time.valueAsNumber;pause();draw()}
-  distance.onchange=()=>{metres=Number(distance.value);draw()}
-  angle.onchange=()=>{view=Number(angle.value);draw()}
-  light.onchange=()=>{shot.lighting(light.value);draw()}
   const hide=()=>{if(document.hidden)pause()}
   document.addEventListener('visibilitychange',hide)
   window.addEventListener('resize',resize)
@@ -208,4 +258,32 @@ export async function start() {
     renderer.dispose()
   })
   resize()
+  document.querySelector('#error').hidden=true
+  canvas.dataset.preview='1'
+  const [charts]=await Promise.all([
+    loadCharts(),new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  ])
+  const stand=forest.fullWood(stock,shot.sites,charts)
+  shot.scene.add(stand.group)
+  try{
+    await stand.warm(renderer,shot.scene,shot.camera)
+  }catch(error){
+    stand.dispose()
+    throw error
+  }
+  shot.setWood(stand)
+  rehearse(shot,renderer)
+  draw()
+  play.onclick=()=>{
+    if(playing)return pause()
+    if(seconds===drinkingDuration)seconds=0
+    playing=true
+    play.textContent='Pause'
+    previous=performance.now()
+    request=requestAnimationFrame(tick)
+  }
+  time.oninput=()=>{seconds=time.valueAsNumber;pause();draw()}
+  distance.onchange=()=>{metres=Number(distance.value);draw()}
+  angle.onchange=()=>{view=Number(angle.value);draw()}
+  light.onchange=()=>{shot.lighting(light.value);draw()}
 }

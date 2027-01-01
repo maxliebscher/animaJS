@@ -29,6 +29,7 @@
       select{width:100%;padding:5px}
     }
   </style>
+  <link rel="preload" href="./stag-beech.bin" as="fetch" crossorigin>
   <script type="importmap">
     {"imports":{
       "three":"../node_modules/three/build/three.module.js",
@@ -43,11 +44,17 @@
       "groundsjs":"../node_modules/groundsjs/src/index.js",
       "wateryjs":"../node_modules/wateryjs/src/index.js",
       "wateryjs/still":"../node_modules/wateryjs/src/still.js",
+      "weedsjs/canopy/forest":"../node_modules/weedsjs/src/canopy/forest.js",
+      "weedsjs/canopy/habits":"../node_modules/weedsjs/src/canopy/habits.js",
+      "weedsjs/canopy":"../node_modules/weedsjs/src/canopy/index.js",
       "weedsjs/geometry":"../node_modules/weedsjs/src/geometry.js",
-      "weedsjs/grass":"../node_modules/weedsjs/src/grass.js",
-      "weedsjs/trees":"../node_modules/weedsjs/src/trees.js"
+      "weedsjs/grass":"../node_modules/weedsjs/src/grass.js"
+    },"scopes":{
+      "../node_modules/weedsjs/src/canopy/":{"three/tsl":"./stag-tsl.js"}
     }}
   </script>
+  <link rel="modulepreload" href="./stag.js">
+  <link rel="modulepreload" href="./stag-canopy.js">
 </head>
 <body>
   <canvas aria-label="Red deer stag drinking from a forest stream"></canvas>
@@ -89,7 +96,9 @@
       await start()
       notice.textContent = ''
       controls.inert = false
+      document.body.dataset.ready = '1'
     } catch (error) {
+      notice.hidden = false
       notice.textContent = error.message
       console.error(error)
     }
